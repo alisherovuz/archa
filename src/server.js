@@ -273,7 +273,7 @@ route('GET', '/api/trees/:code', async (req, m) => {
   const t = await getTree(m.code);
   const isOwner = Number(t.owner_id) === me.id;
   const rows = await board(t.id);
-  const mine = (await q('SELECT answers, score, finished_at, wish, reply, qorder FROM plays WHERE tree_id=$1 AND user_id=$2', [t.id, me.id])).rows[0];
+  const mine = (await q('SELECT answers, score, finished_at, wish, reply, qorder, retried, revealed FROM plays WHERE tree_id=$1 AND user_id=$2', [t.id, me.id])).rows[0];
   const rescored = !!(mine && mine.finished_at && t.edited_at && t.edited_at > mine.finished_at);
   const meRow = rows.find((r) => Number(r.user_id) === me.id);
   log(me, isOwner ? 'tree_view_own' : 'tree_view', t.code, { owner: t.owner_name, players: rows.length });
@@ -282,8 +282,9 @@ route('GET', '/api/trees/:code', async (req, m) => {
     isOwner,
     link: deepLink(t.code),
     you: mine ? { progress: mine.answers.length, answers: mine.answers, score: mine.score, finished: !!mine.finished_at, wish: mine.wish, reply: mine.reply, rank: meRow ? meRow.rank : null, rescored,
-      // once finished, the friend sees the owner's answers next to their own
-      reveal: mine.finished_at ? mine.answers.map((o, k) => { const tq = t.questions[(mine.qorder || [])[k] ?? k]; return { q: tq.q, owner: tq.a, you: o }; }) : undefined } : null,
+      // one retry, as long as they haven't looked at the owner's answers
+      retried: mine.retried, canRetry: !!mine.finished_at && !mine.retried && !mine.revealed,
+      reveal: mine.finished_at && mine.revealed ? revealOf(t, mine) : undefined } : null,
     board: rows.map((r) => ({
       id: r.id, name: r.name, score: r.score, rank: r.rank, you: Number(r.user_id) === me.id,
       hasWish: !!r.wish, wish: isOwner || Number(r.user_id) === me.id ? r.wish : undefined,
@@ -303,6 +304,32 @@ route('POST', '/api/trees/:code/start', async (req, m) => {
   const ord = p.qorder || t.questions.map((_, i) => i);
   log(me, p.answers.length ? 'play_resume' : 'play_start', t.code, { owner: t.owner_name, progress: p.answers.length || undefined });
   return { questions: ord.map((i) => t.questions[i].q), progress: p.answers.length, score: p.score, finished: !!p.finished_at };
+});
+
+function revealOf(t, p) {
+  return p.answers.map((o, k) => { const tq = t.questions[(p.qorder || [])[k] ?? k]; return { q: tq.q, owner: tq.a, you: o }; });
+}
+
+/** The friend looks at the owner's answers. After this, no retry. */
+route('POST', '/api/trees/:code/reveal', async (req, m) => {
+  const me = await auth(req);
+  const t = await getTree(m.code);
+  const p = (await q('UPDATE plays SET revealed=TRUE WHERE tree_id=$1 AND user_id=$2 AND finished_at IS NOT NULL RETURNING answers, qorder', [t.id, me.id])).rows[0];
+  if (!p) { throw new HttpError(409, 'finish first'); }
+  log(me, 'reveal', t.code, { owner: t.owner_name });
+  return { reveal: revealOf(t, p) };
+});
+
+/** One more go: same questions in a new order, score starts from zero, the wish stays. */
+route('POST', '/api/trees/:code/retry', async (req, m) => {
+  const me = await auth(req);
+  const t = await getTree(m.code);
+  const order = shuffle([...Array(t.questions.length).keys()]);
+  const p = (await q(`UPDATE plays SET answers='[]', score=0, finished_at=NULL, retried=TRUE, qorder=$3
+                      WHERE tree_id=$1 AND user_id=$2 AND finished_at IS NOT NULL AND NOT retried AND NOT revealed RETURNING score`, [t.id, me.id, JSON.stringify(order)])).rows[0];
+  if (!p) { throw new HttpError(409, 'no retry left'); }
+  log(me, 'retry', t.code, { owner: t.owner_name });
+  return { questions: order.map((i) => t.questions[i].q), progress: 0, score: 0 };
 });
 
 route('POST', '/api/trees/:code/answer', async (req, m) => {

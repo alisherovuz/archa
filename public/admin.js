@@ -50,6 +50,8 @@
       case 'share_fail': return ['⚠️', 'share failed: ' + esc(d.error)];
       case 'story': return ['📱', 'opened the Story editor'];
       case 'copy_link': return ['🔗', 'copied the link'];
+      case 'retry': return ['🔁', 'started a retry on ' + o + ' tree'];
+      case 'reveal': return ['👀', 'looked at ' + o + ' answers'];
       case 'broadcast': return ['📣', 'sent a message to ' + num(d.total) + ' people'];
       case 'nudge': return ['🔔', 'got the “make your own tree” message (' + esc(d.score) + '/10 on ' + esc(d.owner) + '\'s)'];
       case 'nudge_fail': return ['⚠️', 'follow-up message failed: ' + esc(d.error)];

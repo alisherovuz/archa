@@ -26,6 +26,8 @@
     create: function (b) { return http('POST', '/api/trees', b); },
     tree: function (c) { return http('GET', '/api/trees/' + c); },
     start: function (c) { return http('POST', '/api/trees/' + c + '/start'); },
+    reveal: function (c) { return http('POST', '/api/trees/' + c + '/reveal'); },
+    retry: function (c) { return http('POST', '/api/trees/' + c + '/retry'); },
     answer: function (c, i, o) { return http('POST', '/api/trees/' + c + '/answer', { i: i, o: o }); },
     wish: function (c, text) { return http('POST', '/api/trees/' + c + '/wish', { text: text }); },
     del: function (c) { return http('DELETE', '/api/trees/' + c); },
@@ -580,6 +582,21 @@
     bindBoard(p, d);
     $('#own').onclick = function () { S.tap(); haptic(); if (me.tree) { ownerView(me.tree); } else { createName(); } };
     $('#chal').onclick = function () { S.tap(); haptic(); shareChallenge(d); };
+    if ($('#seeAns')) {
+      $('#seeAns').onclick = function () {
+        S.tap(); haptic(); this.disabled = true;
+        api.reveal(d.tree.code).then(function (r) { d.you.reveal = r.reveal; d.you.canRetry = false; friendResult(d, false); setTimeout(function () { var x = $('.reveal'); if (x) { x.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, 80); }).catch(fail);
+      };
+    }
+    if ($('#retry')) {
+      $('#retry').onclick = function () {
+        S.unlock(); S.tap(); haptic(); this.disabled = true;
+        api.retry(d.tree.code).then(function (s) {
+          d.board = d.board.filter(function (r) { return !r.you; });
+          friendQuiz(d, s.questions, 0, 0);
+        }).catch(fail);
+      };
+    }
     if (!me.tree) {
       // the one thing we want next: their own tree. Always in reach while they scroll.
       var bar = document.createElement('div'); bar.className = 'sticky-cta';
@@ -600,8 +617,15 @@
 
   /** After the game: the owner's answer to every question, next to the friend's. */
   function revealHtml(d) {
-    var rv = d.you && d.you.reveal; if (!rv || !rv.length) { return ''; }
-    return '<details class="reveal"' + (d.you.score <= 4 ? '' : ' open') + '><summary>' + t('reveal.title', { n: esc(d.tree.ownerName) }) + '</summary>' +
+    var rv = d.you && d.you.reveal;
+    if (!rv || !rv.length) {
+      // not opened yet: one retry, or the answers. Opening the answers uses up the retry.
+      return '<div class="reveal-gate">' +
+        (d.you.canRetry ? '<button class="btn" id="retry">' + t('retry.btn') + '</button><p class="small">' + t('retry.sub') + '</p>' : '') +
+        '<button class="btn green" id="seeAns">' + t('reveal.see', { n: esc(d.tree.ownerName) }) + '</button>' +
+        (d.you.canRetry ? '<p class="small">' + t('reveal.lock') + '</p>' : '') + '</div>';
+    }
+    return '<details class="reveal" open><summary>' + t('reveal.title', { n: esc(d.tree.ownerName) }) + '</summary>' +
       rv.map(function (r, i) {
         var q = qText(r.q, d.tree.ownerName), ok = r.owner === r.you;
         return '<div class="rv ' + (ok ? 'ok' : 'no') + '"><div class="rv-q">' + (i + 1) + '. ' + q.q + '</div>' +

@@ -254,3 +254,6 @@ i.u { background: var(--gold2); } i.p { background: var(--green); }
 .filters.bc-aud { flex-wrap: wrap; }
 .filters.bc-aud button { flex: 1 1 40%; }
 .adm-link { background: #fff; border: 2px dashed #f0d9ad; border-radius: 12px; padding: 10px; font-size: 13px; word-break: break-all; text-align: center; margin: 4px 0 10px; user-select: all; -webkit-user-select: all; }
+.reveal-gate { background: #fff; border: 2px solid #f3e2c2; border-radius: 20px; padding: 14px; margin: 12px 0 4px; }
+.reveal-gate .small { margin: 8px 0 12px; text-align: center; }
+.reveal-gate .small:last-child { margin-bottom: 0; }
