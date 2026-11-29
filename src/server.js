@@ -343,6 +343,20 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+/** Points the bot at this server on every start: webhook, menu button, commands. Safe to repeat. */
+async function setupBot() {
+  if (!process.env.BOT_TOKEN || !WEBHOOK_SECRET || !/^https:/.test(APP_URL)) { return; }
+  const r = await tg.call('setWebhook', { url: `${APP_URL}/bot/${WEBHOOK_SECRET}`, secret_token: WEBHOOK_SECRET, allowed_updates: ['message'] });
+  console.log('[bot] webhook', r.ok ? 'set' : r.description);
+  await tg.call('setChatMenuButton', { menu_button: { type: 'web_app', text: '🎄 Archa', web_app: { url: `${APP_URL}/` } } });
+  await tg.call('setMyCommands', { commands: [{ command: 'start', description: '🎄 Archani ochish' }] });
+  await tg.call('setMyCommands', { language_code: 'ru', commands: [{ command: 'start', description: '🎄 Открыть ёлку' }] });
+  await tg.call('setMyCommands', { language_code: 'en', commands: [{ command: 'start', description: '🎄 Open the tree' }] });
+  await tg.call('setMyDescription', { description: '🎄 Yangi yil archangni bezab, do\'stlaringga yubor. Kim seni eng yaxshi bilsa — o\'sha archaning tepasiga chiqadi! ⭐' });
+  await tg.call('setMyShortDescription', { short_description: '🎄 Mening archamda sening joying qayerda?' });
+}
+
 migrate().then(() => {
   server.listen(PORT, () => console.log(`archa listening on :${PORT} (${APP_URL})`));
+  setupBot().catch((e) => console.warn('[bot] setup', e.message));
 }).catch((e) => { console.error('migration failed', e); process.exit(1); });
