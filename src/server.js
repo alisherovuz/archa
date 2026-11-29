@@ -17,7 +17,6 @@ const PUBLIC = path.join(__dirname, '..', 'public');
 const ROUNDS = 10;
 const NAME_MAX = 24;
 const WISH_MAX = 120;
-const NOTIFY_DELAY_MS = 90 * 1000;
 
 // ── server-side texts (bot messages) ─────────────────────────────────────────
 const T = {
@@ -25,8 +24,8 @@ const T = {
     start: '🎄 Yangi yil archangni bezab, do\'stlaringga yubor.\nKim seni eng yaxshi bilsa — o\'sha archaning tepasiga chiqadi! ⭐',
     startFriend: (n) => `🎄 ${n} seni archasiga taklif qildi!\nUni qanchalik bilasan? Tepaga chiqa olasanmi? ⭐`,
     open: '🎄 Archani ochish', play: '🎄 O\'ynash',
-    joined: (n, r, s) => `🎄 ${n} archangga chiqdi — ${r}-o'rin! (${s}/10)`,
-    wish: 'Tilagi bor 💌 — bezakni bosib o\'qi.',
+    joined: (n, r, s) => s > 0 ? `🎄 ${n} archangga chiqdi: ${s}-shox (${s}/10) · ${r}-o'rin` : `📦 ${n} archangga chiqa olmadi — qutida qoldi (0/10)`,
+    wished: (n, w) => `💌 ${n} archangga tilak ildi:\n«${w}»`,
     see: '🎄 Archamni ko\'rish',
     shareCaption: (n) => `🎄 ${n}ning Yangi yil archasi.\nMeni qanchalik bilasan? Archamning tepasiga chiqa olasanmi? ⭐`,
     shareApp: '🎄 O\'z archangni bezab, do\'stlaringni sinab ko\'r!',
@@ -36,8 +35,8 @@ const T = {
     start: '🎄 Наряди свою новогоднюю ёлку и отправь друзьям.\nКто знает тебя лучше всех — окажется на самой верхушке! ⭐',
     startFriend: (n) => `🎄 ${n} приглашает тебя на свою ёлку!\nНасколько хорошо ты знаешь ${n}? Доберёшься до верхушки? ⭐`,
     open: '🎄 Открыть ёлку', play: '🎄 Играть',
-    joined: (n, r, s) => `🎄 ${n} теперь на твоей ёлке — ${r}-е место! (${s}/10)`,
-    wish: 'Оставил(а) пожелание 💌 — нажми на игрушку.',
+    joined: (n, r, s) => s > 0 ? `🎄 ${n} на твоей ёлке: ${s}-я ветка (${s}/10) · ${r}-е место` : `📦 ${n} не попал(а) на ёлку — остался(ась) в коробке (0/10)`,
+    wished: (n, w) => `💌 ${n} повесил(а) пожелание на твою ёлку:\n«${w}»`,
     see: '🎄 Посмотреть ёлку',
     shareCaption: (n) => `🎄 Новогодняя ёлка ${n}.\nНасколько хорошо ты меня знаешь? Доберёшься до верхушки? ⭐`,
     shareApp: '🎄 Наряди свою ёлку и проверь друзей!',
@@ -47,8 +46,8 @@ const T = {
     start: '🎄 Decorate your New Year tree and send it to friends.\nWhoever knows you best makes it to the very top! ⭐',
     startFriend: (n) => `🎄 ${n} invited you to their tree!\nHow well do you know them? Can you reach the top? ⭐`,
     open: '🎄 Open the tree', play: '🎄 Play',
-    joined: (n, r, s) => `🎄 ${n} is on your tree — #${r}! (${s}/10)`,
-    wish: 'They left a wish 💌 — tap their bauble to read it.',
+    joined: (n, r, s) => s > 0 ? `🎄 ${n} is on your tree: branch ${s} (${s}/10) · #${r}` : `📦 ${n} didn't make it onto your tree — stuck in the box (0/10)`,
+    wished: (n, w) => `💌 ${n} hung a wish on your tree:\n"${w}"`,
     see: '🎄 See my tree',
     shareCaption: (n) => `🎄 ${n}'s New Year tree.\nHow well do you know me? Can you reach the top? ⭐`,
     shareApp: '🎄 Decorate your own tree and test your friends!',
@@ -106,25 +105,33 @@ async function getTree(code) {
   return r.rows[0];
 }
 
-const zoneOf = (rank, score) => (rank === 1 && score >= 9 ? 'star' : score >= 7 ? 'upper' : score >= 5 ? 'lower' : 'box');
 
 /** The ranked board: score desc, then whoever finished first. */
 async function board(treeId) {
   const r = await q(`SELECT p.id, p.user_id, p.name, p.score, p.wish, p.finished_at FROM plays p
                      WHERE p.tree_id=$1 AND p.finished_at IS NOT NULL ORDER BY p.score DESC, p.finished_at ASC`, [treeId]);
-  return r.rows.map((p, i) => ({ ...p, rank: i + 1, zone: zoneOf(i + 1, p.score) }));
+  return r.rows.map((p, i) => ({ ...p, rank: i + 1 }));
 }
 
+async function ownerFor(treeId) {
+  return (await q(`SELECT t.code, t.owner_id, u.lang, u.can_notify FROM trees t JOIN users u ON u.id=t.owner_id WHERE t.id=$1 AND t.deleted_at IS NULL`, [treeId])).rows[0];
+}
+function sendOwner(t, text) {
+  return tg.call('sendMessage', { chat_id: t.owner_id, text, reply_markup: { inline_keyboard: [[{ text: L(t.lang).see, web_app: { url: `${APP_URL}/?t=${t.code}` } }]] } });
+}
+/** Tells the owner the moment a friend lands on the tree: which branch, which place. */
 async function notifyOwner(playId) {
-  const r = await q(`UPDATE plays SET notified=TRUE WHERE id=$1 AND notified=FALSE AND finished_at IS NOT NULL RETURNING tree_id, user_id, name, score, wish`, [playId]);
+  const r = await q(`UPDATE plays SET notified=TRUE WHERE id=$1 AND notified=FALSE AND finished_at IS NOT NULL RETURNING tree_id, user_id, name, score`, [playId]);
   const p = r.rows[0]; if (!p) { return; }
-  const t = (await q(`SELECT t.code, t.owner_id, u.lang, u.can_notify FROM trees t JOIN users u ON u.id=t.owner_id WHERE t.id=$1 AND t.deleted_at IS NULL`, [p.tree_id])).rows[0];
+  const t = await ownerFor(p.tree_id);
   if (!t || !t.can_notify) { return; }
   const rows = await board(p.tree_id);
   const me = rows.find((x) => Number(x.user_id) === Number(p.user_id));
-  const tx = L(t.lang);
-  const text = tx.joined(p.name, me ? me.rank : rows.length, p.score) + (p.wish ? '\n' + tx.wish : '');
-  await tg.call('sendMessage', { chat_id: t.owner_id, text, reply_markup: { inline_keyboard: [[{ text: tx.see, web_app: { url: `${APP_URL}/?t=${t.code}` } }]] } });
+  await sendOwner(t, L(t.lang).joined(p.name, me ? me.rank : rows.length, p.score));
+}
+async function notifyWish(treeId, name, wish) {
+  const t = await ownerFor(treeId);
+  if (t && t.can_notify) { await sendOwner(t, L(t.lang).wished(name, wish)); }
 }
 
 // ── API ──────────────────────────────────────────────────────────────────────
@@ -134,8 +141,16 @@ const route = (method, pattern, fn) => routes.push({ method, re: new RegExp('^' 
 route('POST', '/api/me', async (req) => {
   const me = await auth(req);
   const t = (await q('SELECT code FROM trees WHERE owner_id=$1 AND deleted_at IS NULL ORDER BY id DESC LIMIT 1', [me.id])).rows[0];
-  const u = (await q('SELECT can_notify FROM users WHERE id=$1', [me.id])).rows[0];
-  return { user: { id: me.id, name: me.name, lang: me.lang, canNotify: u.can_notify }, tree: t ? t.code : null, bot: BOT_USERNAME, link: deepLink() };
+  const u = (await q('SELECT can_notify, lang, lang_set FROM users WHERE id=$1', [me.id])).rows[0];
+  return { user: { id: me.id, name: me.name, lang: u.lang, langSet: u.lang_set, canNotify: u.can_notify }, tree: t ? t.code : null, bot: BOT_USERNAME, link: deepLink() };
+});
+
+route('POST', '/api/lang', async (req) => {
+  const me = await auth(req);
+  const body = await readBody(req);
+  if (!['uz', 'ru', 'en'].includes(body.lang)) { throw new HttpError(400, 'bad lang'); }
+  await q('UPDATE users SET lang=$2, lang_set=TRUE WHERE id=$1', [me.id, body.lang]);
+  return { ok: true };
 });
 
 route('POST', '/api/notify-ok', async (req) => {
@@ -182,9 +197,9 @@ route('GET', '/api/trees/:code', async (req, m) => {
     tree: { code: t.code, ownerName: t.owner_name, lang: t.lang, questions: t.questions.map((x) => x.q) },
     isOwner,
     link: deepLink(t.code),
-    you: mine ? { progress: mine.answers.length, answers: mine.answers, score: mine.score, finished: !!mine.finished_at, wish: mine.wish, rank: meRow ? meRow.rank : null, zone: meRow ? meRow.zone : null } : null,
+    you: mine ? { progress: mine.answers.length, answers: mine.answers, score: mine.score, finished: !!mine.finished_at, wish: mine.wish, rank: meRow ? meRow.rank : null } : null,
     board: rows.map((r) => ({
-      id: r.id, name: r.name, score: r.score, rank: r.rank, zone: r.zone, you: Number(r.user_id) === me.id,
+      id: r.id, name: r.name, score: r.score, rank: r.rank, you: Number(r.user_id) === me.id,
       hasWish: !!r.wish, wish: isOwner || Number(r.user_id) === me.id ? r.wish : undefined
     }))
   };
@@ -218,9 +233,8 @@ route('POST', '/api/trees/:code/answer', async (req, m) => {
     await q('UPDATE plays SET finished_at=now() WHERE id=$1', [r.rows[0].id]);
     const rows = await board(t.id);
     const meRow = rows.find((x) => Number(x.user_id) === me.id);
-    out.result = { score: meRow.score, rank: meRow.rank, zone: meRow.zone, total: rows.length };
-    const playId = r.rows[0].id;
-    setTimeout(() => notifyOwner(playId).catch((e) => console.warn('[notify]', e.message)), NOTIFY_DELAY_MS);
+    out.result = { score: meRow.score, rank: meRow.rank, total: rows.length };
+    notifyOwner(r.rows[0].id).catch((e) => console.warn('[notify]', e.message));
   }
   return out;
 });
@@ -230,8 +244,9 @@ route('POST', '/api/trees/:code/wish', async (req, m) => {
   const body = await readBody(req);
   const t = await getTree(m.code);
   const wish = clean(body.text, WISH_MAX) || null;
-  const r = await q(`UPDATE plays SET wish=COALESCE($3, wish) WHERE tree_id=$1 AND user_id=$2 AND finished_at IS NOT NULL AND wish IS NULL RETURNING id`, [t.id, me.id, wish]);
-  if (r.rows[0]) { notifyOwner(r.rows[0].id).catch((e) => console.warn('[notify]', e.message)); }
+  if (!wish) { return { ok: true }; }
+  const r = await q(`UPDATE plays SET wish=$3 WHERE tree_id=$1 AND user_id=$2 AND finished_at IS NOT NULL AND wish IS NULL RETURNING name`, [t.id, me.id, wish]);
+  if (r.rows[0]) { notifyWish(t.id, r.rows[0].name, wish).catch((e) => console.warn('[notify]', e.message)); }
   return { ok: !!r.rows[0] };
 });
 
@@ -282,11 +297,10 @@ route('POST', '/api/share', async (req) => {
 async function onUpdate(u) {
   const msg = u.message;
   if (!msg || !msg.text || !msg.from) { return; }
-  const lang = langOf(msg.from.language_code);
-  const tx = L(lang);
   const name = clean(msg.from.first_name || 'Friend', NAME_MAX);
-  await q(`INSERT INTO users (id, first_name, username, lang, can_notify) VALUES ($1,$2,$3,$4,TRUE)
-           ON CONFLICT (id) DO UPDATE SET can_notify=TRUE`, [msg.from.id, name, msg.from.username || null, lang]);
+  const saved = await q(`INSERT INTO users (id, first_name, username, lang, can_notify) VALUES ($1,$2,$3,$4,TRUE)
+           ON CONFLICT (id) DO UPDATE SET can_notify=TRUE RETURNING lang`, [msg.from.id, name, msg.from.username || null, langOf(msg.from.language_code)]);
+  const tx = L(saved.rows[0].lang);
   const m = /^\/start(?:\s+([A-Za-z0-9]{4,12}))?/.exec(msg.text);
   if (!m) { return; }
   let text = tx.start, url = `${APP_URL}/`, btn = tx.open;

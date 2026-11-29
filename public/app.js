@@ -21,6 +21,7 @@
   var api = window.ARCHA_DEMO ? window.ArchaMock : {
     me: function () { return http('POST', '/api/me'); },
     notifyOk: function () { return http('POST', '/api/notify-ok'); },
+    lang: function (l) { return http('POST', '/api/lang', { lang: l }); },
     create: function (b) { return http('POST', '/api/trees', b); },
     tree: function (c) { return http('GET', '/api/trees/' + c); },
     start: function (c) { return http('POST', '/api/trees/' + c + '/start'); },
@@ -62,20 +63,46 @@
       '<div class="chips"><button class="chip round" id="snd">' + (S.isMuted() ? '🔇' : '🔊') + '</button></div></div>' +
       '<div class="stage" id="stage">' + (opts.title ? '<div class="tree-title">' + opts.title + '</div>' : '') + (opts.hero ? '<div class="hero-title">' + opts.hero + '</div>' : '') + '<div class="verdict" id="verdict"></div></div>' +
       '<div class="panel"><div class="inner fade-in" id="panel"></div></div>';
-    $('#lang').onclick = function () {
-      var order = ['uz', 'ru', 'en'], next = order[(order.indexOf(I18N.get()) + 1) % 3];
-      I18N.set(next); try { localStorage.setItem('archa-lang', next); } catch (e) {}
-      haptic(); if (current) { current(); }
-    };
+    $('#lang').onclick = function () { haptic(); langSheet(); };
     $('#snd').onclick = function () { this.textContent = S.toggle() ? '🔇' : '🔊'; };
     tree = ArchaTree.create($('#stage'), opts.tree || {});
     return $('#panel');
   }
+  var LANGS = [['uz', "O'zbekcha"], ['ru', 'Русский'], ['en', 'English']];
+  function chooseLang(l) {
+    I18N.set(l); me.user.lang = l; me.user.langSet = true;
+    api.lang(l).catch(function () {});
+  }
+  function langButtons() {
+    return LANGS.map(function (x) { return '<button class="btn' + (x[0] === I18N.get() ? '' : ' green') + '" data-l="' + x[0] + '">' + x[1] + '</button>'; }).join('<div style="height:12px"></div>');
+  }
+  function langSheet() {
+    var m = document.createElement('div'); m.className = 'modal';
+    m.innerHTML = '<div class="sheet"><h2>' + t('lang.title') + '</h2>' + langButtons() + '</div>';
+    m.onclick = function (e) {
+      var l = e.target.getAttribute && e.target.getAttribute('data-l');
+      if (l) { S.tap(); chooseLang(l); m.remove(); if (current) { current(); } } else if (e.target === m) { m.remove(); }
+    };
+    document.body.appendChild(m);
+  }
+  /** First open: one question, three big buttons, then on to where they were going. */
+  function langPicker(next) {
+    current = function () { langPicker(next); }; back(null);
+    var p = frame('home', { hero: "Tilni tanlang<br><b>Язык · Language</b>" });
+    tree.lightAll(140); setTimeout(function () { tree.star(true); }, 1500);
+    p.innerHTML = '<div style="height:6px"></div>' + langButtons();
+    [].forEach.call(p.querySelectorAll('[data-l]'), function (b) {
+      b.onclick = function () { S.unlock(); S.tap(); haptic(); chooseLang(b.getAttribute('data-l')); next(); };
+    });
+  }
+
   function verdict(ok) {
     var v = $('#verdict'); if (!v) { return; }
     v.className = 'verdict ' + (ok ? 'ok' : 'no'); v.textContent = t(ok ? 'right' : 'wrong');
     void v.offsetWidth; v.classList.add('show');
   }
+  function band(score) { return score >= 10 ? 'star' : score >= 7 ? 'upper' : score >= 4 ? 'mid' : score >= 1 ? 'low' : 'box'; }
+
   function fail(e) {
     console.error(e);
     if (e && e.status === 404) { return notFound(); }
@@ -175,6 +202,7 @@
   function openTree(code) {
     app.innerHTML = '<div class="loading">' + t('loading') + '</div>';
     return api.tree(code).then(function (d) {
+      if (!me.user.langSet && !d.isOwner) { I18N.set(d.tree.lang); }
       if (d.isOwner) { return ownerView(code, d); }
       if (d.you && d.you.finished) { return friendResult(d, false); }
       friendInvite(d);
@@ -211,10 +239,10 @@
 
   function showPlayer(pl, d) {
     S.pop(); haptic();
-    var zoneEm = { star: '👑', upper: '🔴', lower: '🟢', box: '📦' }[pl.zone] || '🎄';
+    var zoneEm = { star: '👑', upper: '🔴', mid: '🔵', low: '🟠', box: '📦' }[band(pl.score)];
     var m = document.createElement('div'); m.className = 'modal';
     m.innerHTML = '<div class="sheet"><div class="big-ball">' + zoneEm + '</div><h2>' + esc(pl.name) + '</h2>' +
-      '<p class="score-big">' + t('r.score', { s: pl.score, r: pl.rank }) + '</p>' +
+      '<p class="score-big">' + t(pl.score ? 'r.score' : 'r.scoreBox', { s: pl.score, r: pl.rank }) + '</p>' +
       (pl.wish ? '<div class="wish">💌 ' + esc(pl.wish) + '</div>' : (d.isOwner && !pl.hasWish ? '<p class="small">' + t('noWish') + '</p>' : '')) +
       '<button class="btn green" id="ok">OK</button></div>';
     m.onclick = function (e) { if (e.target === m || e.target.id === 'ok') { m.remove(); } };
@@ -347,7 +375,8 @@
   function friendAsk(d, qs, i, marks) {
     current = function () { friendAsk(d, qs, i, marks); }; back(null);
     var p = frame('quiz');
-    for (var k = 0; k < i; k++) { if (marks[k] === 'ok') { tree.light(k + 1, true); } }
+    var climb = marks.filter(function (m) { return m === 'ok'; }).length;
+    for (var k = 1; k <= climb; k++) { tree.light(k, true); }
     var q = qText(qs[i], d.tree.ownerName);
     p.innerHTML = '<div class="ribbon">' + t('q.badge', { i: i + 1 }) + '</div>' +
       '<div class="progress">' + qs.map(function (_, k) { return '<span class="' + (k < i ? (marks[k] || 'cur') : k === i ? 'cur' : '') + '"></span>'; }).join('') + '</div>' +
@@ -358,12 +387,12 @@
         var res = r[0]; btn.classList.remove('is-picked');
         if (res.correct) {
           btn.classList.add('is-right'); verdict(true); S.right(i + 1); haptic('ok');
-          tree.lightSeq(i + 1); tree.punch(); marks[i] = 'ok';
+          climb++; tree.lightSeq(climb); tree.punch(); marks[i] = 'ok';
         } else {
           btn.classList.add('is-wrong'); verdict(false); S.wrong(); haptic('error');
           var right = box.querySelector('[data-o="' + res.right + '"]'); if (right) { right.classList.add('is-right'); }
           [].forEach.call(box.querySelectorAll('.opt'), function (b) { if (b !== btn && b !== right) { b.classList.add('is-dim'); } });
-          tree.fizzle(i + 1); tree.shake(); marks[i] = 'no';
+          tree.fizzle(climb + 1); tree.shake(); marks[i] = 'no';
         }
         var dots = p.querySelectorAll('.progress span'); if (dots[i]) { dots[i].className = marks[i]; }
         return wait(1350).then(function () {
@@ -383,15 +412,16 @@
     if (animate && mine) {
       setTimeout(function () { S.whoosh(); }, 300);
       setTimeout(function () {
-        tree.flyBauble(mine, placed.where[mine.id], placed.r, function () {
-          if (mine.zone === 'star') { S.star(); haptic('ok'); tree.sparkle(180, 44); } else if (mine.zone === 'box') { S.wrong(); } else { S.pop(); haptic('ok'); }
+        tree.flyBauble(mine, placed.where[mine.id], placed.r[mine.id], function () {
+          var b = band(mine.score);
+          if (b === 'star') { S.star(); haptic('ok'); tree.sparkle(180, 44); } else if (b === 'box') { S.wrong(); } else { S.pop(); haptic('ok'); }
           fullTree(d);
         });
       }, 350);
     }
-    var z = you.zone || 'box';
+    var z = band(you.score);
     p.innerHTML = '<h2>' + t('r.' + z) + '</h2><p class="sub">' + t('r.' + z + 'Sub', { n: n }) + '</p>' +
-      '<p class="score-big">' + t('r.score', { s: you.score, r: you.rank }) + '</p>' +
+      '<p class="score-big">' + t(you.score ? 'r.score' : 'r.scoreBox', { s: you.score, r: you.rank }) + '</p>' +
       '<div id="wishBox"></div>' +
       '<div class="cta-box"><p>' + t('cta.own') + '</p><button class="btn" id="own">' + (me.tree ? t('cta.mine') : t('cta.make')) + '</button></div>' +
       '<div class="board-title">' + t('owner.board') + '</div>' + boardHtml(d);
@@ -451,11 +481,12 @@
     var param = (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || new URLSearchParams(location.search).get('t');
     api.me().then(function (m) {
       me = m;
-      var saved = null; try { saved = localStorage.getItem('archa-lang'); } catch (e) {}
-      I18N.set(saved || m.user.lang);
+      I18N.set(m.user.lang);
+      // a friend's link: straight in, in the tree's language (changeable with the chip)
       if (param && /^[A-Za-z0-9]{4,12}$/.test(param)) { return openTree(param); }
-      if (m.tree) { return ownerView(m.tree); }
-      home();
+      var go = function () { if (me.tree) { ownerView(me.tree); } else { home(); } };
+      if (!m.user.langSet) { return langPicker(go); }
+      go();
     }).catch(function (e) {
       I18N.set('uz');
       app.innerHTML = '<div class="loading">' + (e.status === 401 ? 'Telegram ichida oching 🎄 · Open in Telegram' : t('error')) + '</div>';

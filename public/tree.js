@@ -207,41 +207,48 @@
   }
 
   // ── friend baubles ─────────────────────────────────────────────────────────
-  function baubleColors(zone, i) {
-    if (zone === 'star') { return ['#ffd23f', '#b8780b']; }
-    if (zone === 'upper') { return ['#ff5a5a', '#9c1b1b']; }
-    var c = LOW_COLORS[i % LOW_COLORS.length];
+  // your score is your height: n right → hanging from light string n (10 = under the star), 0 → the gift box
+  function baubleColors(tier, i) {
+    if (tier >= 10) { return ['#ffd23f', '#b8780b']; }
+    if (tier >= 7) { return ['#ff5a5a', '#9c1b1b']; }
+    var c = (tier >= 4 ? ['#3aa7ff', '#2fbf8f', '#4dd4ac'] : ['#ff8a3d', '#ff6fae', '#f5b82e'])[i % 3];
     return [c, shade(c, 0.45)];
   }
 
   function bauble(svg, parent, opts) {
-    var r = opts.r, g = el('g', { class: 'xball' + (opts.you ? ' is-you' : '') + ' z-' + opts.zone, 'data-id': opts.id }, parent);
-    var cols = baubleColors(opts.zone, opts.i || 0);
-    el('line', { x1: 0, y1: -r - 13, x2: 0, y2: -r - 2, stroke: '#d9c58a', 'stroke-width': 1 }, g);
+    var r = opts.r, g = el('g', { class: 'xball' + (opts.you ? ' is-you' : '') + ' t-' + opts.tier, 'data-id': opts.id }, parent);
+    var cols = baubleColors(opts.tier, opts.i || 0);
+    el('line', { x1: 0, y1: -r - 9, x2: 0, y2: -r - 2, stroke: '#d9c58a', 'stroke-width': 1 }, g);
     if (opts.you) { el('circle', { r: r + 5, class: 'xball-ring', fill: 'none', stroke: '#fff6c2', 'stroke-width': 2.5 }, g); }
-    el('rect', { x: -r * 0.28, y: -r - 4, width: r * 0.56, height: 6, rx: 1.5, fill: '#f5b82e', stroke: '#9c6b10', 'stroke-width': .8 }, g);
+    el('rect', { x: -r * 0.28, y: -r - 4, width: r * 0.56, height: 5, rx: 1.5, fill: '#f5b82e', stroke: '#9c6b10', 'stroke-width': .8 }, g);
     el('circle', { r: r, fill: ballGrad(svg, 'bg' + cols[0].slice(1), cols[0], cols[1]), stroke: shade(cols[1], .8), 'stroke-width': 1 }, g);
     el('ellipse', { cx: -r * 0.38, cy: -r * 0.42, rx: r * 0.22, ry: r * 0.32, fill: '#fff', opacity: '.55', transform: 'rotate(-25 ' + (-r * 0.38) + ' ' + (-r * 0.42) + ')' }, g);
     var name = String(opts.name || '').trim();
-    var max = r >= 18 ? 10 : 7;
+    var max = r >= 14 ? 9 : 6;
     if (name.length > max) { name = name.slice(0, max - 1) + '…'; }
-    var fs = Math.min(r * 0.56, (2 * r * 0.84) / Math.max(2.2, name.length * 0.6));
+    var fs = Math.min(r * 0.62, (2 * r * 0.86) / Math.max(2.2, name.length * 0.6));
     var t = el('text', { y: (fs * 0.36).toFixed(1), 'text-anchor': 'middle', 'font-size': fs.toFixed(1), 'font-weight': 800, fill: '#fff', stroke: 'rgba(0,0,0,.35)', 'stroke-width': .6, 'paint-order': 'stroke', 'font-family': 'Nunito, system-ui, sans-serif' }, g);
     t.textContent = name;
-    if (opts.zone === 'star') { el('text', { y: -r - 16, 'text-anchor': 'middle', 'font-size': 11 }, g).textContent = '👑'; }
+    if (opts.crown) { el('text', { y: -r - 7, 'text-anchor': 'middle', 'font-size': 11 }, g).textContent = '👑'; }
     return g;
   }
 
-  /** Spots for friends: one star hook; the rest on a brick-wall grid within each zone, best (highest, central) first. */
-  function spots(zone, crowd) {
-    var bands = { upper: [132, 300], lower: [312, 452] }, band = bands[zone];
-    if (!band) { return []; }
-    var gap = crowd > 14 ? 34 : 42, out = [];
-    for (var y = band[0], row = 0; y <= band[1]; y += gap * 0.85, row++) {
-      var hw = w(y) - 16, off = row % 2 ? gap / 2 : 0;
-      for (var x = -hw + off; x <= hw; x += gap) { out.push([CX + x, y]); }
+  /** Spots for k baubles of radius r on light string n, centre first, then outwards; extra rows hang lower. */
+  function tierSpots(n, k, r) {
+    var out = [];
+    if (n >= 10) { // the star club: right under the star, then around it
+      [[CX, 104], [CX - 44, 70], [CX + 44, 70], [CX - 78, 92], [CX + 78, 92], [CX - 108, 116], [CX + 108, 116]].forEach(function (p) { out.push(p); });
+      for (var extra = 0; out.length < k; extra++) { out.push([CX + (extra % 2 ? 1 : -1) * (24 + 22 * Math.floor(extra / 2)), 136 + r]); }
+      return out.slice(0, k);
     }
-    out.sort(function (a, b) { return a[1] - b[1] || Math.abs(a[0] - CX) - Math.abs(b[0] - CX); });
+    var y0 = tierY(n) + r + 3, per = Math.max(1, Math.floor((2 * (w(y0) - 10)) / (2 * r + 4)));
+    for (var row = 0; out.length < k; row++) {
+      var y = y0 + row * (r * 1.15), m = Math.min(per, k - out.length), step = 2 * r + 4;
+      var xs = [];
+      for (var i = 0; i < m; i++) { xs.push((i - (m - 1) / 2) * step + (row % 2 ? step / 2 : 0)); }
+      xs.sort(function (a, b) { return Math.abs(a) - Math.abs(b) || a - b; });
+      xs.forEach(function (x) { out.push([CX + x, y]); });
+    }
     return out;
   }
 
@@ -295,42 +302,39 @@
         fly(g, [CX, -30], p, 650, 'drop');
       },
       decorateAll: function () { for (var i = 0; i < 10; i++) { api.decorate(i, false); } },
-      /** Places friends by zone; returns {id: [x, y]}. */
+      /** Hangs every friend on the light string that matches their score; returns {where: {id: [x, y]}, r: {id: radius}}. */
       placeFriends: function (players, opts2) {
         opts2 = opts2 || {};
         ballLayer.textContent = '';
-        var where = {}, byZone = { star: [], upper: [], lower: [], box: [] };
-        players.forEach(function (p) { (byZone[p.zone] || byZone.box).push(p); });
-        var crowd = players.length;
-        byZone.star.forEach(function (p) { where[p.id] = [CX, 92]; });
-        ['upper', 'lower'].forEach(function (z) {
-          var s = spots(z, crowd);
-          byZone[z].forEach(function (p, i) {
-            if (i < s.length) { where[p.id] = s[i]; } else { byZone.box.push(p); }
-          });
+        var crowd = players.length, R = crowd > 24 ? 11 : crowd > 12 ? 13 : 15;
+        var where = {}, radius = {}, byTier = {};
+        players.forEach(function (p) { var n = Math.max(0, Math.min(10, p.score)); (byTier[n] = byTier[n] || []).push(p); });
+        Object.keys(byTier).forEach(function (n) {
+          n = Number(n); if (!n) { return; }
+          var list = byTier[n], r = n >= 10 ? R + 2 : R;
+          var s = tierSpots(n, list.length, r);
+          list.forEach(function (p, i) { where[p.id] = s[i]; radius[p.id] = r; });
         });
-        var r = crowd > 14 ? 14 : crowd > 8 ? 16 : 19;
         players.forEach(function (p, i) {
           var pos = where[p.id]; if (!pos || p.id === opts2.skip) { return; }
-          var g = bauble(svg, ballLayer, { id: p.id, name: p.name, zone: p.zone, you: p.you, r: p.zone === 'star' ? r + 4 : r, i: i });
-          g.setAttribute('transform', 'translate(' + pos[0] + ' ' + pos[1] + ')');
+          var g = bauble(svg, ballLayer, { id: p.id, name: p.name, tier: p.score, you: p.you, r: radius[p.id], i: i, crown: p.rank === 1 });
+          g.setAttribute('transform', 'translate(' + pos[0].toFixed(1) + ' ' + pos[1].toFixed(1) + ')');
           if (opts2.onTap) { g.addEventListener('click', function () { opts2.onTap(p); }); }
         });
-        // the box: whoever didn't make it onto the tree
-        var inBox = byZone.box.filter(function (p) { return p.id !== opts2.skip; });
-        box.style.display = inBox.length || opts2.showBox ? '' : 'none';
+        var inBox = (byTier[0] || []).filter(function (p) { return p.id !== opts2.skip; });
+        box.style.display = inBox.length ? '' : 'none';
         var inner = box.querySelector('.xbox-in'); inner.textContent = '';
         inBox.slice(0, 5).forEach(function (p, i) {
-          var g = bauble(svg, inner, { id: p.id, name: p.name, zone: 'box', you: p.you, r: 9, i: i + 2 });
+          var g = bauble(svg, inner, { id: p.id, name: p.name, tier: 1, you: p.you, r: 9, i: i });
           g.setAttribute('transform', 'translate(' + (-22 + i * 11) + ' ' + (-8 - (i % 2) * 6) + ')');
           if (opts2.onTap) { g.addEventListener('click', function () { opts2.onTap(p); }); }
         });
         box.querySelector('.xbox-n').textContent = inBox.length ? '×' + inBox.length : '';
-        return { where: where, r: r };
+        return { where: where, r: radius };
       },
-      /** The friend's own bauble flies from below the tree to its spot (or drops into the box). */
+      /** The friend's own bauble flies up from below the tree to its string (or drops into the box). */
       flyBauble: function (p, pos, r, done) {
-        var g = bauble(svg, ballLayer, { id: p.id, name: p.name, zone: p.zone, you: true, r: p.zone === 'star' ? r + 6 : r + 2, i: 0 });
+        var g = bauble(svg, ballLayer, { id: p.id, name: p.name, tier: p.score, you: true, r: (r || 14) + 2, i: 0, crown: p.rank === 1 });
         var to = pos || [268, 486];
         if (!pos) { box.style.display = ''; }
         fly(g, [CX, 600], to, 1500, 'arc', function () { sparkle(fx, to[0], to[1]); if (done) { done(); } });
