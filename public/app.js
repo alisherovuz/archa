@@ -570,6 +570,7 @@
     p.innerHTML = '<h2>' + t('r.' + z) + '</h2><p class="sub">' + t('r.' + z + 'Sub', { n: n }) + '</p>' +
       '<p class="score-big">' + t(you.score ? 'r.score' : 'r.scoreBox', { s: you.score, r: you.rank }) + '</p>' +
       (you.rescored ? '<p class="small" style="margin:-8px 0 14px">' + t('rescored', { n: n }) + '</p>' : '') +
+      avgLine(d) +
       '<div id="wishBox"></div>' +
       '<div class="cta-box"><p>' + t('cta.own') + '</p><button class="btn" id="own">' + (me.tree ? t('cta.mine') : t('cta.make')) + '</button></div>' +
       '<div class="challenge"><p>' + t('challenge.sub', { n: n }) + '</p><button class="btn green" id="chal">' + t('challenge.btn') + '</button></div>' +
@@ -588,6 +589,13 @@
     }
     wishBox(d);
     if (animate) { setTimeout(askNotify, 2600); }
+  }
+
+  /** "Average on this tree: 3.8" — a 3/10 feels fair once you see everyone else got about the same. */
+  function avgLine(d) {
+    var b = d.board || []; if (b.length < 3) { return ''; }
+    var a = b.reduce(function (s, r) { return s + r.score; }, 0) / b.length;
+    return '<p class="small" style="margin:-8px 0 14px">' + t('r.avg', { a: (Math.round(a * 10) / 10).toString(), c: b.length }) + '</p>';
   }
 
   /** After the game: the owner's answer to every question, next to the friend's. */

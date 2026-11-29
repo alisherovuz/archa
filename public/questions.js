@@ -111,8 +111,9 @@
       ru: ["Когда дома у {n} ставят ёлку? 🎄", ["Уже в начале декабря 📅", "31 декабря, впопыхах 😅", "Вообще не ставят 🤷", "Ставит мама, а он(а) только фоткается 📸"]],
       en: ["When does the tree go up at {n}'s home? 🎄", ["Early December 📅", "On Dec 31st, in a rush 😅", "It doesn't 🤷", "Mum puts it up, they just take photos 📸"]] }
   ];
-  // too hard (under 26% guessed right) or a free point (90%): not offered for new trees; old trees still use them
-  var RETIRED = { 22: 1, 23: 1, 29: 1, 31: 1, 34: 1 };
+  // friends do no better than a blind guess on these (gift opening, Santa age, fireworks, playlist...), or it's a free point (31):
+  // not offered for new trees; old trees still use them
+  var RETIRED = { 4: 1, 6: 1, 18: 1, 22: 1, 23: 1, 29: 1, 31: 1, 32: 1, 33: 1, 34: 1 };
   var api = {
     list: Q,
     active: Q.filter(function (q) { return !RETIRED[q.id]; }),
