@@ -219,9 +219,9 @@ route('POST', '/api/trees/:code/start', async (req, m) => {
   // every friend gets the questions in their own order, so "press the 2nd button on question 3" can't be passed around
   const order = shuffle([...Array(t.questions.length).keys()]);
   await q('INSERT INTO plays (tree_id, user_id, name, qorder) VALUES ($1,$2,$3,$4) ON CONFLICT (tree_id, user_id) DO NOTHING', [t.id, me.id, me.name, JSON.stringify(order)]);
-  const p = (await q('SELECT answers, finished_at, qorder FROM plays WHERE tree_id=$1 AND user_id=$2', [t.id, me.id])).rows[0];
+  const p = (await q('SELECT answers, score, finished_at, qorder FROM plays WHERE tree_id=$1 AND user_id=$2', [t.id, me.id])).rows[0];
   const ord = p.qorder || t.questions.map((_, i) => i);
-  return { questions: ord.map((i) => t.questions[i].q), progress: p.answers.length, finished: !!p.finished_at };
+  return { questions: ord.map((i) => t.questions[i].q), progress: p.answers.length, score: p.score, finished: !!p.finished_at };
 });
 
 route('POST', '/api/trees/:code/answer', async (req, m) => {

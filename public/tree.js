@@ -264,6 +264,7 @@
     drawPot(scene);
     var box = drawBox(scene);
     var ballLayer = el('g', { class: 'xballs' }, scene);
+    var climbLayer = el('g', { class: 'xclimb' }, scene);
     var star = drawStar(scene);
     var fx = el('g', { class: 'xfx' }, svg);
     container.appendChild(svg);
@@ -306,6 +307,7 @@
       placeFriends: function (players, opts2) {
         opts2 = opts2 || {};
         ballLayer.textContent = '';
+        ballLayer.style.opacity = opts2.dim ? '.45' : '';
         var crowd = players.length, R = crowd > 24 ? 11 : crowd > 12 ? 13 : 15;
         var where = {}, radius = {}, byTier = {};
         players.forEach(function (p) { var n = Math.max(0, Math.min(10, p.score)); (byTier[n] = byTier[n] || []).push(p); });
@@ -339,6 +341,36 @@
         if (!pos) { box.style.display = ''; }
         fly(g, [CX, 600], to, 1500, 'arc', function () { sparkle(fx, to[0], to[1]); if (done) { done(); } });
       },
+      /** The player's own bauble during the quiz: starts by the pot, climbs one string per right answer. */
+      climber: function (name, start) {
+        var R = 16, tier = start || 0, g = null;
+        // climbs up its own lane on the right, so it passes the (faded) friends instead of covering them
+        function pos(n) { if (n <= 0) { return [CX, 476]; } if (n >= 10) { return [CX, 104]; } var y = tierY(n) + R + 3; return [CX + Math.max(0, w(y) - R - 12) * 0.62, y]; }
+        function draw(n, at) {
+          if (g) { g.remove(); }
+          g = bauble(svg, climbLayer, { id: 'me', name: name, tier: Math.max(1, n), you: true, r: R, i: 0 });
+          g.setAttribute('transform', 'translate(' + at[0] + ' ' + at[1] + ')');
+        }
+        draw(tier, pos(tier));
+        return {
+          up: function (n, done) {
+            var from = pos(tier), to = pos(n), node = g; tier = n;
+            tween(700, function (k, t) {
+              var e = 1 - Math.pow(1 - k, 3), over = Math.sin(Math.PI * t) * 10;
+              var y = from[1] + (to[1] - from[1]) * e - over, x = from[0] + (to[0] - from[0]) * e, sq = 1 + Math.sin(Math.PI * Math.min(1, t * 1.6)) * 0.12;
+              node.setAttribute('transform', 'translate(' + x.toFixed(1) + ' ' + y.toFixed(1) + ') scale(' + (2 - sq).toFixed(3) + ' ' + sq.toFixed(3) + ')');
+            }, function () { draw(n, to); sparkle(fx, to[0], to[1]); if (done) { done(); } });
+          },
+          sway: function () {
+            var at = pos(tier), node = g;
+            tween(900, function (k, t) {
+              var a = Math.sin(t * Math.PI * 5) * 16 * (1 - t);
+              node.setAttribute('transform', 'translate(' + at[0] + ' ' + at[1] + ') rotate(' + a.toFixed(1) + ' 0 ' + (-R - 9) + ')');
+            });
+          },
+          tier: function () { return tier; }
+        };
+      },
       punch: function () { bump(svg, 'xpunch'); },
       shake: function () { bump(svg, 'xshake'); },
       sparkle: function (x, y) { sparkle(fx, x, y); }
@@ -351,6 +383,16 @@
   function bump(node, cls) {
     node.classList.remove(cls); void node.getBoundingClientRect(); node.classList.add(cls);
     setTimeout(function () { node.classList.remove(cls); }, 700);
+  }
+
+  function tween(ms, step, done) {
+    var t0 = null, reduce = root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduce) { step(1, 1); if (done) { done(); } return; }
+    requestAnimationFrame(function f(ts) {
+      if (t0 === null) { t0 = ts; }
+      var t = Math.min(1, (ts - t0) / ms); step(t, t);
+      if (t < 1) { requestAnimationFrame(f); } else if (done) { done(); }
+    });
   }
 
   function ease(t) { return t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }

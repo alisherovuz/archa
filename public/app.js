@@ -398,39 +398,48 @@
       S.unlock(); S.tap(); haptic();
       api.start(d.tree.code).then(function (s) {
         if (s.finished) { return openTree(d.tree.code); }
-        friendAsk(d, s.questions, s.progress, []);
+        friendQuiz(d, s.questions, s.progress, s.score);
       }).catch(function (e) { if (e.status === 403) { return ownerView(d.tree.code); } fail(e); });
     };
   }
 
-  function friendAsk(d, qs, i, marks) {
-    current = function () { friendAsk(d, qs, i, marks); }; back(null);
-    var p = frame('quiz');
-    var climb = marks.filter(function (m) { return m === 'ok'; }).length;
+  /** The friend's quiz: one tree for all 10 questions, their own bauble climbs a string per right answer. */
+  function friendQuiz(d, qs, progress, score) {
+    back(null);
+    var p = frame('quiz'), marks = [], climb = score || 0;
+    tree.placeFriends(d.board, { dim: true });
     for (var k = 1; k <= climb; k++) { tree.light(k, true); }
-    var q = qText(qs[i], d.tree.ownerName);
-    p.innerHTML = '<div class="ribbon">' + t('q.badge', { i: i + 1 }) + '</div>' +
-      '<div class="progress">' + qs.map(function (_, k) { return '<span class="' + (k < i ? (marks[k] || 'cur') : k === i ? 'cur' : '') + '"></span>'; }).join('') + '</div>' +
-      '<div class="qtext">' + q.q + '</div>' + optsHtml(q.o, true);
-    bindOpts(p, function (o, btn) {
-      var box = $('.opts', p); box.classList.add('locked'); btn.classList.add('is-picked'); S.tap(); haptic();
-      Promise.all([api.answer(d.tree.code, i, o), wait(480)]).then(function (r) {
-        var res = r[0]; btn.classList.remove('is-picked');
-        if (res.correct) {
-          btn.classList.add('is-right'); verdict(true); S.right(i + 1); haptic('ok');
-          climb++; tree.lightSeq(climb); tree.punch(); marks[i] = 'ok';
-        } else {
-          btn.classList.add('is-wrong'); verdict(false); S.wrong(); haptic('error');
-          [].forEach.call(box.querySelectorAll('.opt'), function (b) { if (b !== btn) { b.classList.add('is-dim'); } });
-          tree.fizzle(climb + 1); tree.shake(); marks[i] = 'no';
-        }
-        var dots = p.querySelectorAll('.progress span'); if (dots[i]) { dots[i].className = marks[i]; }
-        return wait(1350).then(function () {
-          if (res.result) { return api.tree(d.tree.code).then(function (d2) { friendResult(d2, true); }); }
-          friendAsk(d, qs, i + 1, marks);
-        });
-      }).catch(function (e) { if (e.status === 409) { return openTree(d.tree.code); } fail(e); box.classList.remove('locked'); btn.classList.remove('is-picked'); });
-    });
+    var ball = tree.climber(me.user.name, climb);
+    function ask(i) {
+      current = function () { ask(i); };
+      var q = qText(qs[i], d.tree.ownerName);
+      p.classList.remove('fade-in'); void p.offsetWidth; p.classList.add('fade-in');
+      p.innerHTML = '<div class="ribbon">' + t('q.badge', { i: i + 1 }) + '</div>' +
+        '<div class="progress">' + qs.map(function (_, k) { return '<span class="' + (k < i ? (marks[k] || 'cur') : k === i ? 'cur' : '') + '"></span>'; }).join('') + '</div>' +
+        '<div class="qtext">' + q.q + '</div>' + optsHtml(q.o, true);
+      bindOpts(p, function (o, btn) {
+        var box = $('.opts', p); box.classList.add('locked'); btn.classList.add('is-picked'); S.tap(); haptic();
+        Promise.all([api.answer(d.tree.code, i, o), wait(480)]).then(function (r) {
+          var res = r[0]; btn.classList.remove('is-picked');
+          if (res.correct) {
+            climb++; marks[i] = 'ok';
+            btn.classList.add('is-right'); verdict(true); S.right(climb); haptic('ok');
+            tree.lightSeq(climb); ball.up(climb); tree.punch();
+          } else {
+            marks[i] = 'no';
+            btn.classList.add('is-wrong'); verdict(false); S.wrong(); haptic('error');
+            [].forEach.call(box.querySelectorAll('.opt'), function (b) { if (b !== btn) { b.classList.add('is-dim'); } });
+            tree.fizzle(climb + 1); ball.sway();
+          }
+          var dots = p.querySelectorAll('.progress span'); if (dots[i]) { dots[i].className = marks[i]; }
+          return wait(1400).then(function () {
+            if (res.result) { return api.tree(d.tree.code).then(function (d2) { friendResult(d2, 'climbed'); }); }
+            ask(i + 1);
+          });
+        }).catch(function (e) { if (e.status === 409) { return openTree(d.tree.code); } fail(e); box.classList.remove('locked'); btn.classList.remove('is-picked'); });
+      });
+    }
+    ask(progress);
   }
 
   function friendResult(d, animate) {
@@ -438,8 +447,14 @@
     var you = d.you, n = esc(d.tree.ownerName);
     var p = frame('full', { title: esc(t('owner.title', { n: d.tree.ownerName })) });
     var mine = d.board.filter(function (r) { return r.you; })[0];
-    var placed = fullTree(d, { skip: animate && mine ? mine.id : null });
-    if (animate && mine) {
+    var placed = fullTree(d, { skip: animate === true && mine ? mine.id : null });
+    if (animate === 'climbed' && mine) {
+      var at = placed.where[mine.id] || [268, 486], bb = band(mine.score);
+      setTimeout(function () {
+        tree.sparkle(at[0], at[1]);
+        if (bb === 'star') { S.star(); haptic('ok'); tree.sparkle(180, 44); } else if (bb === 'box') { S.wrong(); } else { S.pop(); haptic('ok'); }
+      }, 250);
+    } else if (animate && mine) {
       setTimeout(function () { S.whoosh(); }, 300);
       setTimeout(function () {
         tree.flyBauble(mine, placed.where[mine.id], placed.r[mine.id], function () {

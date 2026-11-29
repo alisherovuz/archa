@@ -47,7 +47,7 @@
       var t = trees[c]; if (!t) { return err(404); } if (t.owner === ME.id) { return err(403); }
       var p = t.plays.filter(function (x) { return x.user === ME.id; })[0];
       if (!p) { p = { id: pid++, user: ME.id, name: ME.name, score: 0, answers: [], wish: null, finished: 0 }; t.plays.push(p); }
-      return ok({ questions: t.questions.map(function (x) { return x.q; }), progress: p.answers.length, finished: !!p.finished });
+      return ok({ questions: t.questions.map(function (x) { return x.q; }), progress: p.answers.length, score: p.score, finished: !!p.finished });
     },
     answer: function (c, i, o) {
       var t = trees[c], p = t.plays.filter(function (x) { return x.user === ME.id; })[0];
