@@ -15,6 +15,8 @@ const WEBHOOK_SECRET = process.env.WEBHOOK_SECRET || '';
 const DEV_AUTH = process.env.DEV_AUTH === '1';
 // a chat the bot can post to: card pictures are uploaded there (silently, then deleted) to get a Telegram file_id
 const STORAGE_CHAT_ID = process.env.STORAGE_CHAT_ID || '';
+// Telegram ids allowed into the admin panel (comma separated)
+const ADMIN_IDS = new Set(String(process.env.ADMIN_IDS || '').split(',').map((x) => x.trim()).filter(Boolean));
 const PUBLIC = path.join(__dirname, '..', 'public');
 const ROUNDS = 10;
 const NAME_MAX = 24;
@@ -102,8 +104,14 @@ async function auth(req) {
   const name = clean([user.first_name, user.last_name].filter(Boolean).join(' ') || user.username || 'Friend', NAME_MAX);
   const lang = langOf(user.language_code);
   await q(`INSERT INTO users (id, first_name, username, lang) VALUES ($1,$2,$3,$4)
-           ON CONFLICT (id) DO UPDATE SET first_name=EXCLUDED.first_name, username=EXCLUDED.username`, [user.id, name, user.username || null, lang]);
-  return { id: Number(user.id), name, lang };
+           ON CONFLICT (id) DO UPDATE SET first_name=EXCLUDED.first_name, username=EXCLUDED.username, last_seen=now()`, [user.id, name, user.username || null, lang]);
+  return { id: Number(user.id), name, lang, username: user.username || null, premium: !!user.is_premium, start: v ? v.startParam : null };
+}
+
+/** Records one action for the admin feed. Never blocks or breaks the request. */
+function log(user, type, tree, data) {
+  q('INSERT INTO events (user_id, name, type, tree, data) VALUES ($1,$2,$3,$4,$5)',
+    [user ? user.id : null, user ? user.name : null, type, tree || null, data ? JSON.stringify(data) : null]).catch((e) => console.warn('[log]', e.message));
 }
 
 async function getTree(code) {
@@ -147,9 +155,13 @@ const route = (method, pattern, fn) => routes.push({ method, re: new RegExp('^' 
 
 route('POST', '/api/me', async (req) => {
   const me = await auth(req);
+  const body = await readBody(req);
+  const start = /^[A-Za-z0-9]{4,12}$/.test(String(body.start || me.start || '')) ? String(body.start || me.start) : null;
+  const fresh = (await q('UPDATE users SET source=COALESCE(source, $2) WHERE id=$1 RETURNING (created_at > now() - interval \'10 seconds\') AS fresh', [me.id, start || 'direct'])).rows[0];
+  log(me, fresh && fresh.fresh ? 'new_user' : 'open', start, { username: me.username, premium: me.premium || undefined });
   const t = (await q('SELECT code FROM trees WHERE owner_id=$1 AND deleted_at IS NULL ORDER BY id DESC LIMIT 1', [me.id])).rows[0];
   const u = (await q('SELECT can_notify, lang, lang_set FROM users WHERE id=$1', [me.id])).rows[0];
-  return { user: { id: me.id, name: me.name, lang: u.lang, langSet: u.lang_set, canNotify: u.can_notify }, tree: t ? t.code : null, bot: BOT_USERNAME, link: deepLink() };
+  return { user: { id: me.id, name: me.name, lang: u.lang, langSet: u.lang_set, canNotify: u.can_notify, admin: ADMIN_IDS.has(String(me.id)) }, tree: t ? t.code : null, bot: BOT_USERNAME, link: deepLink() };
 });
 
 route('POST', '/api/lang', async (req) => {
@@ -157,12 +169,14 @@ route('POST', '/api/lang', async (req) => {
   const body = await readBody(req);
   if (!['uz', 'ru', 'en'].includes(body.lang)) { throw new HttpError(400, 'bad lang'); }
   await q('UPDATE users SET lang=$2, lang_set=TRUE WHERE id=$1', [me.id, body.lang]);
+  log(me, 'lang', null, { lang: body.lang });
   return { ok: true };
 });
 
 route('POST', '/api/notify-ok', async (req) => {
   const me = await auth(req);
   await q('UPDATE users SET can_notify=TRUE WHERE id=$1', [me.id]);
+  log(me, 'notify_ok');
   return { ok: true };
 });
 
@@ -187,6 +201,7 @@ route('POST', '/api/trees', async (req) => {
     const code = newCode();
     try {
       await q('INSERT INTO trees (code, owner_id, owner_name, lang, questions) VALUES ($1,$2,$3,$4,$5)', [code, me.id, name, lang, JSON.stringify(qs)]);
+      log(me, 'tree_create', code, { name, lang });
       return { code };
     } catch (e) { if (e.code !== '23505') { throw e; } }
   }
@@ -201,6 +216,7 @@ route('GET', '/api/trees/:code', async (req, m) => {
   const mine = (await q('SELECT answers, score, finished_at, wish FROM plays WHERE tree_id=$1 AND user_id=$2', [t.id, me.id])).rows[0];
   const rescored = !!(mine && mine.finished_at && t.edited_at && t.edited_at > mine.finished_at);
   const meRow = rows.find((r) => Number(r.user_id) === me.id);
+  log(me, isOwner ? 'tree_view_own' : 'tree_view', t.code, { owner: t.owner_name, players: rows.length });
   return {
     tree: { code: t.code, ownerName: t.owner_name, lang: t.lang, questions: t.questions.map((x) => x.q), mine: isOwner ? t.questions.map((x) => x.a) : undefined },
     isOwner,
@@ -222,6 +238,7 @@ route('POST', '/api/trees/:code/start', async (req, m) => {
   await q('INSERT INTO plays (tree_id, user_id, name, qorder) VALUES ($1,$2,$3,$4) ON CONFLICT (tree_id, user_id) DO NOTHING', [t.id, me.id, me.name, JSON.stringify(order)]);
   const p = (await q('SELECT answers, score, finished_at, qorder FROM plays WHERE tree_id=$1 AND user_id=$2', [t.id, me.id])).rows[0];
   const ord = p.qorder || t.questions.map((_, i) => i);
+  log(me, p.answers.length ? 'play_resume' : 'play_start', t.code, { owner: t.owner_name, progress: p.answers.length || undefined });
   return { questions: ord.map((i) => t.questions[i].q), progress: p.answers.length, score: p.score, finished: !!p.finished_at };
 });
 
@@ -242,11 +259,13 @@ route('POST', '/api/trees/:code/answer', async (req, m) => {
                      RETURNING id, score, jsonb_array_length(answers) AS n`, [t.id, me.id, JSON.stringify([o]), correct ? 1 : 0, i]);
   if (!r.rows[0]) { throw new HttpError(409, 'already answered'); }
   const out = { correct }; // the right answer is never revealed, so it can't be passed on
+  log(me, 'answer', t.code, { i: i + 1, q: tq.q, correct });
   if (r.rows[0].n === ROUNDS) {
     await q('UPDATE plays SET finished_at=now() WHERE id=$1', [r.rows[0].id]);
     const rows = await board(t.id);
     const meRow = rows.find((x) => Number(x.user_id) === me.id);
     out.result = { score: meRow.score, rank: meRow.rank, total: rows.length };
+    log(me, 'play_finish', t.code, { owner: t.owner_name, score: meRow.score, rank: meRow.rank, of: rows.length });
     notifyOwner(r.rows[0].id).catch((e) => console.warn('[notify]', e.message));
   }
   return out;
@@ -259,7 +278,7 @@ route('POST', '/api/trees/:code/wish', async (req, m) => {
   const wish = clean(body.text, WISH_MAX) || null;
   if (!wish) { return { ok: true }; }
   const r = await q(`UPDATE plays SET wish=$3 WHERE tree_id=$1 AND user_id=$2 AND finished_at IS NOT NULL AND wish IS NULL RETURNING name`, [t.id, me.id, wish]);
-  if (r.rows[0]) { notifyWish(t.id, r.rows[0].name, wish).catch((e) => console.warn('[notify]', e.message)); }
+  if (r.rows[0]) { log(me, 'wish', t.code, { owner: t.owner_name, text: wish }); notifyWish(t.id, r.rows[0].name, wish).catch((e) => console.warn('[notify]', e.message)); }
   return { ok: !!r.rows[0] };
 });
 
@@ -282,6 +301,7 @@ route('POST', '/api/trees/:code/answers', async (req, m) => {
     const score = p.answers.reduce((n, o, k) => n + (qs[ord[k]] && qs[ord[k]].a === o ? 1 : 0), 0);
     await q('UPDATE plays SET score=$2 WHERE id=$1', [p.id, score]);
   }
+  log(me, 'answers_edit', t.code, { rescored: plays.length });
   return { ok: true, rescored: plays.length };
 });
 
@@ -290,10 +310,114 @@ route('DELETE', '/api/trees/:code', async (req, m) => {
   const t = await getTree(m.code);
   if (Number(t.owner_id) !== me.id) { throw new HttpError(403, 'not yours'); }
   await q('UPDATE trees SET deleted_at=now() WHERE id=$1', [t.id]);
+  log(me, 'tree_delete', t.code);
   return { ok: true };
 });
 
+// ── admin ────────────────────────────────────────────────────────────────────
+async function admin(req) {
+  const me = await auth(req);
+  if (!ADMIN_IDS.has(String(me.id))) { throw new HttpError(403, 'admins only'); }
+  return me;
+}
+const TODAY = "(now() AT TIME ZONE 'Asia/Tashkent')::date";
+const DAY = (col) => `(${col} AT TIME ZONE 'Asia/Tashkent')::date`;
+
+route('GET', '/api/admin/stats', async (req) => {
+  await admin(req);
+  const one = async (sql, p) => (await q(sql, p)).rows[0];
+  const totals = await one(`SELECT
+      (SELECT count(*) FROM users)::int AS users,
+      (SELECT count(*) FROM trees WHERE deleted_at IS NULL)::int AS trees,
+      (SELECT count(*) FROM trees)::int AS trees_all,
+      (SELECT count(*) FROM plays)::int AS plays_started,
+      (SELECT count(*) FROM plays WHERE finished_at IS NOT NULL)::int AS plays_finished,
+      (SELECT count(*) FROM plays WHERE wish IS NOT NULL)::int AS wishes,
+      (SELECT round(avg(score)::numeric, 1) FROM plays WHERE finished_at IS NOT NULL) AS avg_score,
+      (SELECT count(*) FROM events WHERE type='share')::int AS shares,
+      (SELECT count(*) FROM events WHERE type='story')::int AS stories,
+      (SELECT count(*) FROM users WHERE can_notify)::int AS can_notify`);
+  const today = await one(`SELECT
+      (SELECT count(*) FROM users WHERE ${DAY('created_at')} = ${TODAY})::int AS new_users,
+      (SELECT count(*) FROM users WHERE last_seen IS NOT NULL AND ${DAY('last_seen')} = ${TODAY})::int AS active,
+      (SELECT count(*) FROM trees WHERE ${DAY('created_at')} = ${TODAY})::int AS trees,
+      (SELECT count(*) FROM plays WHERE finished_at IS NOT NULL AND ${DAY('finished_at')} = ${TODAY})::int AS plays,
+      (SELECT count(*) FROM events WHERE ${DAY('at')} = ${TODAY})::int AS events,
+      (SELECT count(DISTINCT user_id) FROM events WHERE at > now() - interval '5 minutes')::int AS online`);
+  const funnel = await one(`SELECT
+      (SELECT count(*) FROM users)::int AS opened,
+      (SELECT count(DISTINCT owner_id) FROM trees)::int AS made_tree,
+      (SELECT count(DISTINCT user_id) FROM events WHERE type IN ('share','story','copy_link'))::int AS shared,
+      (SELECT count(DISTINCT user_id) FROM plays WHERE finished_at IS NOT NULL)::int AS played,
+      (SELECT count(*) FROM users WHERE source IS NOT NULL AND source <> 'direct')::int AS via_link,
+      (SELECT count(*) FROM users u WHERE source IS NOT NULL AND source <> 'direct' AND EXISTS (SELECT 1 FROM trees t WHERE t.owner_id=u.id))::int AS via_link_made_tree`);
+  const langs = (await q('SELECT lang, count(*)::int AS n FROM users GROUP BY lang ORDER BY n DESC')).rows;
+  const days = (await q(`SELECT d::date AS d,
+      (SELECT count(*) FROM users WHERE ${DAY('created_at')} = d::date)::int AS users,
+      (SELECT count(*) FROM trees WHERE ${DAY('created_at')} = d::date)::int AS trees,
+      (SELECT count(*) FROM plays WHERE finished_at IS NOT NULL AND ${DAY('finished_at')} = d::date)::int AS plays
+    FROM generate_series(${TODAY} - 13, ${TODAY}, interval '1 day') AS d ORDER BY d`)).rows;
+  const top = (await q(`SELECT t.code, t.owner_name, t.owner_id, t.created_at, t.deleted_at IS NOT NULL AS deleted,
+      count(p.id) FILTER (WHERE p.finished_at IS NOT NULL)::int AS players, count(p.wish)::int AS wishes
+    FROM trees t LEFT JOIN plays p ON p.tree_id=t.id GROUP BY t.id ORDER BY players DESC, t.created_at DESC LIMIT 10`)).rows;
+  return { totals, today, funnel, langs, days, top };
+});
+
+route('GET', '/api/admin/events', async (req) => {
+  await admin(req);
+  const u = new URL(req.url, 'http://x').searchParams;
+  const where = [], p = [];
+  if (u.get('before')) { p.push(Number(u.get('before'))); where.push(`id < $${p.length}`); }
+  if (u.get('after')) { p.push(Number(u.get('after'))); where.push(`id > $${p.length}`); }
+  if (u.get('user')) { p.push(Number(u.get('user'))); where.push(`user_id = $${p.length}`); }
+  if (u.get('type')) { p.push(String(u.get('type'))); where.push(`type = $${p.length}`); }
+  const r = await q(`SELECT id, at, user_id, name, type, tree, data FROM events ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY id DESC LIMIT 100`, p);
+  return { events: r.rows };
+});
+
+route('GET', '/api/admin/users', async (req) => {
+  await admin(req);
+  const s = new URL(req.url, 'http://x').searchParams.get('q') || '';
+  const r = await q(`SELECT u.id, u.first_name, u.username, u.lang, u.source, u.can_notify, u.created_at, u.last_seen,
+      (SELECT code FROM trees t WHERE t.owner_id=u.id AND t.deleted_at IS NULL LIMIT 1) AS tree,
+      (SELECT count(*) FROM plays p JOIN trees t ON t.id=p.tree_id WHERE t.owner_id=u.id AND p.finished_at IS NOT NULL)::int AS friends,
+      (SELECT count(*) FROM plays p WHERE p.user_id=u.id AND p.finished_at IS NOT NULL)::int AS played
+    FROM users u WHERE $1 = '' OR u.first_name ILIKE '%' || $1 || '%' OR u.username ILIKE '%' || $1 || '%' OR u.id::text = $1
+    ORDER BY COALESCE(u.last_seen, u.created_at) DESC LIMIT 200`, [s.trim()]);
+  return { users: r.rows };
+});
+
+route('GET', '/api/admin/user/:id', async (req, m) => {
+  await admin(req);
+  const id = Number(m.id);
+  const user = (await q('SELECT * FROM users WHERE id=$1', [id])).rows[0];
+  if (!user) { throw new HttpError(404, 'no user'); }
+  const trees = (await q(`SELECT t.code, t.owner_name, t.created_at, t.deleted_at, count(p.id) FILTER (WHERE p.finished_at IS NOT NULL)::int AS players
+    FROM trees t LEFT JOIN plays p ON p.tree_id=t.id WHERE t.owner_id=$1 GROUP BY t.id ORDER BY t.created_at DESC`, [id])).rows;
+  const plays = (await q(`SELECT t.code, t.owner_name, p.score, p.wish, p.started_at, p.finished_at FROM plays p JOIN trees t ON t.id=p.tree_id WHERE p.user_id=$1 ORDER BY p.started_at DESC`, [id])).rows;
+  const events = (await q('SELECT id, at, type, tree, data FROM events WHERE user_id=$1 ORDER BY id DESC LIMIT 300', [id])).rows;
+  return { user, trees, plays, events };
+});
+
+route('GET', '/api/admin/tree/:code', async (req, m) => {
+  await admin(req);
+  const t = (await q('SELECT * FROM trees WHERE code=$1', [m.code])).rows[0];
+  if (!t) { throw new HttpError(404, 'no tree'); }
+  const plays = (await q(`SELECT p.user_id, p.name, p.score, p.wish, p.answers, p.started_at, p.finished_at FROM plays p WHERE p.tree_id=$1 ORDER BY p.score DESC, p.finished_at ASC`, [t.id])).rows;
+  return { tree: { code: t.code, owner: t.owner_name, owner_id: t.owner_id, lang: t.lang, created_at: t.created_at, deleted_at: t.deleted_at, edited_at: t.edited_at, questions: t.questions }, plays };
+});
+
 // a card picture (JPEG drawn by the app) for the share message and Stories
+// actions only the app sees (Stories, copy link, language sheet …)
+const CLIENT_EVENTS = new Set(['story', 'copy_link', 'share_sheet', 'error']);
+route('POST', '/api/event', async (req) => {
+  const me = await auth(req);
+  const body = await readBody(req);
+  if (!CLIENT_EVENTS.has(body.type)) { throw new HttpError(400, 'bad type'); }
+  log(me, body.type, /^[A-Za-z0-9]{4,12}$/.test(String(body.tree || '')) ? body.tree : null, body.data && typeof body.data === 'object' ? body.data : null);
+  return { ok: true };
+});
+
 route('POST', '/api/image', async (req) => {
   const me = await auth(req);
   const body = await readBody(req, 1.6e6);
@@ -328,7 +452,8 @@ route('POST', '/api/share', async (req) => {
     ? { type: 'photo', id: crypto.randomBytes(6).toString('hex'), photo_url: `${APP_URL}/img/${imageId}.jpg`, thumbnail_url: `${APP_URL}/img/${imageId}.jpg`, caption, reply_markup }
     : { type: 'article', id: crypto.randomBytes(6).toString('hex'), title: caption.split('\n')[0], description: caption.split('\n')[1] || '', thumbnail_url: `${APP_URL}/share.jpg`, input_message_content: { message_text: caption }, reply_markup };
   const r = await tg.call('savePreparedInlineMessage', { user_id: me.id, result, allow_user_chats: true, allow_group_chats: true, allow_channel_chats: true });
-  if (!r.ok) { throw new HttpError(502, 'share failed'); }
+  if (!r.ok) { log(me, 'share_fail', body.code || null, { error: r.description }); throw new HttpError(502, 'share failed'); }
+  log(me, 'share', body.code || null, { kind: body.code ? 'tree' : 'app', photo: fileId ? 'telegram' : imageId ? 'url' : 'none' });
   return { id: r.result.id, link: url, text: caption };
 });
 
@@ -355,6 +480,7 @@ async function onUpdate(u) {
            ON CONFLICT (id) DO UPDATE SET can_notify=TRUE RETURNING lang`, [msg.from.id, name, msg.from.username || null, langOf(msg.from.language_code)]);
   const tx = L(saved.rows[0].lang);
   const m = /^\/start(?:\s+([A-Za-z0-9]{4,12}))?/.exec(msg.text);
+  log({ id: msg.from.id, name }, m ? 'bot_start' : 'bot_message', m && m[1] ? m[1] : null, m ? { username: msg.from.username || undefined } : { text: msg.text.slice(0, 200) });
   if (!m) { return; }
   let text = tx.start, url = `${APP_URL}/`, btn = tx.open;
   if (m[1]) {

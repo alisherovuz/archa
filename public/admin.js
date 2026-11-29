@@ -1,0 +1,225 @@
+// Admin panel (only for ADMIN_IDS; the server checks every request): overview, live feed, users, trees.
+(function (root) {
+  var ctx, el, timer = null, tab = 'overview', lastId = 0, filter = 'main';
+
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function num(n) { return n == null ? '—' : Number(n).toLocaleString('en-US'); }
+  function pct(a, b) { return b ? Math.round((a / b) * 100) + '%' : '—'; }
+  function when(ts) {
+    var d = new Date(ts), now = new Date(), s = (now - d) / 1000;
+    var hm = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    if (s < 60) { return 'just now'; }
+    if (d.toDateString() === now.toDateString()) { return hm; }
+    return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ' ' + hm.slice(0, 5);
+  }
+  function ago(ts) {
+    if (!ts) { return 'never'; }
+    var s = (Date.now() - new Date(ts)) / 1000;
+    return s < 60 ? 'just now' : s < 3600 ? Math.floor(s / 60) + ' min ago' : s < 86400 ? Math.floor(s / 3600) + ' h ago' : Math.floor(s / 86400) + ' d ago';
+  }
+
+  var GROUPS = {
+    main: function (t) { return t !== 'answer' && t !== 'open' && t !== 'tree_view_own'; },
+    all: function () { return true; },
+    plays: function (t) { return /^play_|^answer$|^tree_view$/.test(t); },
+    trees: function (t) { return /^tree_create|^tree_delete|^answers_edit/.test(t); },
+    shares: function (t) { return /^share|^story|^copy_link/.test(t); },
+    wishes: function (t) { return t === 'wish'; },
+    people: function (t) { return /^new_user|^open|^bot_|^lang|^notify/.test(t); }
+  };
+
+  /** One line of the feed in plain words. */
+  function say(e) {
+    var d = e.data || {}, o = d.owner ? esc(d.owner) + "'s" : 'a';
+    switch (e.type) {
+      case 'new_user': return ['🆕', 'joined' + (e.tree ? ' from link <b>' + esc(e.tree) + '</b>' : ' (direct)')];
+      case 'open': return ['👀', 'opened the app' + (e.tree ? ' via <b>' + esc(e.tree) + '</b>' : '')];
+      case 'lang': return ['🌐', 'language → ' + esc(d.lang)];
+      case 'notify_ok': return ['🔔', 'allowed bot messages'];
+      case 'tree_create': return ['🎄', 'made a tree <b>' + esc(e.tree) + '</b>'];
+      case 'tree_view_own': return ['🎄', 'looked at own tree (' + num(d.players) + ' friends)'];
+      case 'tree_view': return ['👀', 'opened ' + o + ' tree'];
+      case 'play_start': return ['▶️', 'started ' + o + ' quiz'];
+      case 'play_resume': return ['⏯', 'came back to ' + o + ' quiz (at ' + num(d.progress) + '/10)'];
+      case 'answer': return [d.correct ? '✅' : '❌', 'Q' + d.i + (d.correct ? ' right' : ' wrong')];
+      case 'play_finish': return ['🏁', 'finished ' + o + ' tree: <b>' + d.score + '/10</b> · #' + d.rank + ' of ' + d.of];
+      case 'wish': return ['💌', 'wish to ' + esc(d.owner) + ': «' + esc(d.text) + '»'];
+      case 'answers_edit': return ['✏️', 'changed own answers (' + num(d.rescored) + ' re-scored)'];
+      case 'tree_delete': return ['🗑', 'took their tree down'];
+      case 'share': return ['📨', 'shared ' + (d.kind === 'tree' ? 'their tree' : 'the app') + (d.photo === 'telegram' ? '' : ' (no photo)')];
+      case 'share_fail': return ['⚠️', 'share failed: ' + esc(d.error)];
+      case 'story': return ['📱', 'posted to Story'];
+      case 'copy_link': return ['🔗', 'copied the link'];
+      case 'bot_start': return ['🤖', '/start' + (e.tree ? ' ' + esc(e.tree) : '')];
+      case 'bot_message': return ['💬', 'wrote to the bot: «' + esc(d.text) + '»'];
+      case 'error': return ['⚠️', 'app error: ' + esc(d.message)];
+      default: return ['•', esc(e.type)];
+    }
+  }
+
+  function rowHtml(e, withName) {
+    var s = say(e);
+    return '<div class="ev" data-u="' + (e.user_id || '') + '"><span class="ev-i">' + s[0] + '</span><div class="ev-b">' +
+      (withName ? '<b class="ev-n">' + esc(e.name || '—') + '</b> ' : '') + s[1] + '<div class="ev-t">' + when(e.at) + '</div></div></div>';
+  }
+
+  // ── shell ─────────────────────────────────────────────────────────────────
+  function open(c) {
+    ctx = c;
+    document.body.className = 'mode-admin';
+    var app = document.getElementById('app');
+    app.innerHTML = '<div class="adm">' +
+      '<div class="adm-top"><button class="chip" id="admBack">← Archa</button><b>Admin</b><span class="adm-live" id="admLive"></span></div>' +
+      '<div class="adm-tabs">' + [['overview', 'Overview'], ['live', 'Live'], ['users', 'Users'], ['trees', 'Trees']].map(function (x) {
+        return '<button data-tab="' + x[0] + '" class="' + (tab === x[0] ? 'on' : '') + '">' + x[1] + '</button>';
+      }).join('') + '</div><div class="adm-body" id="admBody"></div></div>';
+    el = document.getElementById('admBody');
+    document.getElementById('admBack').onclick = close;
+    [].forEach.call(app.querySelectorAll('[data-tab]'), function (b) {
+      b.onclick = function () { tab = b.getAttribute('data-tab'); [].forEach.call(app.querySelectorAll('[data-tab]'), function (x) { x.classList.toggle('on', x === b); }); show(); };
+    });
+    show();
+  }
+  function close() { stop(); ctx.exit(); }
+  function stop() { if (timer) { clearInterval(timer); timer = null; } }
+  function show() {
+    stop();
+    el.innerHTML = '<div class="adm-load">Loading…</div>';
+    ({ overview: overview, live: live, users: users, trees: trees })[tab]();
+  }
+  function get(path) { return ctx.http('GET', path); }
+
+  // ── overview ──────────────────────────────────────────────────────────────
+  function overview() {
+    get('/api/admin/stats').then(function (s) {
+      var T = s.totals, D = s.today, F = s.funnel;
+      var max = Math.max.apply(null, s.days.map(function (d) { return Math.max(d.users, d.plays, 1); }));
+      el.innerHTML =
+        '<div class="kpis">' + [
+          ['Users', T.users, '+' + D.new_users + ' today'], ['Online now', D.online, D.active + ' active today'],
+          ['Trees', T.trees, '+' + D.trees + ' today · ' + (T.trees_all - T.trees) + ' taken down'], ['Games finished', T.plays_finished, '+' + D.plays + ' today'],
+          ['Finish rate', pct(T.plays_finished, T.plays_started), T.plays_started + ' started'], ['Avg score', T.avg_score == null ? '—' : T.avg_score + '/10', ''],
+          ['Wishes', T.wishes, pct(T.wishes, T.plays_finished) + ' of players'], ['Shares', T.shares, T.stories + ' to Story']
+        ].map(function (k) { return '<div class="kpi"><span>' + k[0] + '</span><b>' + (typeof k[1] === 'number' ? num(k[1]) : k[1]) + '</b><i>' + k[2] + '</i></div>'; }).join('') + '</div>' +
+        '<h3>Growth loop</h3><div class="funnel">' + [
+          ['Opened the app', F.opened], ['Made a tree', F.made_tree], ['Shared it', F.shared], ['Friends who played', F.played],
+          ['Came via a friend\'s link', F.via_link], ['…then made their own tree', F.via_link_made_tree]
+        ].map(function (f, i, a) { var w = a[0][1] ? Math.max(3, (f[1] / a[0][1]) * 100) : 0; return '<div class="fr"><div class="fr-l">' + f[0] + '</div><div class="fr-bar"><i style="width:' + w + '%"></i></div><b>' + num(f[1]) + '</b></div>'; }).join('') +
+        '<p class="adm-note">The last line is the one that matters: friends who turn into tree owners.</p></div>' +
+        '<h3>Last 14 days</h3><div class="days">' + s.days.map(function (d) {
+          var lbl = new Date(d.d).toLocaleDateString('en-GB', { day: 'numeric' });
+          return '<div class="day" title="' + d.d + '"><div class="day-bars"><i class="u" style="height:' + (d.users / max * 100) + '%"></i><i class="p" style="height:' + (d.plays / max * 100) + '%"></i></div><span>' + lbl + '</span></div>';
+        }).join('') + '</div><div class="legend"><span><i class="u"></i>new users</span><span><i class="p"></i>games finished</span></div>' +
+        '<h3>Languages</h3><div class="langs">' + s.langs.map(function (l) { return '<span>' + esc(l.lang).toUpperCase() + ' <b>' + l.n + '</b></span>'; }).join('') + '</div>' +
+        '<h3>Top trees</h3>' + treeList(s.top);
+      bindTrees();
+    }).catch(err);
+  }
+
+  function treeList(rows) {
+    if (!rows.length) { return '<div class="empty">No trees yet</div>'; }
+    return '<div class="board">' + rows.map(function (t) {
+      return '<div class="prow" data-tree="' + esc(t.code) + '"><span class="nm">' + esc(t.owner_name) + (t.deleted ? ' <i class="tag">down</i>' : '') + '<div class="ev-t">' + esc(t.code) + ' · ' + ago(t.created_at) + '</div></span>' +
+        '<span class="wi">' + (t.wishes ? '💌' + t.wishes : '') + '</span><span class="sc">' + t.players + ' 👥</span></div>';
+    }).join('') + '</div>';
+  }
+  function bindTrees() { [].forEach.call(el.querySelectorAll('[data-tree]'), function (r) { r.onclick = function () { treeSheet(r.getAttribute('data-tree')); }; }); }
+
+  // ── live feed ─────────────────────────────────────────────────────────────
+  function live() {
+    el.innerHTML = '<div class="filters">' + ['main', 'all', 'plays', 'trees', 'shares', 'wishes', 'people'].map(function (f) {
+      return '<button data-f="' + f + '" class="' + (filter === f ? 'on' : '') + '">' + ({ main: 'Key actions', all: 'Everything', plays: 'Games', trees: 'Trees', shares: 'Shares', wishes: 'Wishes', people: 'People' })[f] + '</button>';
+    }).join('') + '</div><div id="feed"></div><button class="link" id="more">Older</button>';
+    [].forEach.call(el.querySelectorAll('[data-f]'), function (b) { b.onclick = function () { filter = b.getAttribute('data-f'); live(); }; });
+    var feed = document.getElementById('feed'), oldest = null;
+    function paint(list, prepend) {
+      var html = list.filter(function (e) { return GROUPS[filter](e.type); }).map(function (e) { return rowHtml(e, true); }).join('');
+      if (prepend) { feed.insertAdjacentHTML('afterbegin', html.replace(/class="ev"/g, 'class="ev new"')); } else { feed.insertAdjacentHTML('beforeend', html); }
+      bindUsers(feed);
+    }
+    get('/api/admin/events').then(function (r) {
+      lastId = r.events.length ? r.events[0].id : 0; oldest = r.events.length ? r.events[r.events.length - 1].id : null;
+      paint(r.events, false);
+      if (!feed.innerHTML) { feed.innerHTML = '<div class="empty">Nothing yet</div>'; }
+      timer = setInterval(function () {
+        get('/api/admin/events?after=' + lastId).then(function (n) {
+          if (!n.events.length) { return; }
+          lastId = n.events[0].id; paint(n.events, true);
+          var l = document.getElementById('admLive'); if (l) { l.textContent = '● live'; }
+        }).catch(function () {});
+      }, 4000);
+    }).catch(err);
+    document.getElementById('more').onclick = function () {
+      if (!oldest) { return; }
+      get('/api/admin/events?before=' + oldest).then(function (r) { if (r.events.length) { oldest = r.events[r.events.length - 1].id; paint(r.events, false); } });
+    };
+  }
+  function bindUsers(scope) {
+    [].forEach.call(scope.querySelectorAll('[data-u]'), function (r) {
+      if (r._b) { return; } r._b = true;
+      r.onclick = function () { var id = r.getAttribute('data-u'); if (id) { userSheet(id); } };
+    });
+  }
+
+  // ── users ─────────────────────────────────────────────────────────────────
+  function users() {
+    el.innerHTML = '<input class="input" id="uq" placeholder="Search name, @username or id" style="font-size:16px;margin-bottom:12px"><div id="ul"></div>';
+    var load = function () {
+      get('/api/admin/users?q=' + encodeURIComponent(document.getElementById('uq').value)).then(function (r) {
+        document.getElementById('ul').innerHTML = '<p class="adm-note">' + r.users.length + ' shown · most recent first</p><div class="board">' + r.users.map(function (u) {
+          return '<div class="prow" data-u="' + u.id + '"><span class="nm">' + esc(u.first_name) + (u.username ? ' <i class="ev-t">@' + esc(u.username) + '</i>' : '') +
+            '<div class="ev-t">' + esc(u.lang).toUpperCase() + ' · ' + (u.source && u.source !== 'direct' ? 'via ' + esc(u.source) : 'direct') + ' · seen ' + ago(u.last_seen || u.created_at) + '</div></span>' +
+            '<span class="sc" style="text-align:right">' + (u.tree ? '🎄' + u.friends : '') + (u.played ? ' ▶️' + u.played : '') + '</span></div>';
+        }).join('') + '</div>';
+        bindUsers(el);
+      }).catch(err);
+    };
+    var tmr; document.getElementById('uq').oninput = function () { clearTimeout(tmr); tmr = setTimeout(load, 300); };
+    load();
+  }
+
+  function trees() {
+    get('/api/admin/stats').then(function (s) { el.innerHTML = '<p class="adm-note">Top 10 by players. Tap one for every player and answer.</p>' + treeList(s.top); bindTrees(); }).catch(err);
+  }
+
+  // ── detail sheets ─────────────────────────────────────────────────────────
+  function sheet(html) {
+    var m = document.createElement('div'); m.className = 'modal';
+    m.innerHTML = '<div class="sheet adm-sheet">' + html + '<div style="height:12px"></div><button class="btn green" data-close>OK</button></div>';
+    m.onclick = function (e) { if (e.target === m || e.target.hasAttribute('data-close')) { m.remove(); } };
+    document.body.appendChild(m);
+    return m;
+  }
+  function userSheet(id) {
+    get('/api/admin/user/' + id).then(function (r) {
+      var u = r.user;
+      var m = sheet('<h2>' + esc(u.first_name) + '</h2><p class="adm-note" style="text-align:center">' + (u.username ? '@' + esc(u.username) + ' · ' : '') + 'id ' + u.id + ' · ' + esc(u.lang).toUpperCase() +
+        ' · joined ' + ago(u.created_at) + ' · ' + (u.source && u.source !== 'direct' ? 'came via ' + esc(u.source) : 'came direct') + (u.can_notify ? ' · 🔔' : '') + '</p>' +
+        (u.username ? '<a class="btn" style="text-align:center;text-decoration:none;margin-bottom:12px" href="https://t.me/' + esc(u.username) + '">Message @' + esc(u.username) + '</a>' : '') +
+        (r.trees.length ? '<h3>Their tree</h3>' + treeList(r.trees.map(function (t) { return { code: t.code, owner_name: t.owner_name, created_at: t.created_at, deleted: !!t.deleted_at, players: t.players, wishes: 0 }; })) : '') +
+        (r.plays.length ? '<h3>Played on</h3><div class="board">' + r.plays.map(function (p) {
+          return '<div class="prow" data-tree="' + esc(p.code) + '"><span class="nm">' + esc(p.owner_name) + '\'s tree' + (p.wish ? '<div class="ev-t">💌 ' + esc(p.wish) + '</div>' : '') + '</span><span class="sc">' + (p.finished_at ? p.score + '/10' : 'unfinished') + '</span></div>';
+        }).join('') + '</div>' : '') +
+        '<h3>Everything they did</h3><div class="adm-feed">' + r.events.map(function (e) { return rowHtml(e, false); }).join('') + '</div>');
+      [].forEach.call(m.querySelectorAll('[data-tree]'), function (x) { x.onclick = function () { m.remove(); treeSheet(x.getAttribute('data-tree')); }; });
+    }).catch(err);
+  }
+  function treeSheet(code) {
+    get('/api/admin/tree/' + code).then(function (r) {
+      var t = r.tree, lang = ctx.lang();
+      var m = sheet('<h2>' + esc(t.owner) + '\'s tree</h2><p class="adm-note" style="text-align:center">' + esc(t.code) + ' · ' + esc(t.lang).toUpperCase() + ' · made ' + ago(t.created_at) +
+        (t.edited_at ? ' · answers edited ' + ago(t.edited_at) : '') + (t.deleted_at ? ' · taken down' : '') + '</p>' +
+        '<h3>Players (' + r.plays.length + ')</h3>' + (r.plays.length ? '<div class="board">' + r.plays.map(function (p, i) {
+          return '<div class="prow" data-u="' + p.user_id + '"><span class="rk">' + (p.finished_at ? i + 1 : '…') + '</span><span class="nm">' + esc(p.name) + (p.wish ? '<div class="ev-t">💌 ' + esc(p.wish) + '</div>' : '') + '</span><span class="sc">' + (p.finished_at ? p.score + '/10' : p.answers.length + '/10 in progress') + '</span></div>';
+        }).join('') + '</div>' : '<div class="empty">Nobody yet</div>') +
+        '<h3>Owner\'s answers</h3><div class="adm-feed">' + t.questions.map(function (x, i) {
+          var q = root.QUESTIONS.text(x.q, lang, t.owner); return '<div class="ev"><span class="ev-i">' + (i + 1) + '</span><div class="ev-b">' + esc(q.q) + '<div class="ev-t">→ ' + esc(q.o[x.a]) + '</div></div></div>';
+        }).join('') + '</div>');
+      [].forEach.call(m.querySelectorAll('[data-u]'), function (x) { x.onclick = function () { m.remove(); userSheet(x.getAttribute('data-u')); }; });
+    }).catch(err);
+  }
+
+  function err(e) { el.innerHTML = '<div class="empty">' + (e && e.status === 403 ? 'Admins only' : 'Could not load: ' + esc(e && e.message)) + '</div>'; }
+
+  root.ArchaAdmin = { open: open };
+})(window);

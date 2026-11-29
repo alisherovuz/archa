@@ -36,6 +36,7 @@
     friendCode: friendCode,
     me: function () { return ok({ user: ME, tree: myTree, bot: 'archa_bot', link: 'https://t.me/archa_bot/archa' }); },
     notifyOk: function () { return ok({ ok: true }); },
+    event: function () { return ok({ ok: true }); },
     lang: function (l) { ME.lang = l; ME.langSet = true; return ok({ ok: true }); },
     create: function (b) {
       var code = 'demo' + (uid++);

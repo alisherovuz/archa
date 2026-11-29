@@ -19,7 +19,8 @@
     });
   }
   var api = window.ARCHA_DEMO ? window.ArchaMock : {
-    me: function () { return http('POST', '/api/me'); },
+    me: function (start) { return http('POST', '/api/me', { start: start || null }); },
+    event: function (type, tree, data) { return http('POST', '/api/event', { type: type, tree: tree, data: data }).catch(function () {}); },
     notifyOk: function () { return http('POST', '/api/notify-ok'); },
     lang: function (l) { return http('POST', '/api/lang', { lang: l }); },
     create: function (b) { return http('POST', '/api/trees', b); },
@@ -61,11 +62,12 @@
     document.body.className = 'mode-' + mode;
     app.innerHTML =
       '<div class="top"><div class="chips"><button class="chip" id="lang">🌐 ' + I18N.get().toUpperCase() + '</button></div>' +
-      '<div class="chips"><button class="chip round" id="snd">' + (S.isMuted() ? '🔇' : '🔊') + '</button></div></div>' +
+      '<div class="chips">' + (me && me.user.admin ? '<button class="chip round" id="adm">📊</button>' : '') + '<button class="chip round" id="snd">' + (S.isMuted() ? '🔇' : '🔊') + '</button></div></div>' +
       '<div class="stage" id="stage">' + (opts.title ? '<div class="tree-title">' + opts.title + '</div>' : '') + (opts.hero ? '<div class="hero-title">' + opts.hero + '</div>' : '') + '<div class="verdict" id="verdict"></div></div>' +
       '<div class="panel"><div class="inner fade-in" id="panel"></div></div>';
     $('#lang').onclick = function () { haptic(); langSheet(); };
     $('#snd').onclick = function () { this.textContent = S.toggle() ? '🔇' : '🔊'; };
+    if ($('#adm')) { $('#adm').onclick = openAdmin; }
     tree = ArchaTree.create($('#stage'), opts.tree || {});
     return $('#panel');
   }
@@ -108,6 +110,16 @@
     console.error(e);
     if (e && e.status === 404) { return notFound(); }
     toast(t('error'));
+  }
+
+  function openAdmin() {
+    if (!window.ArchaAdmin) { return; }
+    var resume = current;
+    back(function () { back(null); if (resume) { resume(); } else { home(); } });
+    window.ArchaAdmin.open({
+      http: http, lang: function () { return I18N.get(); },
+      exit: function () { back(null); if (resume) { resume(); } else { home(); } }
+    });
   }
 
   // ── home ──────────────────────────────────────────────────────────────────
@@ -315,7 +327,7 @@
   }
 
   function copyLink(link) {
-    var done = function () { toast(t('copied')); haptic('ok'); };
+    var done = function () { toast(t('copied')); haptic('ok'); api.event('copy_link', (link.match(/startapp=([A-Za-z0-9]+)/) || [])[1]); };
     if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(link).then(done, function () { toast(link); }); }
     else { toast(link); }
   }
@@ -395,6 +407,7 @@
       var u = tg.initDataUnsafe && tg.initDataUnsafe.user;
       if (u && u.is_premium) { params.widget_link = { url: d.link, name: '🎄 Archa' }; }
       tg.shareToStory(img.url, params);
+      api.event('story', d.tree.code);
     }).catch(fail).then(function () { if (btn) { btn.disabled = false; } });
   }
 
@@ -539,7 +552,8 @@
     }
     if (window.ARCHA_DEMO) { var dt = document.createElement('div'); dt.className = 'demo-tag'; dt.textContent = I18N.t('demo'); document.body.appendChild(dt); }
     var param = (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || new URLSearchParams(location.search).get('t');
-    api.me().then(function (m) {
+    window.addEventListener('error', function (e) { if (api.event) { api.event('error', null, { message: String(e.message || '').slice(0, 200) }); } });
+    api.me(param).then(function (m) {
       me = m;
       I18N.set(m.user.lang);
       // a friend's link: straight in, in the tree's language (changeable with the chip)
