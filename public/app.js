@@ -147,7 +147,7 @@
     var go = function () {
       var name = $('#nm').value.trim().slice(0, 24);
       if (!name) { $('#nm').focus(); return; }
-      var ids = shuffle(QUESTIONS.list.map(function (q) { return q.id; }));
+      var ids = shuffle(QUESTIONS.active.map(function (q) { return q.id; }));
       draft = { name: name, ids: ids.slice(0, 10), pool: ids.slice(10), answers: [] };
       S.tap(); haptic(); createAsk(0);
     };
@@ -200,7 +200,7 @@
     Promise.all([saved, wait(2600)]).then(function (r) {
       me.tree = r[0].code; draft = null;
       askNotify();
-      ownerView(me.tree);
+      ownerView(me.tree, null, true);
     }).catch(function (e) {
       if (e.status === 409) { return api.me().then(function (m) { me = m; ownerView(me.tree); }); }
       fail(e);
@@ -311,7 +311,7 @@
   }
 
   // ── owner ─────────────────────────────────────────────────────────────────
-  function ownerView(code, data) {
+  function ownerView(code, data, fresh) {
     back(null);
     var load = data ? Promise.resolve(data) : api.tree(code);
     return load.then(function (d) {
@@ -329,6 +329,7 @@
       $('#story').onclick = function () { S.tap(); haptic(); storyTree(d); };
       $('#copy').onclick = function () { copyLink(d.link); };
       $('#down').onclick = function () { confirmDown(code); };
+      if (fresh) { setTimeout(function () { freshShare(d); }, 900); }
     }).catch(fail);
   }
 
@@ -356,6 +357,23 @@
       this.disabled = true;
       api.setAnswers(d.tree.code, picked).then(function () { cardCache = {}; S.bell(8); haptic('ok'); toast(t('edit.saved')); ownerView(d.tree.code); }).catch(fail);
     };
+  }
+
+  /** The tree is ready: the moment to send it, so it opens on its own instead of waiting for a tap on a button. */
+  function freshShare(d) {
+    var m = document.createElement('div'); m.className = 'modal';
+    m.innerHTML = '<div class="sheet"><div class="big-ball">🎄</div><h2>' + t('fresh.title') + '</h2><p class="sub">' + t('fresh.sub') + '</p>' +
+      '<button class="btn" id="fs1">' + t('owner.share') + '</button><div style="height:12px"></div>' +
+      '<div class="row" style="margin-top:0"><button class="btn green" id="fs2">' + t('owner.story') + '</button><button class="btn green" id="fs3">' + t('owner.copy') + '</button></div>' +
+      '<button class="link" id="fs4">' + t('fresh.later') + '</button></div>';
+    document.body.appendChild(m);
+    S.star();
+    var close = function () { m.remove(); };
+    $('#fs1', m).onclick = function () { S.tap(); close(); shareTree(d); };
+    $('#fs2', m).onclick = function () { S.tap(); close(); storyTree(d); };
+    $('#fs3', m).onclick = function () { close(); copyLink(d.link); };
+    $('#fs4', m).onclick = close;
+    m.onclick = function (e) { if (e.target === m) { close(); } };
   }
 
   function copyLink(link) {
@@ -554,11 +572,48 @@
       (you.rescored ? '<p class="small" style="margin:-8px 0 14px">' + t('rescored', { n: n }) + '</p>' : '') +
       '<div id="wishBox"></div>' +
       '<div class="cta-box"><p>' + t('cta.own') + '</p><button class="btn" id="own">' + (me.tree ? t('cta.mine') : t('cta.make')) + '</button></div>' +
-      '<div class="board-title">' + t('owner.board') + '</div>' + boardHtml(d);
+      '<div class="challenge"><p>' + t('challenge.sub', { n: n }) + '</p><button class="btn green" id="chal">' + t('challenge.btn') + '</button></div>' +
+      revealHtml(d) +
+      '<div class="board-title">' + t('owner.board') + '</div>' + boardHtml(d) +
+      (me.tree ? '' : '<div style="height:84px"></div>');
     bindBoard(p, d);
     $('#own').onclick = function () { S.tap(); haptic(); if (me.tree) { ownerView(me.tree); } else { createName(); } };
+    $('#chal').onclick = function () { S.tap(); haptic(); shareChallenge(d); };
+    if (!me.tree) {
+      // the one thing we want next: their own tree. Always in reach while they scroll.
+      var bar = document.createElement('div'); bar.className = 'sticky-cta';
+      bar.innerHTML = '<button class="btn">' + t('cta.make') + '</button>';
+      $('.panel').appendChild(bar);
+      bar.firstChild.onclick = function () { S.tap(); haptic(); createName(); };
+    }
     wishBox(d);
     if (animate) { setTimeout(askNotify, 2600); }
+  }
+
+  /** After the game: the owner's answer to every question, next to the friend's. */
+  function revealHtml(d) {
+    var rv = d.you && d.you.reveal; if (!rv || !rv.length) { return ''; }
+    return '<details class="reveal"' + (d.you.score <= 4 ? '' : ' open') + '><summary>' + t('reveal.title', { n: esc(d.tree.ownerName) }) + '</summary>' +
+      rv.map(function (r, i) {
+        var q = qText(r.q, d.tree.ownerName), ok = r.owner === r.you;
+        return '<div class="rv ' + (ok ? 'ok' : 'no') + '"><div class="rv-q">' + (i + 1) + '. ' + q.q + '</div>' +
+          '<div class="rv-a">' + (ok ? '✓ ' : '') + '<b>' + esc(q.o[r.owner]) + '</b></div>' +
+          (ok ? '' : '<div class="rv-y">✗ ' + t('reveal.you') + ': ' + esc(q.o[r.you]) + '</div>') + '</div>';
+      }).join('') + '</details>';
+  }
+
+  /** A finished friend passes the owner's tree on: "I got 6/10, think you know them better?" */
+  function shareChallenge(d) {
+    var link = d.link;
+    if (!tg) { return copyLink(link); }
+    var btn = $('#chal'); if (btn) { btn.disabled = true; }
+    cardFor(d, false).catch(function () { return null; }).then(function (img) {
+      return api.share({ code: d.tree.code, imageId: img && img.id, lang: I18N.get(), kind: 'challenge' });
+    }).then(function (s) {
+      if (tg.shareMessage) { tg.shareMessage(s.id); } else { tg.openTelegramLink('https://t.me/share/url?url=' + encodeURIComponent(s.link) + '&text=' + encodeURIComponent(s.text)); }
+    }).catch(function () {
+      tg.openTelegramLink('https://t.me/share/url?url=' + encodeURIComponent(link) + '&text=' + encodeURIComponent(t('challenge.text', { n: d.tree.ownerName, s: d.you.score })));
+    }).then(function () { if (btn) { btn.disabled = false; } });
   }
 
   function wishBox(d) {

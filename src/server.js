@@ -39,7 +39,8 @@ const T = {
     see: '🎄 Archamni ko\'rish',
     shareCaption: (n) => `${n}ning Yangi yil archasi.\nMeni qanchalik bilasan? Tepaga chiqa olasanmi? ;)`,
     shareApp: 'O\'z archangni bezab, do\'stlaringni tekshirib ko\'r ;)',
-    shareBtn: '🎄 Archaga chiqish', shareAppBtn: '🎄 Archa yasash'
+    shareBtn: '🎄 Archaga chiqish', shareAppBtn: '🎄 Archa yasash',
+    challenge: (o, sc) => `${o}ning archasida ${sc}/10 topdim.\nSen uni mendan yaxshiroq bilasanmi? ;)`
   },
   ru: {
     start: 'Наряжаешь свою ёлку и кидаешь друзьям.\nКто знает тебя лучше всех, тот и наверху ;)\n\nЕсть код ёлки друга? Пришли его сюда.',
@@ -56,7 +57,8 @@ const T = {
     see: '🎄 Моя ёлка',
     shareCaption: (n) => `Новогодняя ёлка ${n}.\nНасколько хорошо ты меня знаешь? Доберёшься до верхушки? ;)`,
     shareApp: 'Наряди свою ёлку и проверь друзей ;)',
-    shareBtn: '🎄 На ёлку', shareAppBtn: '🎄 Сделать ёлку'
+    shareBtn: '🎄 На ёлку', shareAppBtn: '🎄 Сделать ёлку',
+    challenge: (o, sc) => `Я угадал(а) ${sc}/10 на ёлке ${o}.\nА ты знаешь ${o} лучше меня? ;)`
   },
   en: {
     start: 'you decorate your New Year tree and send it to friends.\nwhoever knows you best ends up on top ;)\n\ngot a friend\'s tree code? send it here.',
@@ -73,7 +75,8 @@ const T = {
     see: '🎄 My tree',
     shareCaption: (n) => `${n}'s New Year tree.\nhow well do you know me? can you reach the top? ;)`,
     shareApp: 'decorate your own tree and test your friends ;)',
-    shareBtn: '🎄 Get on the tree', shareAppBtn: '🎄 Make a tree'
+    shareBtn: '🎄 Get on the tree', shareAppBtn: '🎄 Make a tree',
+    challenge: (o, sc) => `i got ${sc}/10 on ${o}'s tree.\nthink you know them better? ;)`
   }
 };
 const L = (lang) => T[lang] || T.uz;
@@ -268,7 +271,7 @@ route('GET', '/api/trees/:code', async (req, m) => {
   const t = await getTree(m.code);
   const isOwner = Number(t.owner_id) === me.id;
   const rows = await board(t.id);
-  const mine = (await q('SELECT answers, score, finished_at, wish, reply FROM plays WHERE tree_id=$1 AND user_id=$2', [t.id, me.id])).rows[0];
+  const mine = (await q('SELECT answers, score, finished_at, wish, reply, qorder FROM plays WHERE tree_id=$1 AND user_id=$2', [t.id, me.id])).rows[0];
   const rescored = !!(mine && mine.finished_at && t.edited_at && t.edited_at > mine.finished_at);
   const meRow = rows.find((r) => Number(r.user_id) === me.id);
   log(me, isOwner ? 'tree_view_own' : 'tree_view', t.code, { owner: t.owner_name, players: rows.length });
@@ -276,7 +279,9 @@ route('GET', '/api/trees/:code', async (req, m) => {
     tree: { code: t.code, short: t.short_code, ownerName: t.owner_name, lang: t.lang, questions: t.questions.map((x) => x.q), mine: isOwner ? t.questions.map((x) => x.a) : undefined },
     isOwner,
     link: deepLink(t.code),
-    you: mine ? { progress: mine.answers.length, answers: mine.answers, score: mine.score, finished: !!mine.finished_at, wish: mine.wish, reply: mine.reply, rank: meRow ? meRow.rank : null, rescored } : null,
+    you: mine ? { progress: mine.answers.length, answers: mine.answers, score: mine.score, finished: !!mine.finished_at, wish: mine.wish, reply: mine.reply, rank: meRow ? meRow.rank : null, rescored,
+      // once finished, the friend sees the owner's answers next to their own
+      reveal: mine.finished_at ? mine.answers.map((o, k) => { const tq = t.questions[(mine.qorder || [])[k] ?? k]; return { q: tq.q, owner: tq.a, you: o }; }) : undefined } : null,
     board: rows.map((r) => ({
       id: r.id, name: r.name, score: r.score, rank: r.rank, you: Number(r.user_id) === me.id,
       hasWish: !!r.wish, wish: isOwner || Number(r.user_id) === me.id ? r.wish : undefined,
@@ -523,10 +528,17 @@ route('POST', '/api/share', async (req) => {
   const body = await readBody(req);
   const tx = L(['uz', 'ru', 'en'].includes(body.lang) ? body.lang : me.lang);
   let caption, url, btn;
+  let kind = body.code ? 'tree' : 'app';
   if (body.code) {
     const t = await getTree(String(body.code));
-    if (Number(t.owner_id) !== me.id) { throw new HttpError(403, 'not yours'); }
-    caption = tx.shareCaption(t.owner_name); url = deepLink(t.code); btn = tx.shareBtn;
+    if (Number(t.owner_id) === me.id) { caption = tx.shareCaption(t.owner_name); }
+    else {
+      // a friend who finished passes the owner's tree on as a challenge
+      const pl = (await q('SELECT score FROM plays WHERE tree_id=$1 AND user_id=$2 AND finished_at IS NOT NULL', [t.id, me.id])).rows[0];
+      if (!pl) { throw new HttpError(403, 'play it first'); }
+      caption = tx.challenge(t.owner_name, pl.score); kind = 'challenge';
+    }
+    url = deepLink(t.code); btn = tx.shareBtn;
   } else { caption = tx.shareApp; url = deepLink(); btn = tx.shareAppBtn; }
   const imageId = /^[a-f0-9]{24}$/.test(String(body.imageId || '')) ? body.imageId : null;
   const reply_markup = { inline_keyboard: [[{ text: btn, url }]] };
@@ -539,7 +551,7 @@ route('POST', '/api/share', async (req) => {
     : { type: 'article', id: crypto.randomBytes(6).toString('hex'), title: caption.split('\n')[0], description: caption.split('\n')[1] || '', thumbnail_url: `${APP_URL}/share.jpg`, input_message_content: { message_text: caption }, reply_markup };
   const r = await tg.call('savePreparedInlineMessage', { user_id: me.id, result, allow_user_chats: true, allow_group_chats: true, allow_channel_chats: true });
   if (!r.ok) { log(me, 'share_fail', body.code || null, { error: r.description }); throw new HttpError(502, 'share failed'); }
-  log(me, 'share', body.code || null, { kind: body.code ? 'tree' : 'app', photo: fileId ? 'telegram' : imageId ? 'url' : 'none' });
+  log(me, 'share', body.code || null, { kind, photo: fileId ? 'telegram' : imageId ? 'url' : 'none' });
   return { id: r.result.id, link: url, text: caption };
 });
 

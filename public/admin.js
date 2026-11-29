@@ -46,7 +46,7 @@
       case 'wish': return ['💌', 'wish to ' + esc(d.owner) + ': «' + esc(d.text) + '»'];
       case 'answers_edit': return ['✏️', 'changed own answers (' + num(d.rescored) + ' re-scored)'];
       case 'tree_delete': return ['🗑', 'took their tree down'];
-      case 'share': return ['📨', 'shared ' + (d.kind === 'tree' ? 'their tree' : 'the app') + (d.photo === 'telegram' ? '' : ' (no photo)')];
+      case 'share': return ['📨', 'shared ' + (d.kind === 'tree' ? 'their tree' : d.kind === 'challenge' ? 'a challenge on ' + esc(e.tree) : 'the app') + (d.photo === 'telegram' ? '' : ' (no photo)')];
       case 'share_fail': return ['⚠️', 'share failed: ' + esc(d.error)];
       case 'story': return ['📱', 'posted to Story'];
       case 'copy_link': return ['🔗', 'copied the link'];

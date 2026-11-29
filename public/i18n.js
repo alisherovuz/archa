@@ -33,6 +33,9 @@
       'story.badge': 'Yangi yil · 2027', 'story.count': '{c} ta do\'stim archamda. Sen-chi?', 'story.empty': 'Archam hali bo\'sh. Birinchi bo\'l ;)', 'story.cta': 'Sen ham chiq 👇', 'story.caption': 'Archamda sening joying qayerda? ;)', 'story.captionCode': 'Archamda sening joying qayerda? ;)\n{bot} ga {c} deb yoz', 'story.codeHow': '{bot} ga shu kodni yoz:', 'story.codeShort': 'kod {c}',
       'zoom.hint': 'Ismlarni ko\'rish uchun ikki barmoq bilan kattalashtir yoki ikki marta bos',
       'group.star': 'Yulduz tagida · 10/10', 'group.title': '{n}-shoxda', 'rescored': '{n} javoblarini o\'zgartirdi, shuning uchun ballar qaytadan sanaldi.',
+      'fresh.title': 'Archang tayyor 🎄', 'fresh.sub': 'Endi do\'stlaringga tashla. Kim seni yaxshiroq bilarkan, ko\'ramiz ;)', 'fresh.later': 'Keyinroq',
+      'reveal.title': '{n}ning javoblari', 'reveal.you': 'sen',
+      'challenge.btn': 'Do\'stlarimni sinash', 'challenge.sub': 'Do\'stlaring {n}ni sendan yaxshiroq biladimi? ;)', 'challenge.text': '{n}ning archasida {s}/10 topdim. Sen uni mendan yaxshiroq bilasanmi? ;)',
       'reply.ph': '{n}ga javob yoz…', 'reply.again': 'Yana yozish mumkin, eskisi almashadi', 'reply.send': 'Javob yuborish', 'reply.sent': 'Javobing yuborildi', 'reply.stored': 'Saqlandi. Archani ochganda ko\'radi', 'reply.from': '{n} javobi:',
       'trust': '🔒 Bepul. Obuna ham, ro\'yxatdan o\'tish ham shart emas.',
       'demo': 'Demo rejim, Telegram\'dan tashqarida', 'shareFallback': 'Havola nusxalandi. Do\'stlaringga tashla.'
@@ -69,6 +72,9 @@
       'story.badge': 'Новый год · 2027', 'story.count': 'На моей ёлке уже {c} друзей. А ты?', 'story.empty': 'Ёлка пока пустая. Будь первым ;)', 'story.cta': 'Залезай тоже 👇', 'story.caption': 'Где твоё место на моей ёлке? ;)', 'story.captionCode': 'Где твоё место на моей ёлке? ;)\nНапиши {c} в {bot}', 'story.codeHow': 'Напиши этот код в {bot}:', 'story.codeShort': 'код {c}',
       'zoom.hint': 'Чтобы рассмотреть имена, разведи два пальца или нажми дважды',
       'group.star': 'Под звездой · 10/10', 'group.title': 'На {n}-й ветке', 'rescored': '{n} изменил(а) ответы, поэтому баллы пересчитаны.',
+      'fresh.title': 'Ёлка готова 🎄', 'fresh.sub': 'Теперь кидай друзьям. Посмотрим, кто знает тебя лучше ;)', 'fresh.later': 'Потом',
+      'reveal.title': 'Ответы {n}', 'reveal.you': 'ты',
+      'challenge.btn': 'Проверить друзей', 'challenge.sub': 'А твои друзья знают {n} лучше тебя? ;)', 'challenge.text': 'Я угадал(а) {s}/10 на ёлке {n}. А ты знаешь {n} лучше меня? ;)',
       'reply.ph': 'Ответь {n}…', 'reply.again': 'Можно написать заново, старый ответ заменится', 'reply.send': 'Ответить', 'reply.sent': 'Ответ отправлен', 'reply.stored': 'Сохранено. Увидит, когда откроет ёлку', 'reply.from': 'Ответ {n}:',
       'trust': '🔒 Бесплатно. Без подписок и регистрации.',
       'demo': 'Демо-режим, вне Telegram', 'shareFallback': 'Ссылка скопирована. Кинь друзьям.'
@@ -105,6 +111,9 @@
       'story.badge': 'New Year · 2027', 'story.count': '{c} friends are on my tree. you?', 'story.empty': 'my tree is still empty. be the first ;)', 'story.cta': 'get on it 👇', 'story.caption': 'where\'s your spot on my tree? ;)', 'story.captionCode': 'where\'s your spot on my tree? ;)\nsend {c} to {bot}', 'story.codeHow': 'send this code to {bot}:', 'story.codeShort': 'code {c}',
       'zoom.hint': 'pinch with two fingers or double-tap to see the names',
       'group.star': 'Under the star · 10/10', 'group.title': 'On branch {n}', 'rescored': '{n} changed their answers, so scores were recounted.',
+      'fresh.title': 'your tree is ready 🎄', 'fresh.sub': 'now send it to your friends. let\'s see who knows you best ;)', 'fresh.later': 'Later',
+      'reveal.title': '{n}\'s answers', 'reveal.you': 'you',
+      'challenge.btn': 'Challenge my friends', 'challenge.sub': 'do your friends know {n} better than you? ;)', 'challenge.text': 'i got {s}/10 on {n}\'s tree. think you know them better? ;)',
       'reply.ph': 'reply to {n}…', 'reply.again': 'write again to replace your reply', 'reply.send': 'Send reply', 'reply.sent': 'reply sent', 'reply.stored': 'saved. they\'ll see it when they open the tree', 'reply.from': '{n} replied:',
       'trust': '🔒 free. no subscription, no sign-up.',
       'demo': 'demo mode, outside Telegram', 'shareFallback': 'link copied. send it to your friends.'
