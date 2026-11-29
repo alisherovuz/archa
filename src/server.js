@@ -32,6 +32,8 @@ const T = {
     wished: (n, w) => `💌 ${n} archangga tilak ildi:\n«${w}»`,
     replied: (n, r) => `💬 ${n} tilagingga javob yozdi:\n«${r}»`,
     replySent: 'Javobing yuborildi.', replyStored: 'Saqlandi. Do\'sting archani ochganda ko\'radi.', seeTree: (n) => `🎄 ${n}ning archasi`,
+    nudge: (o, sc) => sc > 0 ? `${o}ning archasida ${sc}-shoxga chiqding ;)\nEndi o'zingnikini bezat. Ko'ramiz, seni kim yaxshiroq biladi.` : `${o}ning archasida qutida qolding 📦\nHech qisi yo'q. O'z archangni bezat, alamingni do'stlaringdan olasan ;)`,
+    nudgeBtn: '🎄 Archamni bezash',
     replyBtn: '💬 Javob yozish', replyPrompt: (n) => `${n}ga javobingni yoz 👇`, replyPh: 'Javob…', replyLost: 'Qaysi tilakka javob ekanini topolmadim. Tilak ostidagi «💬 Javob yozish» tugmasini bos.',
     see: '🎄 Archamni ko\'rish',
     shareCaption: (n) => `${n}ning Yangi yil archasi.\nMeni qanchalik bilasan? Tepaga chiqa olasanmi? ;)`,
@@ -46,6 +48,8 @@ const T = {
     wished: (n, w) => `💌 ${n} повесил(а) пожелание на твою ёлку:\n«${w}»`,
     replied: (n, r) => `💬 ${n} ответил(а) на твоё пожелание:\n«${r}»`,
     replySent: 'Ответ отправлен.', replyStored: 'Сохранено. Друг увидит, когда откроет ёлку.', seeTree: (n) => `🎄 Ёлка ${n}`,
+    nudge: (o, sc) => sc > 0 ? `Ты на ${sc}-й ветке ёлки ${o} ;)\nТеперь наряди свою. Посмотрим, кто знает тебя лучше.` : `Ты остался(ась) в коробке на ёлке ${o} 📦\nНичего страшного. Наряди свою и отыграйся на друзьях ;)`,
+    nudgeBtn: '🎄 Нарядить свою ёлку',
     replyBtn: '💬 Ответить', replyPrompt: (n) => `Напиши ответ для ${n} 👇`, replyPh: 'Ответ…', replyLost: 'Не понял, на какое пожелание это ответ. Нажми «💬 Ответить» под пожеланием.',
     see: '🎄 Моя ёлка',
     shareCaption: (n) => `Новогодняя ёлка ${n}.\nНасколько хорошо ты меня знаешь? Доберёшься до верхушки? ;)`,
@@ -60,6 +64,8 @@ const T = {
     wished: (n, w) => `💌 ${n} hung a wish on your tree:\n"${w}"`,
     replied: (n, r) => `💬 ${n} replied to your wish:\n"${r}"`,
     replySent: 'reply sent.', replyStored: 'saved. your friend will see it when they open the tree.', seeTree: (n) => `🎄 ${n}'s tree`,
+    nudge: (o, sc) => sc > 0 ? `you made it to branch ${sc} on ${o}'s tree ;)\nnow decorate your own. let's see who knows you best.` : `you ended up in the box on ${o}'s tree 📦\nno worries. make your own tree and take it out on your friends ;)`,
+    nudgeBtn: '🎄 Decorate my tree',
     replyBtn: '💬 Reply', replyPrompt: (n) => `write your reply to ${n} 👇`, replyPh: 'reply…', replyLost: 'not sure which wish this is for. tap «💬 Reply» under the wish.',
     see: '🎄 My tree',
     shareCaption: (n) => `${n}'s New Year tree.\nhow well do you know me? can you reach the top? ;)`,
@@ -395,7 +401,9 @@ route('GET', '/api/admin/stats', async (req) => {
       (SELECT count(DISTINCT user_id) FROM events WHERE type IN ('share','story','copy_link'))::int AS shared,
       (SELECT count(DISTINCT user_id) FROM plays WHERE finished_at IS NOT NULL)::int AS played,
       (SELECT count(*) FROM users WHERE source IS NOT NULL AND source <> 'direct')::int AS via_link,
-      (SELECT count(*) FROM users u WHERE source IS NOT NULL AND source <> 'direct' AND EXISTS (SELECT 1 FROM trees t WHERE t.owner_id=u.id))::int AS via_link_made_tree`);
+      (SELECT count(*) FROM users u WHERE source IS NOT NULL AND source <> 'direct' AND EXISTS (SELECT 1 FROM trees t WHERE t.owner_id=u.id))::int AS via_link_made_tree,
+      (SELECT count(*) FROM users WHERE nudged_at IS NOT NULL)::int AS nudged,
+      (SELECT count(*) FROM users u WHERE nudged_at IS NOT NULL AND EXISTS (SELECT 1 FROM trees t WHERE t.owner_id=u.id AND t.created_at > u.nudged_at))::int AS nudged_made_tree`);
   const langs = (await q('SELECT lang, count(*)::int AS n FROM users GROUP BY lang ORDER BY n DESC')).rows;
   const days = (await q(`SELECT d::date AS d,
       (SELECT count(*) FROM users WHERE ${DAY('created_at')} = d::date)::int AS users,
@@ -514,6 +522,24 @@ async function telegramPhoto(imageId) {
   tg.call('deleteMessage', { chat_id: STORAGE_CHAT_ID, message_id: r.result.message_id });
   if (fileId) { await q('UPDATE images SET tg_file_id=$2 WHERE id=$1', [imageId, fileId]); }
   return fileId;
+}
+
+// ── follow-up: friends who played but have no tree yet get one nudge to make their own ──
+const NUDGE_AFTER_MIN = Number(process.env.NUDGE_AFTER_MIN || 10);
+async function nudgeSweep() {
+  const due = (await q(`SELECT DISTINCT ON (u.id) u.id, u.first_name, u.lang, p.score, t.owner_name, t.code
+      FROM plays p JOIN users u ON u.id=p.user_id JOIN trees t ON t.id=p.tree_id
+      WHERE p.finished_at IS NOT NULL AND p.finished_at < now() - make_interval(mins => $1) AND p.finished_at > now() - interval '3 days'
+        AND u.can_notify AND u.nudged_at IS NULL AND NOT EXISTS (SELECT 1 FROM trees mine WHERE mine.owner_id=u.id)
+      ORDER BY u.id, p.finished_at DESC LIMIT 30`, [NUDGE_AFTER_MIN])).rows;
+  for (const u of due) {
+    // claim first, so two server instances never message the same person twice
+    const claimed = (await q('UPDATE users SET nudged_at=now() WHERE id=$1 AND nudged_at IS NULL RETURNING id', [u.id])).rows[0];
+    if (!claimed) { continue; }
+    const tx = L(u.lang);
+    const r = await tg.call('sendMessage', { chat_id: u.id, text: tx.nudge(u.owner_name, u.score), reply_markup: { inline_keyboard: [[{ text: tx.nudgeBtn, web_app: { url: `${APP_URL}/?make=1` } }]] } });
+    log({ id: Number(u.id), name: u.first_name }, r.ok ? 'nudge' : 'nudge_fail', u.code, r.ok ? { owner: u.owner_name, score: u.score } : { error: r.description });
+  }
 }
 
 // ── bot webhook ──────────────────────────────────────────────────────────────
@@ -687,5 +713,6 @@ async function setupBot() {
 
 migrate().then(() => {
   server.listen(PORT, () => console.log(`archa listening on :${PORT} (${APP_URL})`));
+  setInterval(() => nudgeSweep().catch((e) => console.warn('[nudge]', e.message)), 60 * 1000);
   setupBot().catch((e) => console.warn('[bot] setup', e.message));
 }).catch((e) => { console.error('migration failed', e); process.exit(1); });

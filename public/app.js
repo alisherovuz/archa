@@ -209,8 +209,10 @@
     });
   }
 
+  var askedNotify = false;
   function askNotify() {
-    if (!tg || me.user.canNotify || !tg.requestWriteAccess) { return; }
+    if (!tg || me.user.canNotify || !tg.requestWriteAccess || askedNotify) { return; }
+    askedNotify = true;
     try { tg.requestWriteAccess(function (ok) { if (ok) { me.user.canNotify = true; api.notifyOk(); } }); } catch (e) {}
   }
 
@@ -547,6 +549,7 @@
     bindBoard(p, d);
     $('#own').onclick = function () { S.tap(); haptic(); if (me.tree) { ownerView(me.tree); } else { createName(); } };
     wishBox(d);
+    if (animate) { setTimeout(askNotify, 2600); }
   }
 
   function wishBox(d) {
@@ -608,6 +611,7 @@
       me = m;
       I18N.set(m.user.lang);
       // a friend's link: straight in, in the tree's language (changeable with the chip)
+      if (new URLSearchParams(location.search).get('make') === '1' && !m.tree) { I18N.set(m.user.lang); return createName(); }
       if (new URLSearchParams(location.search).get('admin') === '1' && m.user.admin) { I18N.set(m.user.lang); home(); return openAdmin(); }
       if (param && /^[A-Za-z0-9]{4,12}$/.test(param)) { return openTree(param); }
       var go = function () { if (me.tree) { ownerView(me.tree); } else { home(); } };

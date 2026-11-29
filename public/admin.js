@@ -24,8 +24,8 @@
     plays: function (t) { return /^play_|^answer$|^tree_view$/.test(t); },
     trees: function (t) { return /^tree_create|^tree_delete|^answers_edit/.test(t); },
     shares: function (t) { return /^share|^story|^copy_link/.test(t); },
-    wishes: function (t) { return t === 'wish'; },
-    people: function (t) { return /^new_user|^open|^bot_|^lang|^notify/.test(t); }
+    wishes: function (t) { return t === 'wish' || t === 'wish_reply'; },
+    people: function (t) { return /^new_user|^open|^bot_|^lang|^notify|^nudge/.test(t); }
   };
 
   /** One line of the feed in plain words. */
@@ -50,6 +50,9 @@
       case 'share_fail': return ['⚠️', 'share failed: ' + esc(d.error)];
       case 'story': return ['📱', 'posted to Story'];
       case 'copy_link': return ['🔗', 'copied the link'];
+      case 'nudge': return ['🔔', 'got the “make your own tree” message (' + esc(d.score) + '/10 on ' + esc(d.owner) + '\'s)'];
+      case 'nudge_fail': return ['⚠️', 'follow-up message failed: ' + esc(d.error)];
+      case 'wish_reply': return ['💬', 'replied to ' + esc(d.to) + ': «' + esc(d.text) + '»'];
       case 'bot_start': return ['🤖', '/start' + (e.tree ? ' ' + esc(e.tree) : '')];
       case 'bot_message': return ['💬', 'wrote to the bot: «' + esc(d.text) + '»'];
       case 'error': return ['⚠️', 'app error: ' + esc(d.message)];
@@ -105,7 +108,9 @@
           ['Opened the app', F.opened], ['Made a tree', F.made_tree], ['Shared it', F.shared], ['Friends who played', F.played],
           ['Came via a friend\'s link', F.via_link], ['…then made their own tree', F.via_link_made_tree]
         ].map(function (f, i, a) { var w = a[0][1] ? Math.max(3, (f[1] / a[0][1]) * 100) : 0; return '<div class="fr"><div class="fr-l">' + f[0] + '</div><div class="fr-bar"><i style="width:' + w + '%"></i></div><b>' + num(f[1]) + '</b></div>'; }).join('') +
-        '<p class="adm-note">The last line is the one that matters: friends who turn into tree owners.</p></div>' +
+        '<p class="adm-note">The last line is the one that matters: friends who turn into tree owners.</p>' +
+        '<div class="fr" style="margin-top:12px"><div class="fr-l">Got the follow-up message</div><div class="fr-bar"><i style="width:' + (F.played ? Math.max(3, F.nudged / F.played * 100) : 0) + '%"></i></div><b>' + num(F.nudged) + '</b></div>' +
+        '<div class="fr"><div class="fr-l">…then made a tree</div><div class="fr-bar"><i style="width:' + (F.nudged ? Math.max(3, F.nudged_made_tree / F.nudged * 100) : 0) + '%"></i></div><b>' + num(F.nudged_made_tree) + '</b></div></div>' +
         '<h3>Last 14 days</h3><div class="days">' + s.days.map(function (d) {
           var lbl = new Date(d.d).toLocaleDateString('en-GB', { day: 'numeric' });
           return '<div class="day" title="' + d.d + '"><div class="day-bars"><i class="u" style="height:' + (d.users / max * 100) + '%"></i><i class="p" style="height:' + (d.plays / max * 100) + '%"></i></div><span>' + lbl + '</span></div>';
