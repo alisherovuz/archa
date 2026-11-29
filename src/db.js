@@ -72,6 +72,24 @@ CREATE TABLE IF NOT EXISTS images (
   data BYTEA NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+CREATE TABLE IF NOT EXISTS broadcasts (
+  id SERIAL PRIMARY KEY,
+  admin_id BIGINT NOT NULL,
+  audience TEXT NOT NULL,
+  texts JSONB NOT NULL,
+  button BOOLEAN NOT NULL DEFAULT TRUE,
+  status TEXT NOT NULL DEFAULT 'sending',
+  total INT NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  finished_at TIMESTAMPTZ
+);
+CREATE TABLE IF NOT EXISTS broadcast_sends (
+  broadcast_id INT NOT NULL REFERENCES broadcasts(id) ON DELETE CASCADE,
+  user_id BIGINT NOT NULL,
+  ok BOOLEAN NOT NULL,
+  error TEXT,
+  PRIMARY KEY (broadcast_id, user_id)
+);
 `;
 
 async function migrate() { await pool.query(SCHEMA); }

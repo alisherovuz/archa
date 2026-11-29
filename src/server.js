@@ -587,6 +587,91 @@ async function nudgeSweep() {
   }
 }
 
+
+// ── broadcast: one message from the admin to a group of users, in each user's language ──
+const AUDIENCES = {
+  all: 'TRUE',
+  owners: 'EXISTS (SELECT 1 FROM trees t WHERE t.owner_id=u.id AND t.deleted_at IS NULL)',
+  no_tree: 'NOT EXISTS (SELECT 1 FROM trees t WHERE t.owner_id=u.id) AND EXISTS (SELECT 1 FROM plays p WHERE p.user_id=u.id AND p.finished_at IS NOT NULL)',
+  quiet: "(u.last_seen IS NULL OR u.last_seen < now() - interval '24 hours')"
+};
+const BCAST_BTN = { uz: '🎄 Archaga kirish', ru: '🎄 Открыть Archa', en: '🎄 Open Archa' };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+function bcastText(texts, lang) { return (texts[lang] || '').trim() || texts.uz || texts.en || texts.ru; }
+async function bcastSend(userId, lang, b) {
+  const body = { chat_id: userId, text: bcastText(b.texts, lang), disable_web_page_preview: true };
+  if (b.button) { body.reply_markup = { inline_keyboard: [[{ text: BCAST_BTN[lang] || BCAST_BTN.uz, web_app: { url: APP_URL } }]] } }
+  for (let tries = 0; tries < 3; tries++) {
+    const r = await tg.call('sendMessage', body);
+    if (r.ok || r.error_code !== 429) { return r; }
+    await sleep(((r.parameters && r.parameters.retry_after) || 3) * 1000 + 200);
+  }
+  return { ok: false, description: 'rate limited' };
+}
+const bcastRunning = new Set();
+async function runBroadcast(id) {
+  if (bcastRunning.has(id)) { return; }
+  bcastRunning.add(id);
+  try {
+    const b = (await q('SELECT * FROM broadcasts WHERE id=$1', [id])).rows[0];
+    if (!b || b.status !== 'sending') { return; }
+    const who = (await q(`SELECT u.id, u.lang FROM users u WHERE ${AUDIENCES[b.audience] || 'FALSE'}
+                          AND NOT EXISTS (SELECT 1 FROM broadcast_sends s WHERE s.broadcast_id=$1 AND s.user_id=u.id) ORDER BY u.id`, [id])).rows;
+    for (const u of who) {
+      const cur = (await q('SELECT status FROM broadcasts WHERE id=$1', [id])).rows[0];
+      if (!cur || cur.status !== 'sending') { return; } // stopped from the panel
+      const r = await bcastSend(u.id, u.lang, b);
+      await q('INSERT INTO broadcast_sends (broadcast_id, user_id, ok, error) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING', [id, u.id, !!r.ok, r.ok ? null : r.description]);
+      if (!r.ok && /blocked|deactivated|chat not found/i.test(r.description || '')) { await q('UPDATE users SET can_notify=FALSE WHERE id=$1', [u.id]); }
+      await sleep(60); // ~16 messages a second, under Telegram's 30/s
+    }
+    await q("UPDATE broadcasts SET status='done', finished_at=now() WHERE id=$1 AND status='sending'", [id]);
+  } finally { bcastRunning.delete(id); }
+}
+
+route('POST', '/api/admin/broadcast/count', async (req) => {
+  await admin(req);
+  const b = await readBody(req);
+  if (!AUDIENCES[b.audience]) { throw new HttpError(400, 'bad audience'); }
+  return (await q(`SELECT count(*)::int AS total, count(*) FILTER (WHERE u.can_notify)::int AS reachable,
+                   count(*) FILTER (WHERE u.lang='uz')::int AS uz, count(*) FILTER (WHERE u.lang='ru')::int AS ru, count(*) FILTER (WHERE u.lang='en')::int AS en
+                   FROM users u WHERE ${AUDIENCES[b.audience]}`)).rows[0];
+});
+
+route('POST', '/api/admin/broadcast', async (req) => {
+  const me = await admin(req);
+  const b = await readBody(req);
+  if (!AUDIENCES[b.audience]) { throw new HttpError(400, 'bad audience'); }
+  const texts = {};
+  for (const l of ['uz', 'ru', 'en']) { const v = String((b.texts || {})[l] || '').trim().slice(0, 3500); if (v) { texts[l] = v; } }
+  if (!Object.keys(texts).length) { throw new HttpError(400, 'write the message'); }
+  const button = b.button !== false;
+  if (b.test) {
+    // a test goes only to the admin, once per language that was written
+    const out = [];
+    for (const l of Object.keys(texts)) { const r = await bcastSend(me.id, l, { texts, button }); out.push(r.ok ? l : l + ': ' + r.description); }
+    return { test: out };
+  }
+  const total = (await q(`SELECT count(*)::int AS n FROM users u WHERE ${AUDIENCES[b.audience]}`)).rows[0].n;
+  const row = (await q('INSERT INTO broadcasts (admin_id, audience, texts, button, total) VALUES ($1,$2,$3,$4,$5) RETURNING id', [me.id, b.audience, JSON.stringify(texts), button, total])).rows[0];
+  log(me, 'broadcast', null, { id: row.id, audience: b.audience, total });
+  runBroadcast(row.id).catch((e) => console.warn('[broadcast]', e.message));
+  return { id: row.id, total };
+});
+
+route('POST', '/api/admin/broadcast/:id/stop', async (req, m) => {
+  await admin(req);
+  await q("UPDATE broadcasts SET status='stopped', finished_at=now() WHERE id=$1 AND status='sending'", [Number(m.id)]);
+  return { ok: true };
+});
+
+route('GET', '/api/admin/broadcasts', async (req) => {
+  await admin(req);
+  return { list: (await q(`SELECT b.id, b.audience, b.texts, b.button, b.status, b.total, b.created_at, b.finished_at,
+      count(s.user_id) FILTER (WHERE s.ok)::int AS sent, count(s.user_id) FILTER (WHERE NOT s.ok)::int AS failed
+      FROM broadcasts b LEFT JOIN broadcast_sends s ON s.broadcast_id=b.id GROUP BY b.id ORDER BY b.id DESC LIMIT 20`)).rows };
+});
+
 // ── bot webhook ──────────────────────────────────────────────────────────────
 /** "💬 Javob yozish" under a wish: the bot opens a reply field addressed to that friend. */
 async function onCallback(cb) {
@@ -767,5 +852,7 @@ async function setupBot() {
 migrate().then(() => backfillShortCodes()).then(() => {
   server.listen(PORT, () => console.log(`archa listening on :${PORT} (${APP_URL})`));
   setInterval(() => nudgeSweep().catch((e) => console.warn('[nudge]', e.message)), 60 * 1000);
+  // a restart mid-broadcast picks up where it stopped; nobody gets it twice
+  q("SELECT id FROM broadcasts WHERE status='sending'").then((r) => r.rows.forEach((b) => runBroadcast(b.id).catch((e) => console.warn('[broadcast]', e.message))));
   setupBot().catch((e) => console.warn('[bot] setup', e.message));
 }).catch((e) => { console.error('migration failed', e); process.exit(1); });

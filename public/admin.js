@@ -50,6 +50,7 @@
       case 'share_fail': return ['⚠️', 'share failed: ' + esc(d.error)];
       case 'story': return ['📱', 'opened the Story editor'];
       case 'copy_link': return ['🔗', 'copied the link'];
+      case 'broadcast': return ['📣', 'sent a message to ' + num(d.total) + ' people'];
       case 'nudge': return ['🔔', 'got the “make your own tree” message (' + esc(d.score) + '/10 on ' + esc(d.owner) + '\'s)'];
       case 'nudge_fail': return ['⚠️', 'follow-up message failed: ' + esc(d.error)];
       case 'wish_reply': return ['💬', 'replied to ' + esc(d.to) + ': «' + esc(d.text) + '»'];
@@ -74,7 +75,7 @@
     var app = document.getElementById('app');
     app.innerHTML = '<div class="adm">' +
       '<div class="adm-top"><button class="chip" id="admBack">← Archa</button><b>Admin</b><span class="adm-live" id="admLive"></span></div>' +
-      '<div class="adm-tabs">' + [['overview', 'Overview'], ['live', 'Live'], ['users', 'Users'], ['trees', 'Trees']].map(function (x) {
+      '<div class="adm-tabs">' + [['overview', 'Overview'], ['live', 'Live'], ['users', 'Users'], ['trees', 'Trees'], ['send', 'Send']].map(function (x) {
         return '<button data-tab="' + x[0] + '" class="' + (tab === x[0] ? 'on' : '') + '">' + x[1] + '</button>';
       }).join('') + '</div><div class="adm-body" id="admBody"></div></div>';
     el = document.getElementById('admBody');
@@ -89,7 +90,7 @@
   function show() {
     stop();
     el.innerHTML = '<div class="adm-load">Loading…</div>';
-    ({ overview: overview, live: live, users: users, trees: trees })[tab]();
+    ({ overview: overview, live: live, users: users, trees: trees, send: send })[tab]();
   }
   function get(path) { return ctx.http('GET', path); }
 
@@ -206,10 +207,81 @@
     load(true);
   }
 
+  // ── send: broadcast a message to a group of users ──────────────────────────
+  var AUD = [['all', 'Everyone'], ['owners', 'Tree owners'], ['no_tree', 'Played, no tree'], ['quiet', 'Quiet 24h+']];
+  var draftMsg = { audience: 'all', texts: { uz: '', ru: '', en: '' }, button: true };
+  function post(path, body) { return ctx.http('POST', path, body); }
+  function send() {
+    el.innerHTML =
+      '<p class="adm-note">The bot sends this to every person in the group, in their own language. Empty languages get the Uzbek text.</p>' +
+      '<div class="filters bc-aud">' + AUD.map(function (x) { return '<button data-a="' + x[0] + '" class="' + (draftMsg.audience === x[0] ? 'on' : '') + '">' + x[1] + '</button>'; }).join('') + '</div>' +
+      '<p class="adm-note" id="bc-count">…</p>' +
+      [['uz', "O'zbekcha"], ['ru', 'Русский'], ['en', 'English']].map(function (l) {
+        return '<label class="bc-l">' + l[1] + (l[0] === 'uz' ? '' : ' <span>(optional)</span>') + '</label><textarea class="input bc-t" data-l="' + l[0] + '" rows="4" maxlength="3500">' + esc(draftMsg.texts[l[0]]) + '</textarea>';
+      }).join('') +
+      '<label class="bc-chk"><input type="checkbox" id="bc-btn"' + (draftMsg.button ? ' checked' : '') + '> Add a "🎄 Open Archa" button</label>' +
+      '<div class="row" style="margin-top:12px"><button class="btn green" id="bc-test">Test to me</button><button class="btn" id="bc-go">Send</button></div>' +
+      '<div class="board-title" style="margin-top:22px">Sent before</div><div id="bc-list"></div>';
+    function count() {
+      post('/api/admin/broadcast/count', { audience: draftMsg.audience }).then(function (c) {
+        draftMsg.reach = c.total;
+        document.getElementById('bc-count').innerHTML = '<b>' + num(c.total) + '</b> people · ' + num(c.reachable) + ' have allowed bot messages · uz ' + c.uz + ' · ru ' + c.ru + ' · en ' + c.en;
+        document.getElementById('bc-go').textContent = 'Send to ' + num(c.total);
+      }).catch(function () {});
+    }
+    [].forEach.call(el.querySelectorAll('[data-a]'), function (b) {
+      b.onclick = function () { draftMsg.audience = b.getAttribute('data-a'); [].forEach.call(el.querySelectorAll('[data-a]'), function (x) { x.classList.toggle('on', x === b); }); count(); };
+    });
+    [].forEach.call(el.querySelectorAll('.bc-t'), function (t) { t.oninput = function () { draftMsg.texts[t.getAttribute('data-l')] = t.value; }; });
+    document.getElementById('bc-btn').onchange = function (e) { draftMsg.button = e.target.checked; };
+    function body(test) { return { audience: draftMsg.audience, texts: draftMsg.texts, button: draftMsg.button, test: test }; }
+    function empty() { return !draftMsg.texts.uz.trim() && !draftMsg.texts.ru.trim() && !draftMsg.texts.en.trim(); }
+    document.getElementById('bc-test').onclick = function () {
+      if (empty()) { return toast('Write the message first'); }
+      post('/api/admin/broadcast', body(true)).then(function (r) { toast('Sent to you: ' + r.test.join(', ')); }).catch(function (e) { toast(e.message); });
+    };
+    document.getElementById('bc-go').onclick = function () {
+      if (empty()) { return toast('Write the message first'); }
+      var label = AUD.filter(function (x) { return x[0] === draftMsg.audience; })[0][1];
+      var m = sheet('<h2>Send to ' + num(draftMsg.reach) + ' people?</h2><p class="sub">' + esc(label) + '. This can\'t be taken back once it goes out. Sent a test to yourself first?</p><button class="btn" id="bc-yes">Yes, send it</button>', 'Cancel');
+      m.querySelector('#bc-yes').onclick = function () {
+        m.remove();
+        post('/api/admin/broadcast', body(false)).then(function () {
+          draftMsg.texts = { uz: '', ru: '', en: '' }; toast('Sending…'); send();
+        }).catch(function (e) { toast(e.message); });
+      };
+    };
+    count(); history();
+  }
+  function history() {
+    var box = document.getElementById('bc-list'); if (!box) { return; }
+    get('/api/admin/broadcasts').then(function (r) {
+      if (!document.getElementById('bc-list')) { return; }
+      var live = false;
+      box.innerHTML = r.list.length ? r.list.map(function (b) {
+        if (b.status === 'sending') { live = true; }
+        var txt = b.texts.uz || b.texts.en || b.texts.ru || '';
+        return '<div class="bc-item"><div class="bc-top"><b>' + esc((AUD.filter(function (x) { return x[0] === b.audience; })[0] || [0, b.audience])[1]) + '</b> · ' + when(b.created_at) +
+          ' · <span class="bc-st ' + b.status + '">' + b.status + '</span></div>' +
+          '<div class="bc-txt">' + esc(txt.length > 140 ? txt.slice(0, 140) + '…' : txt) + '</div>' +
+          '<div class="bc-num">✓ ' + b.sent + ' delivered · ✗ ' + b.failed + ' could not reach' + (b.status === 'sending' ? ' · ' + Math.max(0, b.total - b.sent - b.failed) + ' left' : '') + '</div>' +
+          (b.status === 'sending' ? '<button class="link" data-stop="' + b.id + '">Stop</button>' : '') + '</div>';
+      }).join('') : '<p class="adm-note">Nothing sent yet.</p>';
+      [].forEach.call(box.querySelectorAll('[data-stop]'), function (x) {
+        x.onclick = function () { post('/api/admin/broadcast/' + x.getAttribute('data-stop') + '/stop', {}).then(history); };
+      });
+      stop(); if (live) { timer = setInterval(history, 3000); }
+    }).catch(function () {});
+  }
+  function toast(t) {
+    var d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d);
+    setTimeout(function () { d.remove(); }, 2600);
+  }
+
   // ── detail sheets ─────────────────────────────────────────────────────────
-  function sheet(html) {
+  function sheet(html, closeLabel) {
     var m = document.createElement('div'); m.className = 'modal';
-    m.innerHTML = '<div class="sheet adm-sheet">' + html + '<div style="height:12px"></div><button class="btn green" data-close>OK</button></div>';
+    m.innerHTML = '<div class="sheet adm-sheet">' + html + '<div style="height:12px"></div><button class="btn green" data-close>' + (closeLabel || 'OK') + '</button></div>';
     m.onclick = function (e) { if (e.target === m || e.target.hasAttribute('data-close')) { m.remove(); } };
     document.body.appendChild(m);
     return m;

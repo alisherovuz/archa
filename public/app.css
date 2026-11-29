@@ -238,3 +238,18 @@ i.u { background: var(--gold2); } i.p { background: var(--green); }
 .rv-y { font-size: 13px; color: var(--red); font-weight: 700; margin-top: 2px; }
 .sticky-cta { position: fixed; left: 0; right: 0; bottom: 0; padding: 10px 16px calc(12px + var(--safe-b)); background: linear-gradient(180deg, rgba(253,236,205,0), var(--cream2) 35%); z-index: 8; }
 .sticky-cta .btn { max-width: 460px; margin: 0 auto; }
+
+/* admin: broadcast */
+.bc-l { display: block; font-weight: 900; margin: 12px 0 6px; }
+.bc-l span { color: var(--muted); font-weight: 700; }
+.bc-t { width: 100%; font-size: 16px; resize: vertical; min-height: 92px; }
+.bc-chk { display: flex; gap: 8px; align-items: center; margin-top: 12px; font-weight: 800; }
+.bc-chk input { width: 20px; height: 20px; }
+.bc-item { background: #fff; border: 2px solid #f3e2c2; border-radius: 16px; padding: 12px; margin-bottom: 10px; }
+.bc-top { font-size: 13px; color: var(--muted); }
+.bc-top b { color: var(--ink); }
+.bc-txt { margin: 6px 0; white-space: pre-wrap; line-height: 1.35; }
+.bc-num { font-size: 13px; font-weight: 800; color: var(--green2); }
+.bc-st.sending { color: #c57a00; } .bc-st.stopped { color: var(--red); } .bc-st.done { color: var(--green2); }
+.filters.bc-aud { flex-wrap: wrap; }
+.filters.bc-aud button { flex: 1 1 40%; }
