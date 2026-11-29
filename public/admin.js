@@ -305,6 +305,7 @@
       var t = r.tree, lang = ctx.lang();
       var m = sheet('<h2>' + esc(t.owner) + '\'s tree</h2><button class="link" data-u="' + t.owner_id + '" style="margin:-6px auto 6px">Owner profile →</button><p class="adm-note" style="text-align:center">' + esc(t.code) + ' · ' + esc(t.lang).toUpperCase() + ' · made ' + ago(t.created_at) +
         (t.edited_at ? ' · answers edited ' + ago(t.edited_at) : '') + (t.deleted_at ? ' · taken down' : '') + '</p>' +
+        '<div class="adm-link">' + esc(t.link) + '</div><button class="btn" id="cplink">Copy link</button>' +
         '<h3>Players (' + r.plays.length + ')</h3>' + (r.plays.length ? '<div class="board">' + r.plays.map(function (p, i) {
           return '<div class="prow" data-u="' + p.user_id + '"><span class="rk">' + (p.finished_at ? i + 1 : '…') + '</span><span class="nm">' + esc(p.name) + (p.wish ? '<div class="ev-t">💌 ' + esc(p.wish) + '</div>' : '') + '</span><span class="sc">' + (p.finished_at ? p.score + '/10' : p.answers.length + '/10 in progress') + '</span></div>';
         }).join('') + '</div>' : '<div class="empty">Nobody yet</div>') +
@@ -312,7 +313,12 @@
           var q = root.QUESTIONS.text(x.q, lang, t.owner); return '<div class="ev"><span class="ev-i">' + (i + 1) + '</span><div class="ev-b">' + esc(q.q) + '<div class="ev-t">→ ' + esc(q.o[x.a]) + '</div></div></div>';
         }).join('') + '</div>');
       [].forEach.call(m.querySelectorAll('[data-u]'), function (x) { x.onclick = function () { m.remove(); userSheet(x.getAttribute('data-u')); }; });
+      m.querySelector('#cplink').onclick = function () { copy(t.link); toast('Link copied'); };
     }).catch(err);
+  }
+  function copy(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(text).catch(fallback); } else { fallback(); }
+    function fallback() { var a = document.createElement('textarea'); a.value = text; document.body.appendChild(a); a.select(); try { document.execCommand('copy'); } catch (e) {} a.remove(); }
   }
 
   function err(e) { el.innerHTML = '<div class="empty">' + (e && e.status === 403 ? 'Admins only' : 'Could not load: ' + esc(e && e.message)) + '</div>'; }

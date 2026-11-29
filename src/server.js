@@ -497,7 +497,7 @@ route('GET', '/api/admin/tree/:code', async (req, m) => {
   const t = (await q('SELECT * FROM trees WHERE code=$1', [m.code])).rows[0];
   if (!t) { throw new HttpError(404, 'no tree'); }
   const plays = (await q(`SELECT p.user_id, p.name, p.score, p.wish, p.answers, p.started_at, p.finished_at FROM plays p WHERE p.tree_id=$1 ORDER BY p.score DESC, p.finished_at ASC`, [t.id])).rows;
-  return { tree: { code: t.code, owner: t.owner_name, owner_id: t.owner_id, lang: t.lang, created_at: t.created_at, deleted_at: t.deleted_at, edited_at: t.edited_at, questions: t.questions }, plays };
+  return { tree: { code: t.code, owner: t.owner_name, owner_id: t.owner_id, lang: t.lang, created_at: t.created_at, deleted_at: t.deleted_at, edited_at: t.edited_at, questions: t.questions, link: deepLink(t.code), short: t.short_code }, plays };
 });
 
 // a card picture (JPEG drawn by the app) for the share message and Stories

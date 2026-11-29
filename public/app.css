@@ -253,3 +253,4 @@ i.u { background: var(--gold2); } i.p { background: var(--green); }
 .bc-st.sending { color: #c57a00; } .bc-st.stopped { color: var(--red); } .bc-st.done { color: var(--green2); }
 .filters.bc-aud { flex-wrap: wrap; }
 .filters.bc-aud button { flex: 1 1 40%; }
+.adm-link { background: #fff; border: 2px dashed #f0d9ad; border-radius: 12px; padding: 10px; font-size: 13px; word-break: break-all; text-align: center; margin: 4px 0 10px; user-select: all; -webkit-user-select: all; }
