@@ -30,6 +30,7 @@
       'you': 'sen', 'noWish': 'Tilak qoldirmagan', 'played': 'Sen bu archada allaqachon borsan 🎄',
       'notfound': 'Bu archa topilmadi 🤷 Balki egasi olib tashlagandir.', 'error': 'Nimadir xato ketdi. Qaytadan urinib ko\'r.',
       'own': 'Bu sening archang 🎄', 'loading': 'Archa yuklanyapti…', 'storyText': 'Mening archamda sening joying qayerda? 🎄',
+      'group.star': 'Yulduz tagida — 10/10', 'group.title': '{n}-shoxda', 'rescored': '{n} javoblarini o\'zgartirgan, shuning uchun ballar qayta hisoblandi.',
       'trust': '🔒 Bepul · obuna va ro\'yxatdan o\'tish shart emas · hech qanday ma\'lumot so\'ralmaydi',
       'demo': 'Demo rejim — Telegram\'dan tashqarida', 'shareFallback': 'Havola nusxalandi — do\'stlaringga yubor ✅'
     },
@@ -62,6 +63,7 @@
       'you': 'ты', 'noWish': 'Без пожелания', 'played': 'Ты уже на этой ёлке 🎄',
       'notfound': 'Ёлка не найдена 🤷 Возможно, её убрали.', 'error': 'Что-то пошло не так. Попробуй ещё раз.',
       'own': 'Это твоя ёлка 🎄', 'loading': 'Загружаем ёлку…', 'storyText': 'Где твоё место на моей ёлке? 🎄',
+      'group.star': 'Под звездой — 10/10', 'group.title': 'На {n}-й ветке', 'rescored': '{n} изменил(а) свои ответы, поэтому баллы пересчитаны.',
       'trust': '🔒 Бесплатно · без подписок и регистрации · никаких личных данных',
       'demo': 'Демо-режим — вне Telegram', 'shareFallback': 'Ссылка скопирована — отправь друзьям ✅'
     },
@@ -94,6 +96,7 @@
       'you': 'you', 'noWish': 'No wish left', 'played': 'You\'re already on this tree 🎄',
       'notfound': 'This tree wasn\'t found 🤷 Maybe it was taken down.', 'error': 'Something went wrong. Try again.',
       'own': 'This is your tree 🎄', 'loading': 'Loading the tree…', 'storyText': 'Where\'s your spot on my tree? 🎄',
+      'group.star': 'Under the star — 10/10', 'group.title': 'On branch {n}', 'rescored': '{n} changed their answers, so scores were recounted.',
       'trust': '🔒 Free · no subscription, no sign-up · no personal data asked',
       'demo': 'Demo mode — outside Telegram', 'shareFallback': 'Link copied — send it to your friends ✅'
     }

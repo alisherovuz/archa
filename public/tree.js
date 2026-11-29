@@ -233,6 +233,13 @@
     return g;
   }
 
+  /** How many baubles fit on string n before the rest go into a "+N" bauble. */
+  function tierCap(n, r) {
+    if (n >= 10) { return 7; }
+    var y0 = tierY(n) + r + 3, per = Math.max(1, Math.floor((2 * (w(y0) - 10)) / (2 * r + 4)));
+    return per * 2;
+  }
+
   /** Spots for k baubles of radius r on light string n, centre first, then outwards; extra rows hang lower. */
   function tierSpots(n, k, r) {
     var out = [];
@@ -309,19 +316,32 @@
         ballLayer.textContent = '';
         ballLayer.style.opacity = opts2.dim ? '.45' : '';
         var crowd = players.length, R = crowd > 24 ? 11 : crowd > 12 ? 13 : 15;
-        var where = {}, radius = {}, byTier = {};
+        var where = {}, radius = {}, byTier = {}, groups = [];
         players.forEach(function (p) { var n = Math.max(0, Math.min(10, p.score)); (byTier[n] = byTier[n] || []).push(p); });
         Object.keys(byTier).forEach(function (n) {
           n = Number(n); if (!n) { return; }
-          var list = byTier[n], r = n >= 10 ? R + 2 : R;
-          var s = tierSpots(n, list.length, r);
-          list.forEach(function (p, i) { where[p.id] = s[i]; radius[p.id] = r; });
+          var list = byTier[n], r = n >= 10 ? R + 2 : R, cap = tierCap(n, r);
+          var shown = list.length > cap ? list.slice(0, cap - 1) : list;
+          var s = tierSpots(n, Math.min(list.length, cap), r);
+          shown.forEach(function (p, i) { where[p.id] = s[i]; radius[p.id] = r; });
+          if (list.length > cap) {
+            // a gold "+N" bauble holds everyone who didn't fit; the player's own bauble is always shown
+            var rest = list.slice(cap - 1), mine = rest.filter(function (p) { return p.you; })[0];
+            if (mine) { var swap = shown[shown.length - 1]; delete where[swap.id]; where[mine.id] = s[shown.length - 1]; radius[mine.id] = r; rest = rest.filter(function (p) { return !p.you; }).concat([swap]); }
+            groups.push({ n: n, list: rest, at: s[cap - 1], r: r });
+          }
         });
         players.forEach(function (p, i) {
           var pos = where[p.id]; if (!pos || p.id === opts2.skip) { return; }
           var g = bauble(svg, ballLayer, { id: p.id, name: p.name, tier: p.score, you: p.you, r: radius[p.id], i: i, crown: p.rank === 1 });
           g.setAttribute('transform', 'translate(' + pos[0].toFixed(1) + ' ' + pos[1].toFixed(1) + ')');
           if (opts2.onTap) { g.addEventListener('click', function () { opts2.onTap(p); }); }
+        });
+        groups.forEach(function (gr) {
+          var g = bauble(svg, ballLayer, { id: 'g' + gr.n, name: '+' + gr.list.length, tier: 10, r: gr.r, i: 0 });
+          g.classList.add('xgroup');
+          g.setAttribute('transform', 'translate(' + gr.at[0].toFixed(1) + ' ' + gr.at[1].toFixed(1) + ')');
+          if (opts2.onGroup) { g.addEventListener('click', function () { opts2.onGroup(gr.list, gr.n); }); }
         });
         var inBox = (byTier[0] || []).filter(function (p) { return p.id !== opts2.skip; });
         box.style.display = inBox.length ? '' : 'none';

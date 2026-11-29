@@ -199,12 +199,13 @@ route('GET', '/api/trees/:code', async (req, m) => {
   const isOwner = Number(t.owner_id) === me.id;
   const rows = await board(t.id);
   const mine = (await q('SELECT answers, score, finished_at, wish FROM plays WHERE tree_id=$1 AND user_id=$2', [t.id, me.id])).rows[0];
+  const rescored = !!(mine && mine.finished_at && t.edited_at && t.edited_at > mine.finished_at);
   const meRow = rows.find((r) => Number(r.user_id) === me.id);
   return {
     tree: { code: t.code, ownerName: t.owner_name, lang: t.lang, questions: t.questions.map((x) => x.q), mine: isOwner ? t.questions.map((x) => x.a) : undefined },
     isOwner,
     link: deepLink(t.code),
-    you: mine ? { progress: mine.answers.length, answers: mine.answers, score: mine.score, finished: !!mine.finished_at, wish: mine.wish, rank: meRow ? meRow.rank : null } : null,
+    you: mine ? { progress: mine.answers.length, answers: mine.answers, score: mine.score, finished: !!mine.finished_at, wish: mine.wish, rank: meRow ? meRow.rank : null, rescored } : null,
     board: rows.map((r) => ({
       id: r.id, name: r.name, score: r.score, rank: r.rank, you: Number(r.user_id) === me.id,
       hasWish: !!r.wish, wish: isOwner || Number(r.user_id) === me.id ? r.wish : undefined
@@ -274,7 +275,7 @@ route('POST', '/api/trees/:code/answers', async (req, m) => {
     if (!Number.isInteger(a[i]) || a[i] < 0 || a[i] >= QUESTIONS.optionCount(x.q)) { throw new HttpError(400, 'bad answer'); }
     return { q: x.q, a: a[i] };
   });
-  await q('UPDATE trees SET questions=$2 WHERE id=$1', [t.id, JSON.stringify(qs)]);
+  await q('UPDATE trees SET questions=$2, edited_at=now() WHERE id=$1', [t.id, JSON.stringify(qs)]);
   const plays = (await q('SELECT id, answers, qorder FROM plays WHERE tree_id=$1', [t.id])).rows;
   for (const p of plays) {
     const ord = p.qorder || qs.map((_, i) => i);
@@ -454,12 +455,13 @@ async function setupBot() {
     ru: 'Новогодняя ёлка, но с друзьями 🎄\n\nОтвечаешь на 10 вопросов о себе, ёлка наряжается. Потом кидаешь ссылку друзьям.\n\nСколько они угадают, на такой ветке и будет их шарик. Кто угадал 10/10, висит прямо под звездой.\n\nБесплатно, без подписок. Просто игра ;)\n\nЖми «Archa» и начинай.',
     en: "a New Year tree, but with friends 🎄\n\nyou answer 10 questions about yourself, your tree gets decorated. then you send the link to friends.\n\nhowever many they guess right, that's the branch their bauble hangs on. 10/10 hangs right under the star.\n\nfree, no subscription. just a game ;)\n\ntap «Archa» to start."
   };
-  await tg.call('setMyName', { name: 'Archa 🎄' });
-  await tg.call('setMyDescription', { description: DESC.uz });
-  await tg.call('setMyShortDescription', { short_description: ABOUT.uz });
-  for (const l of ['uz', 'ru', 'en']) {
-    await tg.call('setMyDescription', { description: DESC[l], language_code: l });
-    await tg.call('setMyShortDescription', { short_description: ABOUT[l], language_code: l });
+  const NAME = 'Archa 🎄';
+  const same = async (get, field, want, extra) => { const r = await tg.call(get, extra || {}); return r.ok && r.result[field] === want; };
+  if (!(await same('getMyName', 'name', NAME))) { await tg.call('setMyName', { name: NAME }); }
+  for (const l of ['', 'uz', 'ru', 'en']) {
+    const lc = l ? { language_code: l } : {}, txt = l || 'uz';
+    if (!(await same('getMyDescription', 'description', DESC[txt], lc))) { await tg.call('setMyDescription', { description: DESC[txt], ...lc }); }
+    if (!(await same('getMyShortDescription', 'short_description', ABOUT[txt], lc))) { await tg.call('setMyShortDescription', { short_description: ABOUT[txt], ...lc }); }
   }
 }
 

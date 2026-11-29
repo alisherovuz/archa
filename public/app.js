@@ -223,7 +223,7 @@
     opts = opts || {};
     tree.lightAll(opts.stagger || 0); tree.star(true);
     tree.decorateAll();
-    return tree.placeFriends(d.board, { onTap: function (pl) { showPlayer(pl, d); }, skip: opts.skip });
+    return tree.placeFriends(d.board, { onTap: function (pl) { showPlayer(pl, d); }, onGroup: function (list, n) { showGroup(list, n, d); }, skip: opts.skip });
   }
 
   function boardHtml(d) {
@@ -238,6 +238,20 @@
     [].forEach.call(p.querySelectorAll('.prow'), function (row) {
       row.onclick = function () { var id = Number(row.getAttribute('data-id')); var pl = d.board.filter(function (x) { return x.id === id; })[0]; if (pl) { showPlayer(pl, d); } };
     });
+  }
+
+  function showGroup(list, n, d) {
+    S.pop(); haptic();
+    var m = document.createElement('div'); m.className = 'modal';
+    m.innerHTML = '<div class="sheet"><h2>' + t(n >= 10 ? 'group.star' : 'group.title', { n: n }) + '</h2><div class="board" style="max-height:50vh;overflow:auto">' +
+      list.map(function (r) { return '<div class="prow' + (r.you ? ' you' : '') + '" data-id="' + r.id + '"><span class="rk">' + r.rank + '</span><span class="nm">' + esc(r.name) + '</span>' + (r.hasWish ? '<span class="wi">💌</span>' : '') + '<span class="sc">' + r.score + '/10</span></div>'; }).join('') +
+      '</div><div style="height:14px"></div><button class="btn green" id="ok">OK</button></div>';
+    m.onclick = function (e) {
+      var row = e.target.closest && e.target.closest('.prow');
+      if (row) { var id = Number(row.getAttribute('data-id')); var pl = list.filter(function (x) { return x.id === id; })[0]; m.remove(); if (pl) { showPlayer(pl, d); } return; }
+      if (e.target === m || e.target.id === 'ok') { m.remove(); }
+    };
+    document.body.appendChild(m);
   }
 
   function showPlayer(pl, d) {
@@ -467,6 +481,7 @@
     var z = band(you.score);
     p.innerHTML = '<h2>' + t('r.' + z) + '</h2><p class="sub">' + t('r.' + z + 'Sub', { n: n }) + '</p>' +
       '<p class="score-big">' + t(you.score ? 'r.score' : 'r.scoreBox', { s: you.score, r: you.rank }) + '</p>' +
+      (you.rescored ? '<p class="small" style="margin:-8px 0 14px">' + t('rescored', { n: n }) + '</p>' : '') +
       '<div id="wishBox"></div>' +
       '<div class="cta-box"><p>' + t('cta.own') + '</p><button class="btn" id="own">' + (me.tree ? t('cta.mine') : t('cta.make')) + '</button></div>' +
       '<div class="board-title">' + t('owner.board') + '</div>' + boardHtml(d);
