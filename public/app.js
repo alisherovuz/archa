@@ -678,7 +678,24 @@
     }
     if (window.ARCHA_DEMO) { var dt = document.createElement('div'); dt.className = 'demo-tag'; dt.textContent = I18N.t('demo'); document.body.appendChild(dt); }
     var param = (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || new URLSearchParams(location.search).get('t');
-    window.addEventListener('error', function (e) { if (api.event) { api.event('error', null, { message: String(e.message || '').slice(0, 200) }); } });
+    // report errors with enough context to find them: where the person was, which file and line, which Telegram app
+    var errCount = 0;
+    function report(msg, extra) {
+      if (!api.event || ++errCount > 8) { return; }
+      var h = document.querySelector('.panel h2, .sheet h2, h2');
+      api.event('error', null, Object.assign({
+        message: String(msg || '').slice(0, 200),
+        screen: h ? h.textContent.slice(0, 60) : '',
+        tg: tg ? (tg.platform + ' ' + tg.version) : 'none'
+      }, extra || {}));
+    }
+    window.addEventListener('error', function (e) {
+      report(e.message, { file: String(e.filename || '').split('/').pop().slice(0, 60), line: e.lineno || undefined, stack: e.error && e.error.stack ? String(e.error.stack).slice(0, 300) : undefined });
+    });
+    window.addEventListener('unhandledrejection', function (e) {
+      var r = e.reason || {}; if (r.status) { return; } // failed API calls are already shown to the person
+      report('promise: ' + (r.message || String(r)), { stack: r.stack ? String(r.stack).slice(0, 300) : undefined });
+    });
     api.me(param).then(function (m) {
       me = m;
       I18N.set(m.user.lang);

@@ -57,7 +57,7 @@
       case 'bot_code': return ['🔢', 'typed code ' + esc(d.typed) + (d.found ? ' → opened ' + esc(e.tree) : ' (not found)')];
       case 'bot_start': return ['🤖', '/start' + (e.tree ? ' ' + esc(e.tree) : '')];
       case 'bot_message': return ['💬', 'wrote to the bot: «' + esc(d.text) + '»'];
-      case 'error': return ['⚠️', 'app error: ' + esc(d.message)];
+      case 'error': return ['⚠️', 'app error: ' + esc(d.message) + (d.screen ? ' · on «' + esc(d.screen) + '»' : '') + (d.tg ? ' · ' + esc(d.tg) : '') + (d.file ? ' · ' + esc(d.file) + ':' + esc(d.line) : '')];
       default: return ['•', esc(e.type)];
     }
   }
