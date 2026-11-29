@@ -377,7 +377,7 @@
 
   // ── sharing: a picture card → Telegram's share sheet / Stories ─────────────
   function cardFor(d, story) {
-    var key = 'v2' + (story ? 's' : 'p') + d.tree.code + ':' + d.board.length;
+    var key = 'v3' + (story ? 's' : 'p') + d.tree.code + ':' + d.board.length;
     if (cardCache[key]) { return Promise.resolve(cardCache[key]); }
     return renderCard(d, story).then(function (data) { return api.image(data); }).then(function (img) { cardCache[key] = img; return img; });
   }
@@ -424,8 +424,15 @@
         x.drawImage(img, (Wc - tw) / 2, L.top, tw, th);
         x.fillStyle = '#fff'; x.font = '900 ' + (story ? 50 : 44) + 'px ' + F;
         x.fillText(n ? t('story.count', { c: n }) : t('story.empty'), Wc / 2, L.stat, Wc - 90);
-        if (L.cta) { pill(Wc / 2, L.cta + 55, 640, 120, 'rgba(255,255,255,.06)', 'rgba(255,255,255,.35)', [14, 12]); x.fillStyle = 'rgba(255,255,255,.85)'; x.font = '800 40px ' + F; x.fillText(t('story.cta'), Wc / 2, L.cta + 70); }
-        x.fillStyle = 'rgba(255,255,255,.6)'; x.font = '800 34px ' + F; x.fillText('@' + (me.bot || 'archa_ai'), Wc / 2, L.foot);
+        var bot = '@' + (me.bot || 'archa_ai');
+        if (L.cta && d.tree.short) {
+          pill(Wc / 2, L.cta + 60, 700, 150, 'rgba(255,255,255,.08)', 'rgba(255,201,60,.7)', [14, 12]);
+          x.fillStyle = 'rgba(255,255,255,.85)'; x.font = '800 36px ' + F; x.fillText(t('story.codeHow', { bot: bot }), Wc / 2, L.cta + 40);
+          x.fillStyle = '#ffc93c'; x.font = '900 64px ' + F; x.fillText(String(d.tree.short), Wc / 2, L.cta + 108);
+        } else if (L.cta) {
+          pill(Wc / 2, L.cta + 55, 640, 120, 'rgba(255,255,255,.06)', 'rgba(255,255,255,.35)', [14, 12]); x.fillStyle = 'rgba(255,255,255,.85)'; x.font = '800 40px ' + F; x.fillText(t('story.cta'), Wc / 2, L.cta + 70);
+        }
+        if (!(story && d.tree.short)) { x.fillStyle = 'rgba(255,255,255,.6)'; x.font = '800 34px ' + F; x.fillText(bot + (!story && d.tree.short ? ' · ' + t('story.codeShort', { c: d.tree.short }) : ''), Wc / 2, L.foot); }
         resolve(c.toDataURL('image/jpeg', .8));
       };
       img.onerror = reject;
@@ -452,7 +459,9 @@
     cardFor(d, true).then(function (img) {
       var u = tg.initDataUnsafe && tg.initDataUnsafe.user, premium = !!(u && u.is_premium);
       // premium gets the tappable link sticker; everyone else needs the link in the caption
-      var params = { text: premium ? t('story.caption') : (t('story.caption') + ' 👉 ' + d.link).slice(0, 200) };
+      // story caption links only work for Premium; everyone else gets the bot @mention (tappable for all) and the short code
+      var bot = '@' + (me.bot || 'archa_ai');
+      var params = { text: premium ? t('story.caption') : (d.tree.short ? t('story.captionCode', { bot: bot, c: d.tree.short }) : t('story.caption') + ' ' + bot).slice(0, 200) };
       if (premium) { params.widget_link = { url: d.link, name: '🎄 Archa' }; }
       tg.shareToStory(img.url, params);
       api.event('story', d.tree.code);

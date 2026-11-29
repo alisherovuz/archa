@@ -53,6 +53,7 @@
       case 'nudge': return ['🔔', 'got the “make your own tree” message (' + esc(d.score) + '/10 on ' + esc(d.owner) + '\'s)'];
       case 'nudge_fail': return ['⚠️', 'follow-up message failed: ' + esc(d.error)];
       case 'wish_reply': return ['💬', 'replied to ' + esc(d.to) + ': «' + esc(d.text) + '»'];
+      case 'bot_code': return ['🔢', 'typed code ' + esc(d.typed) + (d.found ? ' → opened ' + esc(e.tree) : ' (not found)')];
       case 'bot_start': return ['🤖', '/start' + (e.tree ? ' ' + esc(e.tree) : '')];
       case 'bot_message': return ['💬', 'wrote to the bot: «' + esc(d.text) + '»'];
       case 'error': return ['⚠️', 'app error: ' + esc(d.message)];

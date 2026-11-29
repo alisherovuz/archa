@@ -25,7 +25,8 @@ const WISH_MAX = 120;
 // ── server-side texts (bot messages) ─────────────────────────────────────────
 const T = {
   uz: {
-    start: 'Yangi yil archangni bezaysan, do\'stlaringga tashlaysan.\nKim seni yaxshiroq bilsa, o\'sha tepaga chiqadi ;)',
+    start: 'Yangi yil archangni bezaysan, do\'stlaringga tashlaysan.\nKim seni yaxshiroq bilsa, o\'sha tepaga chiqadi ;)\n\nDo\'stingning archa kodi bormi? Shu yerga yubor.',
+    noCode: 'Bunday kodli archa topilmadi. Raqamlarni tekshirib ko\'r.',
     startFriend: (n) => `${n} seni archasiga chaqirdi.\nUni qanchalik bilasan? Ko'ramiz ;)`,
     open: '🎄 Archani ochish', play: '🎄 O\'ynash',
     joined: (n, r, s) => s > 0 ? `${n} archangga chiqdi: ${s}-shox, ${s}/10. Hozir ${r}-o'rinda.` : `${n} archangga chiqa olmadi, qutida qoldi. 0/10 ;)`,
@@ -41,7 +42,8 @@ const T = {
     shareBtn: '🎄 Archaga chiqish', shareAppBtn: '🎄 Archa yasash'
   },
   ru: {
-    start: 'Наряжаешь свою ёлку и кидаешь друзьям.\nКто знает тебя лучше всех, тот и наверху ;)',
+    start: 'Наряжаешь свою ёлку и кидаешь друзьям.\nКто знает тебя лучше всех, тот и наверху ;)\n\nЕсть код ёлки друга? Пришли его сюда.',
+    noCode: 'Ёлки с таким кодом нет. Проверь цифры.',
     startFriend: (n) => `${n} зовёт тебя на свою ёлку.\nНасколько хорошо ты знаешь ${n}? Посмотрим ;)`,
     open: '🎄 Открыть ёлку', play: '🎄 Играть',
     joined: (n, r, s) => s > 0 ? `${n} теперь на твоей ёлке: ветка ${s}, ${s}/10. Сейчас ${r}-е место.` : `${n} не попал(а) на ёлку и остался(ась) в коробке. 0/10 ;)`,
@@ -57,7 +59,8 @@ const T = {
     shareBtn: '🎄 На ёлку', shareAppBtn: '🎄 Сделать ёлку'
   },
   en: {
-    start: 'you decorate your New Year tree and send it to friends.\nwhoever knows you best ends up on top ;)',
+    start: 'you decorate your New Year tree and send it to friends.\nwhoever knows you best ends up on top ;)\n\ngot a friend\'s tree code? send it here.',
+    noCode: 'no tree with that code. check the digits.',
     startFriend: (n) => `${n} invited you to their tree.\nhow well do you know them? let's see ;)`,
     open: '🎄 Open the tree', play: '🎄 Play',
     joined: (n, r, s) => s > 0 ? `${n} is on your tree: branch ${s}, ${s}/10. #${r} right now.` : `${n} didn't make it onto your tree. stuck in the box, 0/10 ;)`,
@@ -99,6 +102,19 @@ function readBody(req, limit = 1.2e6) {
 function shuffle(a) {
   for (let i = a.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [a[i], a[j]] = [a[j], a[i]]; }
   return a;
+}
+
+async function newShortCode() {
+  for (let i = 0; i < 20; i++) {
+    const n = 10000 + crypto.randomInt(90000);
+    const used = (await q('SELECT 1 FROM trees WHERE short_code=$1', [n])).rows[0];
+    if (!used) { return n; }
+  }
+  return null;
+}
+async function backfillShortCodes() {
+  const rows = (await q('SELECT id FROM trees WHERE short_code IS NULL')).rows;
+  for (const r of rows) { const n = await newShortCode(); if (n) { await q('UPDATE trees SET short_code=$2 WHERE id=$1 AND short_code IS NULL', [r.id, n]).catch(() => {}); } }
 }
 
 function newCode() {
@@ -239,7 +255,7 @@ route('POST', '/api/trees', async (req) => {
   for (let i = 0; i < 5; i++) {
     const code = newCode();
     try {
-      await q('INSERT INTO trees (code, owner_id, owner_name, lang, questions) VALUES ($1,$2,$3,$4,$5)', [code, me.id, name, lang, JSON.stringify(qs)]);
+      await q('INSERT INTO trees (code, owner_id, owner_name, lang, questions, short_code) VALUES ($1,$2,$3,$4,$5,$6)', [code, me.id, name, lang, JSON.stringify(qs), await newShortCode()]);
       log(me, 'tree_create', code, { name, lang });
       return { code };
     } catch (e) { if (e.code !== '23505') { throw e; } }
@@ -257,7 +273,7 @@ route('GET', '/api/trees/:code', async (req, m) => {
   const meRow = rows.find((r) => Number(r.user_id) === me.id);
   log(me, isOwner ? 'tree_view_own' : 'tree_view', t.code, { owner: t.owner_name, players: rows.length });
   return {
-    tree: { code: t.code, ownerName: t.owner_name, lang: t.lang, questions: t.questions.map((x) => x.q), mine: isOwner ? t.questions.map((x) => x.a) : undefined },
+    tree: { code: t.code, short: t.short_code, ownerName: t.owner_name, lang: t.lang, questions: t.questions.map((x) => x.q), mine: isOwner ? t.questions.map((x) => x.a) : undefined },
     isOwner,
     link: deepLink(t.code),
     you: mine ? { progress: mine.answers.length, answers: mine.answers, score: mine.score, finished: !!mine.finished_at, wish: mine.wish, reply: mine.reply, rank: meRow ? meRow.rank : null, rescored } : null,
@@ -594,6 +610,14 @@ async function onUpdate(u) {
     await tg.call('sendMessage', { chat_id: msg.chat.id, text: '📊 Admin panel', reply_markup: { inline_keyboard: [adminRow] } });
     return;
   }
+  const typed = /^\s*(\d{5})\s*$/.exec(msg.text) || /^\s*([A-Za-z0-9]{7})\s*$/.exec(msg.text);
+  if (typed && !/^\//.test(msg.text)) {
+    const t = (await q(`SELECT code, owner_name FROM trees WHERE deleted_at IS NULL AND (short_code::text=$1 OR code=$1) LIMIT 1`, [typed[1]])).rows[0];
+    log({ id: msg.from.id, name }, 'bot_code', t ? t.code : null, { typed: typed[1], found: !!t });
+    if (t) { await tg.call('sendMessage', { chat_id: msg.chat.id, text: tx.startFriend(t.owner_name), reply_markup: { inline_keyboard: [[{ text: tx.play, web_app: { url: `${APP_URL}/?t=${t.code}` } }]] } }); }
+    else if (/^\d{5}$/.test(typed[1])) { await tg.call('sendMessage', { chat_id: msg.chat.id, text: tx.noCode }); }
+    if (t || /^\d{5}$/.test(typed[1])) { return; }
+  }
   const m = /^\/start(?:\s+([A-Za-z0-9]{4,12}))?/.exec(msg.text);
   log({ id: msg.from.id, name }, m ? 'bot_start' : 'bot_message', m && m[1] ? m[1] : null, m ? { username: msg.from.username || undefined } : { text: msg.text.slice(0, 200) });
   if (!m) { return; }
@@ -711,7 +735,7 @@ async function setupBot() {
   }
 }
 
-migrate().then(() => {
+migrate().then(() => backfillShortCodes()).then(() => {
   server.listen(PORT, () => console.log(`archa listening on :${PORT} (${APP_URL})`));
   setInterval(() => nudgeSweep().catch((e) => console.warn('[nudge]', e.message)), 60 * 1000);
   setupBot().catch((e) => console.warn('[bot] setup', e.message));

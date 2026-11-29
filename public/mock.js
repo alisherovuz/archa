@@ -24,7 +24,7 @@
     var mine = t.plays.filter(function (p) { return p.user === ME.id; })[0];
     var meRow = rows.filter(function (r) { return r.p.user === ME.id; })[0];
     return {
-      tree: { code: t.code, ownerName: t.ownerName, lang: t.lang, questions: t.questions.map(function (x) { return x.q; }), mine: isOwner ? t.questions.map(function (x) { return x.a; }) : undefined },
+      tree: { code: t.code, short: 48213, ownerName: t.ownerName, lang: t.lang, questions: t.questions.map(function (x) { return x.q; }), mine: isOwner ? t.questions.map(function (x) { return x.a; }) : undefined },
       isOwner: isOwner, link: 'https://t.me/archa_bot/archa?startapp=' + t.code,
       you: mine ? { progress: mine.answers.length, answers: mine.answers, score: mine.score, finished: !!mine.finished, wish: mine.wish, reply: mine.reply, rank: meRow && meRow.rank } : null,
       board: rows.map(function (r) { return { id: r.p.id, name: r.p.name, score: r.p.score, rank: r.rank, you: r.p.user === ME.id, hasWish: !!r.p.wish, wish: isOwner || r.p.user === ME.id ? r.p.wish : undefined, reply: r.p.reply }; })
