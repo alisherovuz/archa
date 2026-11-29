@@ -432,6 +432,7 @@ async function setupBot() {
     ru: '🎄 Наряди свою новогоднюю ёлку и отправь друзьям!\n\nОтветь на 10 вопросов о себе — каждый ответ повесит на ёлку игрушку. Потом отправь ссылку друзьям: сколько они угадают, на такой ветке и окажется их шарик. 10/10 — под самой звездой ⭐\n\n💌 Друзья оставят тебе новогодние пожелания.\n🔒 Бесплатно · без подписок и регистрации.\n\n👇 Нажми «Archa», чтобы начать',
     en: "🎄 Decorate your New Year tree and send it to friends!\n\nAnswer 10 questions about yourself — each answer hangs a decoration. Then send the link: the more your friends guess right, the higher their bauble hangs. 10/10 sits right under the star ⭐\n\n💌 Friends leave you New Year wishes too.\n🔒 Free · no subscription, no sign-up.\n\n👇 Tap «Archa» to start"
   };
+  await tg.call('setMyName', { name: 'Archa 🎄' });
   await tg.call('setMyDescription', { description: DESC.uz });
   await tg.call('setMyShortDescription', { short_description: ABOUT.uz });
   for (const l of ['uz', 'ru', 'en']) {
