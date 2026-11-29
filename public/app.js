@@ -294,7 +294,7 @@
         var pw = 520, ph = 84, px = (Wc - pw) / 2, py = Hc - (story ? 190 : 120);
         x.beginPath(); if (x.roundRect) { x.roundRect(px, py, pw, ph, 42); } else { x.rect(px, py, pw, ph); } x.fill();
         x.fillStyle = '#fff'; x.font = '900 40px Nunito, system-ui, sans-serif'; x.fillText('@' + (me.bot || 'archa_bot'), Wc / 2, py + 56);
-        resolve(c.toDataURL('image/jpeg', story ? .8 : .85));
+        resolve(c.toDataURL('image/jpeg', .78));
       };
       img.onerror = reject;
       img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(xml);

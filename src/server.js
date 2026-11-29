@@ -9,7 +9,7 @@ const QUESTIONS = require('../public/questions.js');
 
 const PORT = Number(process.env.PORT || 3000);
 const APP_URL = (process.env.APP_URL || `http://localhost:${PORT}`).replace(/\/$/, '');
-const BOT_USERNAME = process.env.BOT_USERNAME || 'archa_bot';
+let BOT_USERNAME = process.env.BOT_USERNAME || 'archa_bot';
 const APP_SHORT_NAME = process.env.APP_SHORT_NAME || 'archa';
 const WEBHOOK_SECRET = process.env.WEBHOOK_SECRET || '';
 const DEV_AUTH = process.env.DEV_AUTH === '1';
@@ -305,7 +305,7 @@ function serveStatic(req, res, pathname) {
   fs.readFile(file, (err, data) => {
     if (err) { return send(res, 404, { error: 'not found' }); }
     const ext = path.extname(file);
-    res.writeHead(200, { 'content-type': MIME[ext] || 'application/octet-stream', 'cache-control': ext === '.html' ? 'no-cache' : 'public, max-age=300' });
+    res.writeHead(200, { 'content-type': MIME[ext] || 'application/octet-stream', 'content-length': data.length, 'cache-control': ext === '.html' ? 'no-cache' : 'public, max-age=300' });
     res.end(data);
   });
 }
@@ -324,8 +324,9 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && img) {
       const r = await q('SELECT data FROM images WHERE id=$1', [img[1]]);
       if (!r.rows[0]) { return send(res, 404, { error: 'not found' }); }
-      res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=86400' });
-      return res.end(r.rows[0].data);
+      const buf = r.rows[0].data;
+      res.writeHead(200, { 'content-type': 'image/jpeg', 'content-length': buf.length, 'cache-control': 'public, max-age=86400' });
+      return res.end(buf);
     }
     if (url.pathname.startsWith('/api/')) {
       for (const r of routes) {
@@ -345,7 +346,14 @@ const server = http.createServer(async (req, res) => {
 
 /** Points the bot at this server on every start: webhook, menu button, commands. Safe to repeat. */
 async function setupBot() {
-  if (!process.env.BOT_TOKEN || !WEBHOOK_SECRET || !/^https:/.test(APP_URL)) { return; }
+  if (!process.env.BOT_TOKEN) { return; }
+  // the real username comes from Telegram, so share links always point at this bot
+  const meInfo = await tg.call('getMe', {});
+  if (meInfo.ok && meInfo.result.username && meInfo.result.username !== BOT_USERNAME) {
+    console.log(`[bot] username is @${meInfo.result.username} (BOT_USERNAME said @${BOT_USERNAME})`);
+    BOT_USERNAME = meInfo.result.username;
+  }
+  if (!WEBHOOK_SECRET || !/^https:/.test(APP_URL)) { return; }
   const r = await tg.call('setWebhook', { url: `${APP_URL}/bot/${WEBHOOK_SECRET}`, secret_token: WEBHOOK_SECRET, allowed_updates: ['message'] });
   console.log('[bot] webhook', r.ok ? 'set' : r.description);
   await tg.call('setChatMenuButton', { menu_button: { type: 'web_app', text: '🎄 Archa', web_app: { url: `${APP_URL}/` } } });
