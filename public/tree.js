@@ -229,7 +229,7 @@
     var max = r >= 18 ? 10 : r >= 14 ? 9 : r >= 9 ? 7 : 6;
     if (name.length > max) { name = name.slice(0, max - 1) + '…'; }
     var fs = Math.min(r * 0.62, (2 * r * 0.9) / Math.max(2.2, name.length * 0.58));
-    var t = el('text', { y: (fs * 0.36).toFixed(1), 'text-anchor': 'middle', 'font-size': fs.toFixed(1), 'font-weight': 900, fill: '#fff', stroke: 'rgba(0,0,0,.45)', 'stroke-width': (fs * 0.1).toFixed(2), 'paint-order': 'stroke', 'font-family': 'Nunito, system-ui, sans-serif' }, g);
+    var t = el('text', { class: 'xname', y: (fs * 0.36).toFixed(1), 'text-anchor': 'middle', 'font-size': fs.toFixed(1), 'font-weight': 900, fill: '#fff', stroke: 'rgba(0,0,0,.45)', 'stroke-width': (fs * 0.1).toFixed(2), 'paint-order': 'stroke', 'font-family': 'Nunito, system-ui, sans-serif' }, g);
     t.textContent = name;
     if (opts.crown) { el('text', { y: -r - 7, 'text-anchor': 'middle', 'font-size': 11 }, g).textContent = '👑'; }
     return g;

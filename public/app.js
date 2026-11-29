@@ -359,46 +359,60 @@
 
   // ── sharing: a picture card → Telegram's share sheet / Stories ─────────────
   function cardFor(d, story) {
-    var key = (story ? 's' : 'p') + d.tree.code + ':' + d.board.length;
+    var key = 'v2' + (story ? 's' : 'p') + d.tree.code + ':' + d.board.length;
     if (cardCache[key]) { return Promise.resolve(cardCache[key]); }
     return renderCard(d, story).then(function (data) { return api.image(data); }).then(function (img) { cardCache[key] = img; return img; });
   }
 
+  /** The share / Story picture. No friends' names: it can be seen by anyone, so baubles stay plain glass. */
   function renderCard(d, story) {
-    var Wc = 1080, Hc = story ? 1920 : 1350;
+    var Wc = 1080, Hc = story ? 1920 : 1350, F = 'Nunito, system-ui, sans-serif';
     var svg = tree.svg.cloneNode(true);
-    svg.querySelectorAll('.xfx').forEach(function (n) { n.remove(); });
+    svg.querySelectorAll('.xfx, .xname, .xball-ring').forEach(function (n) { n.remove(); });
     svg.setAttribute('viewBox', '0 0 ' + ArchaTree.W + ' ' + ArchaTree.H);
-    var top = story ? 340 : 210, avail = (Hc - (story ? 210 : 130)) - top - 20;
-    var th = avail, tw = th * ArchaTree.W / ArchaTree.H;
+    var L = story ? { pill: 150, title: 290, sub: 370, top: 430, th: 1080, stat: 1610, cta: 1700, foot: 1872 }
+                  : { pill: 0, title: 118, sub: 190, top: 232, th: 900, stat: 1218, cta: 0, foot: 1306 };
+    var th = L.th, tw = th * ArchaTree.W / ArchaTree.H;
     svg.setAttribute('width', tw); svg.setAttribute('height', th);
     svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
     var xml = new XMLSerializer().serializeToString(svg);
-    return new Promise(function (resolve, reject) {
+    var n = d.board.length;
+    var fonts = document.fonts && document.fonts.load ? Promise.all([document.fonts.load('900 80px Nunito'), document.fonts.load('800 40px Nunito')]).catch(function () {}) : Promise.resolve();
+    return fonts.then(function () { return new Promise(function (resolve, reject) {
       var img = new Image();
       img.onload = function () {
         var c = document.createElement('canvas'); c.width = Wc; c.height = Hc;
         var x = c.getContext('2d');
-        var g = x.createRadialGradient(Wc / 2, 0, 50, Wc / 2, Hc * .3, Hc);
-        g.addColorStop(0, '#1d3a66'); g.addColorStop(.45, '#13294d'); g.addColorStop(1, '#0b1a33');
+        var g = x.createLinearGradient(0, 0, 0, Hc); g.addColorStop(0, '#1d3a66'); g.addColorStop(.5, '#13294d'); g.addColorStop(1, '#0a1730');
         x.fillStyle = g; x.fillRect(0, 0, Wc, Hc);
-        for (var i = 0; i < 90; i++) { x.fillStyle = 'rgba(255,255,255,' + (0.3 + Math.random() * .6) + ')'; x.beginPath(); x.arc(Math.random() * Wc, Math.random() * Hc, Math.random() * 3 + 1, 0, 7); x.fill(); }
-        x.textAlign = 'center'; x.fillStyle = '#fff';
-        var ty = story ? 210 : 120;
-        x.font = '900 ' + (story ? 72 : 64) + 'px Nunito, system-ui, sans-serif';
-        x.fillText(t('owner.title', { n: d.tree.ownerName }), Wc / 2, ty, Wc - 100);
-        x.fillStyle = '#ffc93c'; x.font = '800 ' + (story ? 46 : 40) + 'px Nunito, system-ui, sans-serif';
-        x.fillText(t('storyText'), Wc / 2, ty + (story ? 80 : 66), Wc - 100);
-        x.drawImage(img, (Wc - tw) / 2, top, tw, th);
-        x.fillStyle = 'rgba(255,255,255,.14)';
-        var pw = 520, ph = 84, px = (Wc - pw) / 2, py = Hc - (story ? 190 : 120);
-        x.beginPath(); if (x.roundRect) { x.roundRect(px, py, pw, ph, 42); } else { x.rect(px, py, pw, ph); } x.fill();
-        x.fillStyle = '#fff'; x.font = '900 40px Nunito, system-ui, sans-serif'; x.fillText('@' + (me.bot || 'archa_bot'), Wc / 2, py + 56);
-        resolve(c.toDataURL('image/jpeg', .78));
+        var glow = x.createRadialGradient(Wc / 2, L.top + th * .45, 40, Wc / 2, L.top + th * .45, th * .62);
+        glow.addColorStop(0, 'rgba(255,205,110,.28)'); glow.addColorStop(1, 'rgba(255,205,110,0)');
+        x.fillStyle = glow; x.fillRect(0, 0, Wc, Hc);
+        for (var i = 0; i < 110; i++) { x.fillStyle = 'rgba(255,255,255,' + (0.25 + Math.random() * .6) + ')'; x.beginPath(); x.arc(Math.random() * Wc, Math.random() * Hc, Math.random() * 2.6 + .8, 0, 7); x.fill(); }
+        x.textAlign = 'center';
+        function pill(cx, cy, w, h, fill, stroke, dash) {
+          x.save(); x.beginPath(); if (x.roundRect) { x.roundRect(cx - w / 2, cy - h / 2, w, h, h / 2); } else { x.rect(cx - w / 2, cy - h / 2, w, h); }
+          if (fill) { x.fillStyle = fill; x.fill(); }
+          if (stroke) { x.strokeStyle = stroke; x.lineWidth = 3; if (dash) { x.setLineDash(dash); } x.stroke(); }
+          x.restore();
+        }
+        if (L.pill) { pill(Wc / 2, L.pill, 360, 66, 'rgba(255,201,60,.12)', '#ffc93c'); x.fillStyle = '#ffc93c'; x.font = '800 34px ' + F; x.fillText(t('story.badge'), Wc / 2, L.pill + 12); }
+        x.fillStyle = '#fff'; x.font = '900 ' + (story ? 92 : 80) + 'px ' + F;
+        x.shadowColor = 'rgba(0,0,0,.35)'; x.shadowOffsetY = 5; x.shadowBlur = 0;
+        x.fillText(t('owner.title', { n: d.tree.ownerName }), Wc / 2, L.title, Wc - 90);
+        x.shadowColor = 'transparent';
+        x.fillStyle = '#ffc93c'; x.font = '800 ' + (story ? 48 : 42) + 'px ' + F;
+        x.fillText(t('storyText'), Wc / 2, L.sub, Wc - 90);
+        x.drawImage(img, (Wc - tw) / 2, L.top, tw, th);
+        x.fillStyle = '#fff'; x.font = '900 ' + (story ? 50 : 44) + 'px ' + F;
+        x.fillText(n ? t('story.count', { c: n }) : t('story.empty'), Wc / 2, L.stat, Wc - 90);
+        if (L.cta) { pill(Wc / 2, L.cta + 55, 640, 120, 'rgba(255,255,255,.06)', 'rgba(255,255,255,.35)', [14, 12]); x.fillStyle = 'rgba(255,255,255,.85)'; x.font = '800 40px ' + F; x.fillText(t('story.cta'), Wc / 2, L.cta + 70); }
+        x.fillStyle = 'rgba(255,255,255,.6)'; x.font = '800 34px ' + F; x.fillText('@' + (me.bot || 'archa_ai'), Wc / 2, L.foot);
+        resolve(c.toDataURL('image/jpeg', .8));
       };
       img.onerror = reject;
       img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(xml);
-    });
+    }); });
   }
 
   function shareTree(d) {
@@ -418,9 +432,10 @@
     if (!tg || !tg.shareToStory) { return copyLink(d.link); }
     var btn = $('#story'); if (btn) { btn.disabled = true; }
     cardFor(d, true).then(function (img) {
-      var params = { text: (t('storyText') + ' ' + d.link).slice(0, 200) };
-      var u = tg.initDataUnsafe && tg.initDataUnsafe.user;
-      if (u && u.is_premium) { params.widget_link = { url: d.link, name: '🎄 Archa' }; }
+      var u = tg.initDataUnsafe && tg.initDataUnsafe.user, premium = !!(u && u.is_premium);
+      // premium gets the tappable link sticker; everyone else needs the link in the caption
+      var params = { text: premium ? t('story.caption') : (t('story.caption') + ' 👉 ' + d.link).slice(0, 200) };
+      if (premium) { params.widget_link = { url: d.link, name: '🎄 Archa' }; }
       tg.shareToStory(img.url, params);
       api.event('story', d.tree.code);
     }).catch(fail).then(function () { if (btn) { btn.disabled = false; } });
