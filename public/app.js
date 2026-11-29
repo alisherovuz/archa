@@ -235,7 +235,21 @@
     opts = opts || {};
     tree.lightAll(opts.stagger || 0); tree.star(true);
     tree.decorateAll();
+    zoomControls();
     return tree.placeFriends(d.board, { onTap: function (pl) { showPlayer(pl, d); }, onGroup: function (list, n) { showGroup(list, n, d); }, skip: opts.skip });
+  }
+
+  /** ＋ / － / ⤢ over the tree, plus a one-time hint about pinching. */
+  function zoomControls() {
+    var st = $('#stage'); if (!st || $('.zoom', st)) { return; }
+    tree.zoom.enable();
+    var z = document.createElement('div'); z.className = 'zoom';
+    z.innerHTML = '<button data-z="in" aria-label="Zoom in">＋</button><button data-z="out" aria-label="Zoom out">－</button><button data-z="reset" class="zr" aria-label="Whole tree">⤢</button>';
+    st.appendChild(z);
+    z.onclick = function (e) { var a = e.target.getAttribute('data-z'); if (!a) { return; } S.tap(); haptic(); tree.zoom[a === 'in' ? 'zoomIn' : a === 'out' ? 'zoomOut' : 'reset'](); };
+    tree.zoom.onChange(function (zoomed) { z.classList.toggle('zoomed', zoomed); });
+    var seen = false; try { seen = localStorage.getItem('archa-zoom-hint') === '1'; localStorage.setItem('archa-zoom-hint', '1'); } catch (e) { seen = true; }
+    if (!seen) { setTimeout(function () { toast(t('zoom.hint')); }, 1500); }
   }
 
   function boardHtml(d) {
@@ -354,6 +368,7 @@
     var Wc = 1080, Hc = story ? 1920 : 1350;
     var svg = tree.svg.cloneNode(true);
     svg.querySelectorAll('.xfx').forEach(function (n) { n.remove(); });
+    svg.setAttribute('viewBox', '0 0 ' + ArchaTree.W + ' ' + ArchaTree.H);
     var top = story ? 340 : 210, avail = (Hc - (story ? 210 : 130)) - top - 20;
     var th = avail, tw = th * ArchaTree.W / ArchaTree.H;
     svg.setAttribute('width', tw); svg.setAttribute('height', th);

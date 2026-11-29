@@ -224,7 +224,7 @@
     el('circle', { r: r, fill: ballGrad(svg, 'bg' + cols[0].slice(1), cols[0], cols[1]), stroke: shade(cols[1], .8), 'stroke-width': 1 }, g);
     el('ellipse', { cx: -r * 0.38, cy: -r * 0.42, rx: r * 0.22, ry: r * 0.32, fill: '#fff', opacity: '.55', transform: 'rotate(-25 ' + (-r * 0.38) + ' ' + (-r * 0.42) + ')' }, g);
     var name = String(opts.name || '').trim();
-    var max = r >= 14 ? 9 : 6;
+    var max = r >= 14 ? 9 : r >= 9 ? 7 : 6;
     if (name.length > max) { name = name.slice(0, max - 1) + '…'; }
     var fs = Math.min(r * 0.62, (2 * r * 0.86) / Math.max(2.2, name.length * 0.6));
     var t = el('text', { y: (fs * 0.36).toFixed(1), 'text-anchor': 'middle', 'font-size': fs.toFixed(1), 'font-weight': 800, fill: '#fff', stroke: 'rgba(0,0,0,.35)', 'stroke-width': .6, 'paint-order': 'stroke', 'font-family': 'Nunito, system-ui, sans-serif' }, g);
@@ -233,21 +233,41 @@
     return g;
   }
 
-  /** How many baubles fit on string n before the rest go into a "+N" bauble. */
+  var R_MIN = 6; // smallest bauble; names on it are read by zooming in
+
+  /** The star club: right under the star, then fanning out down both sides, spaced by bauble size. */
+  function starSpots(r) {
+    var out = [[CX, 104]], step = 2 * r + 4;
+    for (var lane = 0; lane < 3; lane++) {
+      var x0 = 40 + lane * (step + 2), y0 = 64 + lane * (step * 0.9), len = 150 - lane * 20;
+      for (var d = 0; d <= len; d += step) {
+        var x = x0 + d * 0.78, y = y0 + d * 0.62;
+        if (x > 172) { break; }
+        out.push([CX - x, y]); out.push([CX + x, y]);
+      }
+    }
+    return out;
+  }
+
+  /** How many baubles of radius r fit on string n (two rows; the star club fans out). */
   function tierCap(n, r) {
-    if (n >= 10) { return 7; }
+    if (n >= 10) { return starSpots(r).length; }
     var y0 = tierY(n) + r + 3, per = Math.max(1, Math.floor((2 * (w(y0) - 10)) / (2 * r + 4)));
-    return per * 2;
+    return per * rowsFor(r);
+  }
+  /** Small baubles stack in more rows within the gap to the next string. */
+  function rowsFor(r) { return Math.max(2, Math.floor(34 / (r * 1.15))); }
+
+  /** The biggest radius (≤ R) at which k baubles fit on string n; R_MIN if even that is not enough. */
+  function fitRadius(n, k, R) {
+    for (var r = R; r > R_MIN; r--) { if (tierCap(n, r) >= k) { return r; } }
+    return R_MIN;
   }
 
   /** Spots for k baubles of radius r on light string n, centre first, then outwards; extra rows hang lower. */
   function tierSpots(n, k, r) {
     var out = [];
-    if (n >= 10) { // the star club: right under the star, then around it
-      [[CX, 104], [CX - 44, 70], [CX + 44, 70], [CX - 78, 92], [CX + 78, 92], [CX - 108, 116], [CX + 108, 116]].forEach(function (p) { out.push(p); });
-      for (var extra = 0; out.length < k; extra++) { out.push([CX + (extra % 2 ? 1 : -1) * (24 + 22 * Math.floor(extra / 2)), 136 + r]); }
-      return out.slice(0, k);
-    }
+    if (n >= 10) { return starSpots(r).slice(0, k); }
     var y0 = tierY(n) + r + 3, per = Math.max(1, Math.floor((2 * (w(y0) - 10)) / (2 * r + 4)));
     for (var row = 0; out.length < k; row++) {
       var y = y0 + row * (r * 1.15), m = Math.min(per, k - out.length), step = 2 * r + 4;
@@ -315,12 +335,12 @@
         opts2 = opts2 || {};
         ballLayer.textContent = '';
         ballLayer.style.opacity = opts2.dim ? '.45' : '';
-        var crowd = players.length, R = crowd > 24 ? 11 : crowd > 12 ? 13 : 15;
+        var crowd = players.length, R = 15;
         var where = {}, radius = {}, byTier = {}, groups = [];
         players.forEach(function (p) { var n = Math.max(0, Math.min(10, p.score)); (byTier[n] = byTier[n] || []).push(p); });
         Object.keys(byTier).forEach(function (n) {
           n = Number(n); if (!n) { return; }
-          var list = byTier[n], r = n >= 10 ? R + 2 : R, cap = tierCap(n, r);
+          var list = byTier[n], r = fitRadius(n, list.length, n >= 10 ? R + 2 : R), cap = tierCap(n, r);
           var shown = list.length > cap ? list.slice(0, cap - 1) : list;
           var s = tierSpots(n, Math.min(list.length, cap), r);
           shown.forEach(function (p, i) { where[p.id] = s[i]; radius[p.id] = r; });
@@ -395,6 +415,59 @@
       shake: function () { bump(svg, 'xshake'); },
       sparkle: function (x, y) { sparkle(fx, x, y); }
     };
+    /** Pinch, drag, double-tap and wheel zoom on the whole tree (viewBox, so names stay sharp). */
+    api.zoom = (function () {
+      var vb = { x: 0, y: 0, w: W, h: H }, on = false, ptrs = {}, moved = false, lastTap = 0, listeners = [];
+      function clamp(v) {
+        v.w = Math.max(W / 6, Math.min(W, v.w)); v.h = v.w * H / W;
+        v.x = Math.max(0, Math.min(W - v.w, v.x)); v.y = Math.max(0, Math.min(H - v.h, v.y));
+        return v;
+      }
+      function set(v) { vb = clamp(v); svg.setAttribute('viewBox', vb.x.toFixed(2) + ' ' + vb.y.toFixed(2) + ' ' + vb.w.toFixed(2) + ' ' + vb.h.toFixed(2)); listeners.forEach(function (f) { f(vb.w < W - 0.5); }); }
+      function toSvg(cx, cy) { var p = svg.createSVGPoint(); p.x = cx; p.y = cy; return p.matrixTransform(svg.getScreenCTM().inverse()); }
+      function at(p, factor) { var nw = vb.w / factor; return { x: p.x - (p.x - vb.x) * (nw / vb.w), y: p.y - (p.y - vb.y) * (nw / vb.w), w: nw }; }
+      function glide(to) {
+        var from = { x: vb.x, y: vb.y, w: vb.w }; to = clamp({ x: to.x, y: to.y, w: to.w });
+        tween(260, function (k) { var e = 1 - Math.pow(1 - k, 3); set({ x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e, w: from.w + (to.w - from.w) * e }); });
+      }
+      function centre() { return { x: vb.x + vb.w / 2, y: vb.y + vb.h / 2 }; }
+      function pts() { return Object.keys(ptrs).map(function (k) { return ptrs[k]; }); }
+      function down(e) { if (!on) { return; } ptrs[e.pointerId] = { x: e.clientX, y: e.clientY }; moved = false; try { svg.setPointerCapture(e.pointerId); } catch (x) {} }
+      function move(e) {
+        if (!on || !ptrs[e.pointerId]) { return; }
+        var before = pts(), prev = ptrs[e.pointerId];
+        ptrs[e.pointerId] = { x: e.clientX, y: e.clientY };
+        if (Math.abs(e.clientX - prev.x) + Math.abs(e.clientY - prev.y) > 1) { moved = true; }
+        var now = pts();
+        if (now.length >= 2) {
+          var d0 = Math.hypot(before[0].x - before[1].x, before[0].y - before[1].y), d1 = Math.hypot(now[0].x - now[1].x, now[0].y - now[1].y);
+          if (d0 > 0) { var mid = toSvg((now[0].x + now[1].x) / 2, (now[0].y + now[1].y) / 2); set(at(mid, d1 / d0)); }
+        } else if (vb.w < W) {
+          var k = vb.w / svg.getBoundingClientRect().width;
+          set({ x: vb.x - (e.clientX - prev.x) * k, y: vb.y - (e.clientY - prev.y) * k, w: vb.w });
+        }
+      }
+      function up(e) {
+        if (!ptrs[e.pointerId]) { return; }
+        delete ptrs[e.pointerId];
+        if (!moved && !pts().length) {
+          var now = Date.now();
+          if (now - lastTap < 320) { lastTap = 0; if (vb.w < W - 1) { glide({ x: 0, y: 0, w: W }); } else { glide(at(toSvg(e.clientX, e.clientY), 2.6)); } }
+          else { lastTap = now; }
+        }
+      }
+      svg.addEventListener('pointerdown', down); svg.addEventListener('pointermove', move);
+      svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
+      svg.addEventListener('click', function (e) { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false; } }, true);
+      svg.addEventListener('wheel', function (e) { if (!on) { return; } e.preventDefault(); set(at(toSvg(e.clientX, e.clientY), Math.exp(-e.deltaY * 0.002))); }, { passive: false });
+      return {
+        enable: function () { on = true; svg.classList.add('xzoomable'); },
+        zoomIn: function () { glide(at(centre(), 1.8)); },
+        zoomOut: function () { glide(at(centre(), 1 / 1.8)); },
+        reset: function () { glide({ x: 0, y: 0, w: W }); },
+        onChange: function (f) { listeners.push(f); }
+      };
+    })();
     if (opts.lit) { api.lightAll(0); api.star(true); }
     if (opts.decorated) { api.decorateAll(); }
     return api;

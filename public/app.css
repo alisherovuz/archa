@@ -162,7 +162,6 @@ textarea.input { font-size: 16px; font-weight: 700; resize: none; height: 92px; 
 .eq-o { display: flex; flex-wrap: wrap; gap: 6px; }
 .chipo { background: var(--cream); border: 2px solid #f0dcb5; border-radius: 999px; padding: 7px 11px; font-weight: 800; font-size: 14px; color: var(--ink); }
 .chipo.on { background: #dff7ea; border-color: var(--green); color: var(--green2); }
-.xgroup text { font-size: 13px; }
 
 /* ── admin ─────────────────────────────────────────── */
 .mode-admin #snow { display: none; }
@@ -209,3 +208,9 @@ i.u { background: var(--gold2); } i.p { background: var(--green); }
 .adm-sheet { max-height: 88vh; overflow-y: auto; }
 .adm-feed { background: #fff; border-radius: 14px; padding: 0 8px; border: 2px solid #f3e2c2; }
 .tag { font-style: normal; background: var(--red); color: #fff; font-size: 10px; padding: 1px 6px; border-radius: 6px; vertical-align: 2px; }
+
+.xtree.xzoomable { touch-action: none; cursor: grab; }
+.zoom { position: absolute; right: 10px; bottom: 14px; display: flex; flex-direction: column; gap: 8px; z-index: 6; }
+.zoom button { width: 40px; height: 40px; border-radius: 12px; background: rgba(11,26,51,.72); color: #fff; font-size: 20px; font-weight: 900; backdrop-filter: blur(6px); border: 1px solid rgba(255,255,255,.18); }
+.zoom .zr { display: none; }
+.zoom.zoomed .zr { display: block; background: var(--gold2); color: #3a2400; }
