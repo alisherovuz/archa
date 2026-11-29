@@ -54,7 +54,7 @@
       if (!p || p.finished || p.answers.length !== i) { return err(409); }
       var right = t.questions[i].a, correct = o === right;
       p.answers.push(o); if (correct) { p.score++; }
-      var out = { correct: correct, right: right };
+      var out = { correct: correct };
       if (p.answers.length === 10) { p.finished = Date.now(); var v = view(t); out.result = { score: v.you.score, rank: v.you.rank, total: v.board.length }; }
       return ok(out);
     },

@@ -77,6 +77,11 @@ function readBody(req, limit = 1.2e6) {
   });
 }
 
+function shuffle(a) {
+  for (let i = a.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+
 function newCode() {
   const abc = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const bytes = crypto.randomBytes(7);
@@ -209,9 +214,12 @@ route('POST', '/api/trees/:code/start', async (req, m) => {
   const me = await auth(req);
   const t = await getTree(m.code);
   if (Number(t.owner_id) === me.id) { throw new HttpError(403, 'this is your own tree'); }
-  await q('INSERT INTO plays (tree_id, user_id, name) VALUES ($1,$2,$3) ON CONFLICT (tree_id, user_id) DO NOTHING', [t.id, me.id, me.name]);
-  const p = (await q('SELECT answers, finished_at FROM plays WHERE tree_id=$1 AND user_id=$2', [t.id, me.id])).rows[0];
-  return { questions: t.questions.map((x) => x.q), progress: p.answers.length, finished: !!p.finished_at };
+  // every friend gets the questions in their own order, so "press the 2nd button on question 3" can't be passed around
+  const order = shuffle([...Array(t.questions.length).keys()]);
+  await q('INSERT INTO plays (tree_id, user_id, name, qorder) VALUES ($1,$2,$3,$4) ON CONFLICT (tree_id, user_id) DO NOTHING', [t.id, me.id, me.name, JSON.stringify(order)]);
+  const p = (await q('SELECT answers, finished_at, qorder FROM plays WHERE tree_id=$1 AND user_id=$2', [t.id, me.id])).rows[0];
+  const ord = p.qorder || t.questions.map((_, i) => i);
+  return { questions: ord.map((i) => t.questions[i].q), progress: p.answers.length, finished: !!p.finished_at };
 });
 
 route('POST', '/api/trees/:code/answer', async (req, m) => {
@@ -220,7 +228,9 @@ route('POST', '/api/trees/:code/answer', async (req, m) => {
   const t = await getTree(m.code);
   const i = Number(body.i), o = Number(body.o);
   if (!Number.isInteger(i) || i < 0 || i >= ROUNDS) { throw new HttpError(400, 'bad index'); }
-  const tq = t.questions[i];
+  const pl = (await q('SELECT qorder FROM plays WHERE tree_id=$1 AND user_id=$2', [t.id, me.id])).rows[0];
+  if (!pl) { throw new HttpError(409, 'not started'); }
+  const tq = t.questions[(pl.qorder || [])[i] ?? i];
   if (!Number.isInteger(o) || o < 0 || o >= QUESTIONS.optionCount(tq.q)) { throw new HttpError(400, 'bad option'); }
   const correct = tq.a === o;
   // only the next unanswered question can be answered: no going back, no double submits
@@ -228,7 +238,7 @@ route('POST', '/api/trees/:code/answer', async (req, m) => {
                      WHERE tree_id=$1 AND user_id=$2 AND finished_at IS NULL AND jsonb_array_length(answers)=$5
                      RETURNING id, score, jsonb_array_length(answers) AS n`, [t.id, me.id, JSON.stringify([o]), correct ? 1 : 0, i]);
   if (!r.rows[0]) { throw new HttpError(409, 'already answered'); }
-  const out = { correct, right: tq.a };
+  const out = { correct }; // the right answer is never revealed, so it can't be passed on
   if (r.rows[0].n === ROUNDS) {
     await q('UPDATE plays SET finished_at=now() WHERE id=$1', [r.rows[0].id]);
     const rows = await board(t.id);
@@ -334,6 +344,24 @@ const server = http.createServer(async (req, res) => {
       send(res, 200, { ok: true });
       return onUpdate(update).catch((e) => console.warn('[bot]', e.message));
     }
+    const dbg = WEBHOOK_SECRET && new RegExp(`^/debug/${WEBHOOK_SECRET}/img/([a-f0-9]{24})$`).exec(url.pathname);
+    if (req.method === 'GET' && dbg) {
+      const r = await q('SELECT data FROM images WHERE id=$1', [dbg[1]]);
+      if (!r.rows[0]) { return send(res, 404, { error: 'not found' }); }
+      const buf = r.rows[0].data, out = { bytes: buf.length, soi: buf[0] === 0xff && buf[1] === 0xd8, eoi: buf[buf.length - 2] === 0xff && buf[buf.length - 1] === 0xd9, progressive: buf.includes(Buffer.from([0xff, 0xc2])) };
+      try {
+        const img = require('jpeg-js').decode(buf, { useTArray: true, tolerantDecoding: true });
+        out.size = [img.width, img.height]; out.bands = [];
+        for (let b = 0; b < 10; b++) {
+          let rr = 0, gg = 0, bb = 0, n = 0;
+          for (let y = Math.floor(b * img.height / 10); y < Math.floor((b + 1) * img.height / 10); y += 4) {
+            for (let x = 0; x < img.width; x += 8) { const k = (y * img.width + x) * 4; rr += img.data[k]; gg += img.data[k + 1]; bb += img.data[k + 2]; n++; }
+          }
+          out.bands.push([Math.round(rr / n), Math.round(gg / n), Math.round(bb / n)]);
+        }
+      } catch (e) { out.decodeError = e.message; }
+      return send(res, 200, out);
+    }
     const img = /^\/img\/([a-f0-9]{24})\.jpg$/.exec(url.pathname);
     if (req.method === 'GET' && img) {
       const r = await q('SELECT data FROM images WHERE id=$1', [img[1]]);
@@ -375,6 +403,7 @@ async function setupBot() {
   await tg.call('setMyCommands', { language_code: 'ru', commands: [{ command: 'start', description: '🎄 Открыть ёлку' }] });
   await tg.call('setMyCommands', { language_code: 'en', commands: [{ command: 'start', description: '🎄 Open the tree' }] });
   await tg.call('setMyDescription', { description: '🎄 Yangi yil archangni bezab, do\'stlaringga yubor. Kim seni eng yaxshi bilsa — o\'sha archaning tepasiga chiqadi! ⭐' });
+  await tg.call('setMyName', { name: 'Archa 🎄' });
   await tg.call('setMyShortDescription', { short_description: '🎄 Mening archamda sening joying qayerda?' });
 }
 

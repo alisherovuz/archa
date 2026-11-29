@@ -115,7 +115,7 @@
     var p = frame('home', { hero: t('home.title') });
     tree.lightAll(140); setTimeout(function () { tree.star(true); }, 1500);
     p.innerHTML = '<p class="sub">' + t('home.sub') + '</p>' +
-      '<button class="btn" id="go">' + t('home.cta') + '</button><p class="small">' + t('home.time') + '</p>' +
+      '<button class="btn" id="go">' + t('home.cta') + '</button><p class="small">' + t('home.time') + '<br>' + t('trust') + '</p>' +
       '<div class="steps">' + [1, 2, 3].map(function (i) { return '<div class="step"><i>' + i + '</i><div><b>' + t('s' + i) + '</b><span>' + t('s' + i + 'd') + '</span></div></div>'; }).join('') + '</div>' +
       (window.ARCHA_DEMO ? '<button class="link" id="demoFriend">' + ({ uz: 'Do\'st sifatida o\'ynab ko\'rish →', ru: 'Попробовать как друг →', en: 'Try it as a friend →' })[I18N.get()] + '</button>' : '');
     $('#go').onclick = function () { S.unlock(); S.tap(); haptic(); createName(); };
@@ -163,9 +163,11 @@
     }
   }
 
-  function optsHtml(options) {
-    return '<div class="opts n' + options.length + '">' + options.map(function (o, k) {
-      var s = splitEmoji(o);
+  function optsHtml(options, mix) {
+    var idx = options.map(function (_, k) { return k; });
+    if (mix) { idx = shuffle(idx); }
+    return '<div class="opts n' + options.length + '">' + idx.map(function (k) {
+      var o = options[k], s = splitEmoji(o);
       return '<button class="opt' + (s.tx ? '' : ' only') + '" data-o="' + k + '"><span class="em">' + esc(s.em) + '</span>' + (s.tx ? '<span class="tx">' + esc(s.tx) + '</span>' : '') + '</button>';
     }).join('') + '</div>';
   }
@@ -362,7 +364,7 @@
     p.innerHTML = '<h2>' + t('friend.invite', { n: esc(d.tree.ownerName) }) + '</h2>' +
       '<p class="sub">' + t('friend.sub', { n: esc(d.tree.ownerName) }) + '</p>' +
       '<p class="top-holder">' + (top ? t('friend.top', { p: esc(top.name) }) : t('friend.nobody')) + '</p>' +
-      '<button class="btn" id="go">' + t('friend.start') + '</button>';
+      '<button class="btn" id="go">' + t('friend.start') + '</button><p class="small">' + t('trust') + '</p>';
     $('#go').onclick = function () {
       S.unlock(); S.tap(); haptic();
       api.start(d.tree.code).then(function (s) {
@@ -380,7 +382,7 @@
     var q = qText(qs[i], d.tree.ownerName);
     p.innerHTML = '<div class="ribbon">' + t('q.badge', { i: i + 1 }) + '</div>' +
       '<div class="progress">' + qs.map(function (_, k) { return '<span class="' + (k < i ? (marks[k] || 'cur') : k === i ? 'cur' : '') + '"></span>'; }).join('') + '</div>' +
-      '<div class="qtext">' + q.q + '</div>' + optsHtml(q.o);
+      '<div class="qtext">' + q.q + '</div>' + optsHtml(q.o, true);
     bindOpts(p, function (o, btn) {
       var box = $('.opts', p); box.classList.add('locked'); btn.classList.add('is-picked'); S.tap(); haptic();
       Promise.all([api.answer(d.tree.code, i, o), wait(480)]).then(function (r) {
@@ -390,8 +392,7 @@
           climb++; tree.lightSeq(climb); tree.punch(); marks[i] = 'ok';
         } else {
           btn.classList.add('is-wrong'); verdict(false); S.wrong(); haptic('error');
-          var right = box.querySelector('[data-o="' + res.right + '"]'); if (right) { right.classList.add('is-right'); }
-          [].forEach.call(box.querySelectorAll('.opt'), function (b) { if (b !== btn && b !== right) { b.classList.add('is-dim'); } });
+          [].forEach.call(box.querySelectorAll('.opt'), function (b) { if (b !== btn) { b.classList.add('is-dim'); } });
           tree.fizzle(climb + 1); tree.shake(); marks[i] = 'no';
         }
         var dots = p.querySelectorAll('.progress span'); if (dots[i]) { dots[i].className = marks[i]; }

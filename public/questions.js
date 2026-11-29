@@ -91,7 +91,25 @@
       en: ["At game night, {n}… 🎲", ["Always wins 🏆", "Sulks after losing 😤", "Changes the rules 😏", "Just watches 🍿"]] },
     { id: 30, uz: ["{n}ning sevimli shirinligi 🍰", ["Napoleon tort 🍰", "Muzqaymoq 🍨", "Shokolad 🍫", "Chak-chak 🍯"]],
       ru: ["Любимый десерт {n} 🍰", ["Торт «Наполеон» 🍰", "Мороженое 🍨", "Шоколад 🍫", "Чак-чак 🍯"]],
-      en: ["{n}'s favourite dessert 🍰", ["Napoleon cake 🍰", "Ice cream 🍨", "Chocolate 🍫", "Chak-chak 🍯"]] }
+      en: ["{n}'s favourite dessert 🍰", ["Napoleon cake 🍰", "Ice cream 🍨", "Chocolate 🍫", "Chak-chak 🍯"]] },
+    { id: 31, uz: ["Soat 12 gacha {n} o'tira oladimi? 🕛", ["Albatta, salyutgacha 🎆", "11:59 da uxlab qoladi 😴", "12 ni kutadi-yu, darrov yotadi 🛏️"]],
+      ru: ["{n} досидит до 12? 🕛", ["Конечно, до самого салюта 🎆", "Уснёт в 23:59 😴", "Дождётся 12 — и сразу спать 🛏️"]],
+      en: ["Can {n} stay up until midnight? 🕛", ["Of course, till the fireworks 🎆", "Falls asleep at 11:59 😴", "Waits for 12, then straight to bed 🛏️"]] },
+    { id: 32, uz: ["Salyut otilsa, {n}… 🎆", ["Derazaga yuguradi 🏃", "Joyidan turmaydi — baribir tugab qoladi 🛋️", "Ko'chaga chiqib ketadi 🧥", "Videoga oladi 📱"]],
+      ru: ["Когда начинается салют, {n}… 🎆", ["Бежит к окну 🏃", "Не встаёт — всё равно закончится 🛋️", "Выбегает на улицу 🧥", "Снимает на видео 📱"]],
+      en: ["When the fireworks start, {n}… 🎆", ["Runs to the window 🏃", "Stays put — they'll be over anyway 🛋️", "Runs outside 🧥", "Films them 📱"]] },
+    { id: 33, uz: ["{n} Qorbobo yo'qligini necha yoshda bilgan? 🎅", ["5 yoshgacha 👶", "7–9 yoshda 🧒", "10 yoshdan keyin 😳", "Hali ham ishonadi ✨"]],
+      ru: ["Во сколько лет {n} узнал(а), что Деда Мороза нет? 🎅", ["До 5 лет 👶", "В 7–9 лет 🧒", "После 10 😳", "До сих пор верит ✨"]],
+      en: ["How old was {n} when they found out Ded Moroz isn't real? 🎅", ["Before 5 👶", "Around 7–9 🧒", "After 10 😳", "Still believes ✨"]] },
+    { id: 34, uz: ["Bolaligida {n} Yangi yilga nima so'ragan? 🧸", ["O'yinchoq yoki qo'g'irchoq 🧸", "Velosiped 🚲", "Telefon yoki planshet 📱", "Bir quti shirinlik 🍬"]],
+      ru: ["Что {n} просил(а) на Новый год в детстве? 🧸", ["Игрушку или куклу 🧸", "Велосипед 🚲", "Телефон или планшет 📱", "Коробку конфет 🍬"]],
+      en: ["What did {n} ask for as a kid at New Year? 🧸", ["A toy or a doll 🧸", "A bike 🚲", "A phone or tablet 📱", "A box of sweets 🍬"]] },
+    { id: 35, uz: ["Yangi yilda mehmon masalasida {n}… 🏡", ["Hammani o'ziga chaqiradi 📣", "Faqat eng yaqinlarni 🤏", "O'zi mehmonga boradi 🚶", "Mehmonsiz, tinchgina 🙈"]],
+      ru: ["С гостями на Новый год {n}… 🏡", ["Зовёт всех к себе 📣", "Только самых близких 🤏", "Сам(а) идёт в гости 🚶", "Без гостей, тихо 🙈"]],
+      en: ["When it comes to New Year guests, {n}… 🏡", ["Invites everyone over 📣", "Only the closest ones 🤏", "Goes to someone else's 🚶", "No guests, nice and quiet 🙈"]] },
+    { id: 36, uz: ["{n}ning uyida archa qachon o'rnatiladi? 🎄", ["Dekabr boshidayoq 📅", "31-dekabr kuni, shoshilib 😅", "Umuman o'rnatilmaydi 🤷", "Onasi o'rnatadi, u faqat rasmga tushadi 📸"]],
+      ru: ["Когда дома у {n} ставят ёлку? 🎄", ["Уже в начале декабря 📅", "31 декабря, впопыхах 😅", "Вообще не ставят 🤷", "Ставит мама, а он(а) только фоткается 📸"]],
+      en: ["When does the tree go up at {n}'s home? 🎄", ["Early December 📅", "On Dec 31st, in a rush 😅", "It doesn't 🤷", "Mum puts it up, they just take photos 📸"]] }
   ];
   var api = {
     list: Q,
