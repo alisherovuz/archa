@@ -456,6 +456,23 @@ route('GET', '/api/admin/users', async (req) => {
   return { users: r.rows };
 });
 
+route('GET', '/api/admin/trees', async (req) => {
+  await admin(req);
+  const u = new URL(req.url, 'http://x').searchParams;
+  const term = (u.get('q') || '').trim(), sort = u.get('sort') || 'players', offset = Math.max(0, Number(u.get('offset')) || 0);
+  const where = [], p = [];
+  if (term) { p.push(term); where.push(`(t.owner_name ILIKE '%' || $${p.length} || '%' OR t.code = $${p.length} OR t.short_code::text = $${p.length} OR ow.username ILIKE '%' || $${p.length} || '%')`); }
+  if (sort === 'down') { where.push('t.deleted_at IS NOT NULL'); }
+  const order = sort === 'new' ? 't.created_at DESC' : sort === 'down' ? 't.deleted_at DESC' : 'players DESC, t.created_at DESC';
+  const w = where.length ? 'WHERE ' + where.join(' AND ') : '';
+  const rows = (await q(`SELECT t.code, t.short_code, t.owner_name, t.owner_id, ow.username, t.created_at, t.deleted_at IS NOT NULL AS deleted,
+      count(p.id) FILTER (WHERE p.finished_at IS NOT NULL)::int AS players, count(p.wish)::int AS wishes
+    FROM trees t JOIN users ow ON ow.id=t.owner_id LEFT JOIN plays p ON p.tree_id=t.id ${w}
+    GROUP BY t.id, ow.username ORDER BY ${order} LIMIT 100 OFFSET ${offset}`, p)).rows;
+  const total = (await q(`SELECT count(*)::int AS n FROM trees t JOIN users ow ON ow.id=t.owner_id ${w}`, p)).rows[0].n;
+  return { trees: rows, total };
+});
+
 route('GET', '/api/admin/user/:id', async (req, m) => {
   await admin(req);
   const id = Number(m.id);

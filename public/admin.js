@@ -125,11 +125,11 @@
   function treeList(rows) {
     if (!rows.length) { return '<div class="empty">No trees yet</div>'; }
     return '<div class="board">' + rows.map(function (t) {
-      return '<div class="prow" data-tree="' + esc(t.code) + '"><span class="nm">' + esc(t.owner_name) + (t.deleted ? ' <i class="tag">down</i>' : '') + '<div class="ev-t">' + esc(t.code) + ' · ' + ago(t.created_at) + '</div></span>' +
+      return '<div class="prow" data-tree="' + esc(t.code) + '"><span class="nm">' + esc(t.owner_name) + (t.deleted ? ' <i class="tag">down</i>' : '') + '<div class="ev-t">' + (t.username ? '@' + esc(t.username) + ' · ' : '') + esc(t.code) + (t.short_code ? ' · ' + esc(t.short_code) : '') + ' · ' + ago(t.created_at) + '</div></span>' +
         '<span class="wi">' + (t.wishes ? '💌' + t.wishes : '') + '</span><span class="sc">' + t.players + ' 👥</span></div>';
     }).join('') + '</div>';
   }
-  function bindTrees() { [].forEach.call(el.querySelectorAll('[data-tree]'), function (r) { r.onclick = function () { treeSheet(r.getAttribute('data-tree')); }; }); }
+  function bindTrees() { [].forEach.call(el.querySelectorAll('[data-tree]'), function (r) { if (r._b) { return; } r._b = true; r.onclick = function () { treeSheet(r.getAttribute('data-tree')); }; }); }
 
   // ── live feed ─────────────────────────────────────────────────────────────
   function live() {
@@ -184,8 +184,26 @@
     load();
   }
 
+  var treeSort = 'players';
   function trees() {
-    get('/api/admin/stats').then(function (s) { el.innerHTML = '<p class="adm-note">Top 10 by players. Tap one for every player and answer.</p>' + treeList(s.top); bindTrees(); }).catch(err);
+    el.innerHTML = '<input class="input" id="tq" placeholder="Search owner, @username or code" style="font-size:16px;margin-bottom:10px">' +
+      '<div class="filters">' + [['players', 'Most players'], ['new', 'Newest'], ['down', 'Taken down']].map(function (x) {
+        return '<button data-s="' + x[0] + '" class="' + (treeSort === x[0] ? 'on' : '') + '">' + x[1] + '</button>';
+      }).join('') + '</div><div id="tl"></div><button class="link" id="tmore" style="display:none">More</button>';
+    var offset = 0, box = document.getElementById('tl'), more = document.getElementById('tmore');
+    function load(reset) {
+      if (reset) { offset = 0; box.innerHTML = ''; }
+      get('/api/admin/trees?sort=' + treeSort + '&offset=' + offset + '&q=' + encodeURIComponent(document.getElementById('tq').value)).then(function (r) {
+        if (!offset) { box.innerHTML = '<p class="adm-note">' + r.total + ' trees · tap one for every player and answer</p>'; }
+        box.insertAdjacentHTML('beforeend', treeList(r.trees));
+        offset += r.trees.length; more.style.display = offset < r.total ? '' : 'none';
+        bindTrees();
+      }).catch(err);
+    }
+    [].forEach.call(el.querySelectorAll('[data-s]'), function (b) { b.onclick = function () { treeSort = b.getAttribute('data-s'); [].forEach.call(el.querySelectorAll('[data-s]'), function (x) { x.classList.toggle('on', x === b); }); load(true); }; });
+    var tmr; document.getElementById('tq').oninput = function () { clearTimeout(tmr); tmr = setTimeout(function () { load(true); }, 300); };
+    more.onclick = function () { load(false); };
+    load(true);
   }
 
   // ── detail sheets ─────────────────────────────────────────────────────────
@@ -213,7 +231,7 @@
   function treeSheet(code) {
     get('/api/admin/tree/' + code).then(function (r) {
       var t = r.tree, lang = ctx.lang();
-      var m = sheet('<h2>' + esc(t.owner) + '\'s tree</h2><p class="adm-note" style="text-align:center">' + esc(t.code) + ' · ' + esc(t.lang).toUpperCase() + ' · made ' + ago(t.created_at) +
+      var m = sheet('<h2>' + esc(t.owner) + '\'s tree</h2><button class="link" data-u="' + t.owner_id + '" style="margin:-6px auto 6px">Owner profile →</button><p class="adm-note" style="text-align:center">' + esc(t.code) + ' · ' + esc(t.lang).toUpperCase() + ' · made ' + ago(t.created_at) +
         (t.edited_at ? ' · answers edited ' + ago(t.edited_at) : '') + (t.deleted_at ? ' · taken down' : '') + '</p>' +
         '<h3>Players (' + r.plays.length + ')</h3>' + (r.plays.length ? '<div class="board">' + r.plays.map(function (p, i) {
           return '<div class="prow" data-u="' + p.user_id + '"><span class="rk">' + (p.finished_at ? i + 1 : '…') + '</span><span class="nm">' + esc(p.name) + (p.wish ? '<div class="ev-t">💌 ' + esc(p.wish) + '</div>' : '') + '</span><span class="sc">' + (p.finished_at ? p.score + '/10' : p.answers.length + '/10 in progress') + '</span></div>';
