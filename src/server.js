@@ -14,7 +14,9 @@ const APP_SHORT_NAME = process.env.APP_SHORT_NAME || 'archa';
 const WEBHOOK_SECRET = process.env.WEBHOOK_SECRET || '';
 const DEV_AUTH = process.env.DEV_AUTH === '1';
 // a chat the bot can post to: card pictures are uploaded there (silently, then deleted) to get a Telegram file_id
-const STORAGE_CHAT_ID = process.env.STORAGE_CHAT_ID || '';
+// where share pictures are uploaded (and deleted right away) to get Telegram's own copy.
+// A private channel set by adding the bot to it as admin; the env var is only the fallback.
+let STORAGE_CHAT_ID = process.env.STORAGE_CHAT_ID || '';
 // Telegram ids allowed into the admin panel (comma separated)
 const ADMIN_IDS = new Set(String(process.env.ADMIN_IDS || '').split(',').map((x) => x.trim()).filter(Boolean));
 const PUBLIC = path.join(__dirname, '..', 'public');
@@ -698,7 +700,24 @@ async function wishFor(ownerId, replied) {
   return byText ? byText.id : null;
 }
 
+/** An admin adds the bot to a channel as admin → that channel becomes the silent picture storage. */
+async function onMyChatMember(c) {
+  if (!c.from || !ADMIN_IDS.has(String(c.from.id)) || c.chat.type === 'private') { return; }
+  const st = c.new_chat_member && c.new_chat_member.status;
+  const id = String(c.chat.id);
+  if (st === 'administrator') {
+    await q("INSERT INTO settings (key, value) VALUES ('storage_chat', $1) ON CONFLICT (key) DO UPDATE SET value=$1", [id]);
+    STORAGE_CHAT_ID = id;
+    tg.call('sendMessage', { chat_id: c.from.id, text: `Done ✅ Share pictures now go to «${c.chat.title || id}», not here. No more Photo notifications.` });
+  } else if ((st === 'left' || st === 'kicked' || st === 'member') && STORAGE_CHAT_ID === id) {
+    await q("DELETE FROM settings WHERE key='storage_chat'");
+    STORAGE_CHAT_ID = process.env.STORAGE_CHAT_ID || '';
+    tg.call('sendMessage', { chat_id: c.from.id, text: 'The bot is no longer admin there, so share pictures went back to the old place. Add it as admin to a channel again to move them.' });
+  }
+}
+
 async function onUpdate(u) {
+  if (u.my_chat_member) { return onMyChatMember(u.my_chat_member); }
   if (u.callback_query) { return onCallback(u.callback_query); }
   const msg = u.message;
   if (!msg || !msg.text || !msg.from) { return; }
@@ -820,7 +839,7 @@ async function setupBot() {
     BOT_USERNAME = meInfo.result.username;
   }
   if (!WEBHOOK_SECRET || !/^https:/.test(APP_URL)) { return; }
-  const r = await tg.call('setWebhook', { url: `${APP_URL}/bot/${WEBHOOK_SECRET}`, secret_token: WEBHOOK_SECRET, allowed_updates: ['message', 'callback_query'] });
+  const r = await tg.call('setWebhook', { url: `${APP_URL}/bot/${WEBHOOK_SECRET}`, secret_token: WEBHOOK_SECRET, allowed_updates: ['message', 'callback_query', 'my_chat_member'] });
   console.log('[bot] webhook', r.ok ? 'set' : r.description);
   await tg.call('setChatMenuButton', { menu_button: { type: 'web_app', text: '🎄 Archa', web_app: { url: `${APP_URL}/` } } });
   await tg.call('setMyCommands', { commands: [{ command: 'start', description: '🎄 Archani ochish' }] });
@@ -849,7 +868,8 @@ async function setupBot() {
   }
 }
 
-migrate().then(() => backfillShortCodes()).then(() => {
+migrate().then(() => backfillShortCodes()).then(() => q("SELECT value FROM settings WHERE key='storage_chat'")).then((r) => {
+  if (r.rows[0]) { STORAGE_CHAT_ID = r.rows[0].value; }
   server.listen(PORT, () => console.log(`archa listening on :${PORT} (${APP_URL})`));
   setInterval(() => nudgeSweep().catch((e) => console.warn('[nudge]', e.message)), 60 * 1000);
   // a restart mid-broadcast picks up where it stopped; nobody gets it twice
