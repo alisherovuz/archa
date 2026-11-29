@@ -28,6 +28,7 @@
     answer: function (c, i, o) { return http('POST', '/api/trees/' + c + '/answer', { i: i, o: o }); },
     wish: function (c, text) { return http('POST', '/api/trees/' + c + '/wish', { text: text }); },
     del: function (c) { return http('DELETE', '/api/trees/' + c); },
+    setAnswers: function (c, a) { return http('POST', '/api/trees/' + c + '/answers', { answers: a }); },
     image: function (data) { return http('POST', '/api/image', { data: data }); },
     share: function (b) { return http('POST', '/api/share', b); }
   };
@@ -262,13 +263,41 @@
       p.innerHTML = '<button class="btn" id="share">' + t('owner.share') + '</button>' +
         '<div class="row"><button class="btn green" id="story">' + t('owner.story') + '</button><button class="btn green" id="copy">' + t('owner.copy') + '</button></div>' +
         '<div class="board-title">' + t('owner.board') + '</div>' + boardHtml(d) +
-        '<button class="link" id="down">' + t('owner.down') + '</button>';
+        '<button class="link" id="edit">' + t('owner.edit') + '</button>' +
+        '<button class="link" id="down" style="margin-top:8px">' + t('owner.down') + '</button>';
       bindBoard(p, d);
+      $('#edit').onclick = function () { S.tap(); editAnswers(d); };
       $('#share').onclick = function () { S.tap(); haptic(); shareTree(d); };
       $('#story').onclick = function () { S.tap(); haptic(); storyTree(d); };
       $('#copy').onclick = function () { copyLink(d.link); };
       $('#down').onclick = function () { confirmDown(code); };
     }).catch(fail);
+  }
+
+  /** The owner fixes their answers: same 10 questions, friends are re-scored and keep their wishes. */
+  function editAnswers(d) {
+    current = function () { editAnswers(d); }; back(function () { ownerView(d.tree.code); });
+    var picked = d.tree.mine.slice();
+    var p = frame('quiz');
+    tree.lightAll(0); tree.star(true); tree.decorateAll();
+    p.innerHTML = '<h2>' + t('edit.title') + '</h2><p class="sub">' + t('edit.note') + '</p>' +
+      d.tree.questions.map(function (id, i) {
+        var q = qText(id, d.tree.ownerName);
+        return '<div class="eq"><div class="eq-q">' + (i + 1) + '. ' + q.q + '</div><div class="eq-o">' +
+          q.o.map(function (o, k) { return '<button class="chipo' + (picked[i] === k ? ' on' : '') + '" data-i="' + i + '" data-k="' + k + '">' + esc(o) + '</button>'; }).join('') + '</div></div>';
+      }).join('') +
+      '<button class="btn" id="save">' + t('edit.save') + '</button><button class="link" id="cancel">' + t('down.keep') + '</button>';
+    [].forEach.call(p.querySelectorAll('.chipo'), function (b) {
+      b.onclick = function () {
+        var i = Number(b.getAttribute('data-i')); picked[i] = Number(b.getAttribute('data-k')); S.tap(); haptic();
+        [].forEach.call(p.querySelectorAll('.chipo[data-i="' + i + '"]'), function (x) { x.classList.toggle('on', x === b); });
+      };
+    });
+    $('#cancel').onclick = function () { ownerView(d.tree.code); };
+    $('#save').onclick = function () {
+      this.disabled = true;
+      api.setAnswers(d.tree.code, picked).then(function () { cardCache = {}; S.bell(8); haptic('ok'); toast(t('edit.saved')); ownerView(d.tree.code); }).catch(fail);
+    };
   }
 
   function copyLink(link) {

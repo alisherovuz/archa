@@ -201,7 +201,7 @@ route('GET', '/api/trees/:code', async (req, m) => {
   const mine = (await q('SELECT answers, score, finished_at, wish FROM plays WHERE tree_id=$1 AND user_id=$2', [t.id, me.id])).rows[0];
   const meRow = rows.find((r) => Number(r.user_id) === me.id);
   return {
-    tree: { code: t.code, ownerName: t.owner_name, lang: t.lang, questions: t.questions.map((x) => x.q) },
+    tree: { code: t.code, ownerName: t.owner_name, lang: t.lang, questions: t.questions.map((x) => x.q), mine: isOwner ? t.questions.map((x) => x.a) : undefined },
     isOwner,
     link: deepLink(t.code),
     you: mine ? { progress: mine.answers.length, answers: mine.answers, score: mine.score, finished: !!mine.finished_at, wish: mine.wish, rank: meRow ? meRow.rank : null } : null,
@@ -260,6 +260,28 @@ route('POST', '/api/trees/:code/wish', async (req, m) => {
   const r = await q(`UPDATE plays SET wish=$3 WHERE tree_id=$1 AND user_id=$2 AND finished_at IS NOT NULL AND wish IS NULL RETURNING name`, [t.id, me.id, wish]);
   if (r.rows[0]) { notifyWish(t.id, r.rows[0].name, wish).catch((e) => console.warn('[notify]', e.message)); }
   return { ok: !!r.rows[0] };
+});
+
+// the owner changes their own answers: same questions, every friend re-scored against the new answers
+route('POST', '/api/trees/:code/answers', async (req, m) => {
+  const me = await auth(req);
+  const body = await readBody(req);
+  const t = await getTree(m.code);
+  if (Number(t.owner_id) !== me.id) { throw new HttpError(403, 'not yours'); }
+  const a = Array.isArray(body.answers) ? body.answers.map(Number) : [];
+  if (a.length !== t.questions.length) { throw new HttpError(400, 'need all answers'); }
+  const qs = t.questions.map((x, i) => {
+    if (!Number.isInteger(a[i]) || a[i] < 0 || a[i] >= QUESTIONS.optionCount(x.q)) { throw new HttpError(400, 'bad answer'); }
+    return { q: x.q, a: a[i] };
+  });
+  await q('UPDATE trees SET questions=$2 WHERE id=$1', [t.id, JSON.stringify(qs)]);
+  const plays = (await q('SELECT id, answers, qorder FROM plays WHERE tree_id=$1', [t.id])).rows;
+  for (const p of plays) {
+    const ord = p.qorder || qs.map((_, i) => i);
+    const score = p.answers.reduce((n, o, k) => n + (qs[ord[k]] && qs[ord[k]].a === o ? 1 : 0), 0);
+    await q('UPDATE plays SET score=$2 WHERE id=$1', [p.id, score]);
+  }
+  return { ok: true, rescored: plays.length };
 });
 
 route('DELETE', '/api/trees/:code', async (req, m) => {

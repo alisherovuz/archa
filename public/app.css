@@ -155,3 +155,10 @@ textarea.input { font-size: 16px; font-weight: 700; resize: none; height: 92px; 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 @media (max-height: 640px) { .stage { height: 44vh; } .mode-full .stage { height: 58vh; padding-top: 84px; } .mode-home .stage { padding-top: 110px; } .qtext { font-size: 18px; min-height: 0; } .opt { min-height: 74px; } .opt .em { font-size: 24px; } }
 .xstar, .xfx, .xdecos, .xtier { pointer-events: none; }
+
+.eq { background: #fff; border: 2px solid #f3e2c2; border-radius: 16px; padding: 12px; margin: 0 0 10px; }
+.eq-q { font-weight: 900; margin: 0 0 8px; line-height: 1.25; }
+.eq-q em { font-style: normal; color: var(--red); }
+.eq-o { display: flex; flex-wrap: wrap; gap: 6px; }
+.chipo { background: var(--cream); border: 2px solid #f0dcb5; border-radius: 999px; padding: 7px 11px; font-weight: 800; font-size: 14px; color: var(--ink); }
+.chipo.on { background: #dff7ea; border-color: var(--green); color: var(--green2); }

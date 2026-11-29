@@ -24,7 +24,7 @@
     var mine = t.plays.filter(function (p) { return p.user === ME.id; })[0];
     var meRow = rows.filter(function (r) { return r.p.user === ME.id; })[0];
     return {
-      tree: { code: t.code, ownerName: t.ownerName, lang: t.lang, questions: t.questions.map(function (x) { return x.q; }) },
+      tree: { code: t.code, ownerName: t.ownerName, lang: t.lang, questions: t.questions.map(function (x) { return x.q; }), mine: isOwner ? t.questions.map(function (x) { return x.a; }) : undefined },
       isOwner: isOwner, link: 'https://t.me/archa_bot/archa?startapp=' + t.code,
       you: mine ? { progress: mine.answers.length, answers: mine.answers, score: mine.score, finished: !!mine.finished, wish: mine.wish, rank: meRow && meRow.rank } : null,
       board: rows.map(function (r) { return { id: r.p.id, name: r.p.name, score: r.p.score, rank: r.rank, you: r.p.user === ME.id, hasWish: !!r.p.wish, wish: isOwner || r.p.user === ME.id ? r.p.wish : undefined }; })
@@ -59,6 +59,11 @@
       return ok(out);
     },
     wish: function (c, text) { var p = trees[c].plays.filter(function (x) { return x.user === ME.id; })[0]; if (p && !p.wish && text) { p.wish = text; } return ok({ ok: true }); },
+    setAnswers: function (c, a) {
+      var t = trees[c]; t.questions.forEach(function (x, i) { x.a = a[i]; });
+      t.plays.forEach(function (p) { if (p.answers.length) { p.score = p.answers.filter(function (o, k) { return o === t.questions[k].a; }).length; } });
+      return ok({ ok: true });
+    },
     del: function (c) { delete trees[c]; myTree = null; return ok({ ok: true }); },
     image: function () { return ok({ id: 'demo', url: '' }); },
     share: function () { return err(501); }
