@@ -13,6 +13,8 @@ let BOT_USERNAME = process.env.BOT_USERNAME || 'archa_bot';
 const APP_SHORT_NAME = process.env.APP_SHORT_NAME || 'archa';
 const WEBHOOK_SECRET = process.env.WEBHOOK_SECRET || '';
 const DEV_AUTH = process.env.DEV_AUTH === '1';
+// a chat the bot can post to: card pictures are uploaded there (silently, then deleted) to get a Telegram file_id
+const STORAGE_CHAT_ID = process.env.STORAGE_CHAT_ID || '';
 const PUBLIC = path.join(__dirname, '..', 'public');
 const ROUNDS = 10;
 const NAME_MAX = 24;
@@ -295,13 +297,31 @@ route('POST', '/api/share', async (req) => {
   } else { caption = tx.shareApp; url = deepLink(); btn = tx.shareAppBtn; }
   const imageId = /^[a-f0-9]{24}$/.test(String(body.imageId || '')) ? body.imageId : null;
   const reply_markup = { inline_keyboard: [[{ text: btn, url }]] };
-  const result = imageId
+  // Telegram's own copy of the picture: shared from Telegram's servers, never half-downloaded from ours
+  const fileId = imageId ? await telegramPhoto(imageId).catch((e) => { console.warn('[share]', e.message); return null; }) : null;
+  const result = fileId
+    ? { type: 'photo', id: crypto.randomBytes(6).toString('hex'), photo_file_id: fileId, caption, reply_markup }
+    : imageId
     ? { type: 'photo', id: crypto.randomBytes(6).toString('hex'), photo_url: `${APP_URL}/img/${imageId}.jpg`, thumbnail_url: `${APP_URL}/img/${imageId}.jpg`, caption, reply_markup }
     : { type: 'article', id: crypto.randomBytes(6).toString('hex'), title: caption.split('\n')[0], description: caption.split('\n')[1] || '', thumbnail_url: `${APP_URL}/share.jpg`, input_message_content: { message_text: caption }, reply_markup };
   const r = await tg.call('savePreparedInlineMessage', { user_id: me.id, result, allow_user_chats: true, allow_group_chats: true, allow_channel_chats: true });
   if (!r.ok) { throw new HttpError(502, 'share failed'); }
   return { id: r.result.id, link: url, text: caption };
 });
+
+async function telegramPhoto(imageId) {
+  const row = (await q('SELECT data, tg_file_id FROM images WHERE id=$1', [imageId])).rows[0];
+  if (!row) { return null; }
+  if (row.tg_file_id) { return row.tg_file_id; }
+  if (!STORAGE_CHAT_ID) { return null; }
+  const r = await tg.uploadPhoto(STORAGE_CHAT_ID, row.data);
+  if (!r.ok) { return null; }
+  const sizes = r.result.photo || [];
+  const fileId = sizes.length ? sizes[sizes.length - 1].file_id : null;
+  tg.call('deleteMessage', { chat_id: STORAGE_CHAT_ID, message_id: r.result.message_id });
+  if (fileId) { await q('UPDATE images SET tg_file_id=$2 WHERE id=$1', [imageId, fileId]); }
+  return fileId;
+}
 
 // ── bot webhook ──────────────────────────────────────────────────────────────
 async function onUpdate(u) {
