@@ -25,36 +25,36 @@ const WISH_MAX = 120;
 // ── server-side texts (bot messages) ─────────────────────────────────────────
 const T = {
   uz: {
-    start: '🎄 Yangi yil archangni bezab, do\'stlaringga yubor.\nKim seni eng yaxshi bilsa — o\'sha archaning tepasiga chiqadi! ⭐',
-    startFriend: (n) => `🎄 ${n} seni archasiga taklif qildi!\nUni qanchalik bilasan? Tepaga chiqa olasanmi? ⭐`,
+    start: 'Yangi yil archangni bezaysan, do\'stlaringga tashlaysan.\nKim seni yaxshiroq bilsa, o\'sha tepaga chiqadi ;)',
+    startFriend: (n) => `${n} seni archasiga chaqirdi.\nUni qanchalik bilasan? Ko'ramiz ;)`,
     open: '🎄 Archani ochish', play: '🎄 O\'ynash',
-    joined: (n, r, s) => s > 0 ? `🎄 ${n} archangga chiqdi: ${s}-shox (${s}/10) · ${r}-o'rin` : `📦 ${n} archangga chiqa olmadi — qutida qoldi (0/10)`,
-    wished: (n, w) => `💌 ${n} archangga tilak ildi:\n«${w}»`,
+    joined: (n, r, s) => s > 0 ? `${n} archangga chiqdi: ${s}-shox, ${s}/10. Hozir ${r}-o'rinda.` : `${n} archangga chiqa olmadi, qutida qoldi. 0/10 ;)`,
+    wished: (n, w) => `${n} archangga tilak ildi:\n«${w}»`,
     see: '🎄 Archamni ko\'rish',
-    shareCaption: (n) => `🎄 ${n}ning Yangi yil archasi.\nMeni qanchalik bilasan? Archamning tepasiga chiqa olasanmi? ⭐`,
-    shareApp: '🎄 O\'z archangni bezab, do\'stlaringni sinab ko\'r!',
+    shareCaption: (n) => `${n}ning Yangi yil archasi.\nMeni qanchalik bilasan? Tepaga chiqa olasanmi? ;)`,
+    shareApp: 'O\'z archangni bezab, do\'stlaringni tekshirib ko\'r ;)',
     shareBtn: '🎄 Archaga chiqish', shareAppBtn: '🎄 Archa yasash'
   },
   ru: {
-    start: '🎄 Наряди свою новогоднюю ёлку и отправь друзьям.\nКто знает тебя лучше всех — окажется на самой верхушке! ⭐',
-    startFriend: (n) => `🎄 ${n} приглашает тебя на свою ёлку!\nНасколько хорошо ты знаешь ${n}? Доберёшься до верхушки? ⭐`,
+    start: 'Наряжаешь свою ёлку и кидаешь друзьям.\nКто знает тебя лучше всех, тот и наверху ;)',
+    startFriend: (n) => `${n} зовёт тебя на свою ёлку.\nНасколько хорошо ты знаешь ${n}? Посмотрим ;)`,
     open: '🎄 Открыть ёлку', play: '🎄 Играть',
-    joined: (n, r, s) => s > 0 ? `🎄 ${n} на твоей ёлке: ${s}-я ветка (${s}/10) · ${r}-е место` : `📦 ${n} не попал(а) на ёлку — остался(ась) в коробке (0/10)`,
-    wished: (n, w) => `💌 ${n} повесил(а) пожелание на твою ёлку:\n«${w}»`,
-    see: '🎄 Посмотреть ёлку',
-    shareCaption: (n) => `🎄 Новогодняя ёлка ${n}.\nНасколько хорошо ты меня знаешь? Доберёшься до верхушки? ⭐`,
-    shareApp: '🎄 Наряди свою ёлку и проверь друзей!',
+    joined: (n, r, s) => s > 0 ? `${n} теперь на твоей ёлке: ветка ${s}, ${s}/10. Сейчас ${r}-е место.` : `${n} не попал(а) на ёлку и остался(ась) в коробке. 0/10 ;)`,
+    wished: (n, w) => `${n} повесил(а) пожелание на твою ёлку:\n«${w}»`,
+    see: '🎄 Моя ёлка',
+    shareCaption: (n) => `Новогодняя ёлка ${n}.\nНасколько хорошо ты меня знаешь? Доберёшься до верхушки? ;)`,
+    shareApp: 'Наряди свою ёлку и проверь друзей ;)',
     shareBtn: '🎄 На ёлку', shareAppBtn: '🎄 Сделать ёлку'
   },
   en: {
-    start: '🎄 Decorate your New Year tree and send it to friends.\nWhoever knows you best makes it to the very top! ⭐',
-    startFriend: (n) => `🎄 ${n} invited you to their tree!\nHow well do you know them? Can you reach the top? ⭐`,
+    start: 'you decorate your New Year tree and send it to friends.\nwhoever knows you best ends up on top ;)',
+    startFriend: (n) => `${n} invited you to their tree.\nhow well do you know them? let's see ;)`,
     open: '🎄 Open the tree', play: '🎄 Play',
-    joined: (n, r, s) => s > 0 ? `🎄 ${n} is on your tree: branch ${s} (${s}/10) · #${r}` : `📦 ${n} didn't make it onto your tree — stuck in the box (0/10)`,
-    wished: (n, w) => `💌 ${n} hung a wish on your tree:\n"${w}"`,
-    see: '🎄 See my tree',
-    shareCaption: (n) => `🎄 ${n}'s New Year tree.\nHow well do you know me? Can you reach the top? ⭐`,
-    shareApp: '🎄 Decorate your own tree and test your friends!',
+    joined: (n, r, s) => s > 0 ? `${n} is on your tree: branch ${s}, ${s}/10. #${r} right now.` : `${n} didn't make it onto your tree. stuck in the box, 0/10 ;)`,
+    wished: (n, w) => `${n} hung a wish on your tree:\n"${w}"`,
+    see: '🎄 My tree',
+    shareCaption: (n) => `${n}'s New Year tree.\nhow well do you know me? can you reach the top? ;)`,
+    shareApp: 'decorate your own tree and test your friends ;)',
     shareBtn: '🎄 Get on the tree', shareAppBtn: '🎄 Make a tree'
   }
 };

@@ -249,7 +249,10 @@
     z.onclick = function (e) { var a = e.target.getAttribute('data-z'); if (!a) { return; } S.tap(); haptic(); tree.zoom[a === 'in' ? 'zoomIn' : a === 'out' ? 'zoomOut' : 'reset'](); };
     tree.zoom.onChange(function (zoomed) { z.classList.toggle('zoomed', zoomed); });
     var seen = false; try { seen = localStorage.getItem('archa-zoom-hint') === '1'; localStorage.setItem('archa-zoom-hint', '1'); } catch (e) { seen = true; }
-    if (!seen) { setTimeout(function () { toast(t('zoom.hint')); }, 1500); }
+    if (!seen) {
+      var tip = document.createElement('div'); tip.className = 'zoom-tip'; tip.textContent = t('zoom.hint'); st.appendChild(tip);
+      setTimeout(function () { tip.classList.add('gone'); setTimeout(function () { tip.remove(); }, 600); }, 5000);
+    }
   }
 
   function boardHtml(d) {
