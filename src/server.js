@@ -29,9 +29,10 @@ const T = {
     startFriend: (n) => `${n} seni archasiga chaqirdi.\nUni qanchalik bilasan? Ko'ramiz ;)`,
     open: '🎄 Archani ochish', play: '🎄 O\'ynash',
     joined: (n, r, s) => s > 0 ? `${n} archangga chiqdi: ${s}-shox, ${s}/10. Hozir ${r}-o'rinda.` : `${n} archangga chiqa olmadi, qutida qoldi. 0/10 ;)`,
-    wished: (n, w) => `💌 ${n} archangga tilak ildi:\n«${w}»\n\nJavob yozish uchun shu xabarga reply qil ;)`,
+    wished: (n, w) => `💌 ${n} archangga tilak ildi:\n«${w}»`,
     replied: (n, r) => `💬 ${n} tilagingga javob yozdi:\n«${r}»`,
     replySent: 'Javobing yuborildi.', replyStored: 'Saqlandi. Do\'sting archani ochganda ko\'radi.', seeTree: (n) => `🎄 ${n}ning archasi`,
+    replyBtn: '💬 Javob yozish', replyPrompt: (n) => `${n}ga javobingni yoz 👇`, replyPh: 'Javob…', replyLost: 'Qaysi tilakka javob ekanini topolmadim. Tilak ostidagi «💬 Javob yozish» tugmasini bos.',
     see: '🎄 Archamni ko\'rish',
     shareCaption: (n) => `${n}ning Yangi yil archasi.\nMeni qanchalik bilasan? Tepaga chiqa olasanmi? ;)`,
     shareApp: 'O\'z archangni bezab, do\'stlaringni tekshirib ko\'r ;)',
@@ -42,9 +43,10 @@ const T = {
     startFriend: (n) => `${n} зовёт тебя на свою ёлку.\nНасколько хорошо ты знаешь ${n}? Посмотрим ;)`,
     open: '🎄 Открыть ёлку', play: '🎄 Играть',
     joined: (n, r, s) => s > 0 ? `${n} теперь на твоей ёлке: ветка ${s}, ${s}/10. Сейчас ${r}-е место.` : `${n} не попал(а) на ёлку и остался(ась) в коробке. 0/10 ;)`,
-    wished: (n, w) => `💌 ${n} повесил(а) пожелание на твою ёлку:\n«${w}»\n\nЧтобы ответить, сделай reply на это сообщение ;)`,
+    wished: (n, w) => `💌 ${n} повесил(а) пожелание на твою ёлку:\n«${w}»`,
     replied: (n, r) => `💬 ${n} ответил(а) на твоё пожелание:\n«${r}»`,
     replySent: 'Ответ отправлен.', replyStored: 'Сохранено. Друг увидит, когда откроет ёлку.', seeTree: (n) => `🎄 Ёлка ${n}`,
+    replyBtn: '💬 Ответить', replyPrompt: (n) => `Напиши ответ для ${n} 👇`, replyPh: 'Ответ…', replyLost: 'Не понял, на какое пожелание это ответ. Нажми «💬 Ответить» под пожеланием.',
     see: '🎄 Моя ёлка',
     shareCaption: (n) => `Новогодняя ёлка ${n}.\nНасколько хорошо ты меня знаешь? Доберёшься до верхушки? ;)`,
     shareApp: 'Наряди свою ёлку и проверь друзей ;)',
@@ -55,9 +57,10 @@ const T = {
     startFriend: (n) => `${n} invited you to their tree.\nhow well do you know them? let's see ;)`,
     open: '🎄 Open the tree', play: '🎄 Play',
     joined: (n, r, s) => s > 0 ? `${n} is on your tree: branch ${s}, ${s}/10. #${r} right now.` : `${n} didn't make it onto your tree. stuck in the box, 0/10 ;)`,
-    wished: (n, w) => `💌 ${n} hung a wish on your tree:\n"${w}"\n\nreply to this message to answer ;)`,
+    wished: (n, w) => `💌 ${n} hung a wish on your tree:\n"${w}"`,
     replied: (n, r) => `💬 ${n} replied to your wish:\n"${r}"`,
     replySent: 'reply sent.', replyStored: 'saved. your friend will see it when they open the tree.', seeTree: (n) => `🎄 ${n}'s tree`,
+    replyBtn: '💬 Reply', replyPrompt: (n) => `write your reply to ${n} 👇`, replyPh: 'reply…', replyLost: 'not sure which wish this is for. tap «💬 Reply» under the wish.',
     see: '🎄 My tree',
     shareCaption: (n) => `${n}'s New Year tree.\nhow well do you know me? can you reach the top? ;)`,
     shareApp: 'decorate your own tree and test your friends ;)',
@@ -153,7 +156,11 @@ async function notifyOwner(playId) {
 async function notifyWish(treeId, name, wish, playId) {
   const t = await ownerFor(treeId);
   if (!t || !t.can_notify) { return; }
-  const r = await sendOwner(t, L(t.lang).wished(name, wish));
+  const tx = L(t.lang);
+  const r = await tg.call('sendMessage', { chat_id: t.owner_id, text: tx.wished(name, wish), reply_markup: { inline_keyboard: [
+    [{ text: tx.replyBtn, callback_data: `r:${playId}` }],
+    [{ text: tx.see, web_app: { url: `${APP_URL}/?t=${t.code}` } }]
+  ] } });
   if (r && r.ok && playId) { await q('UPDATE plays SET wish_msg_id=$2 WHERE id=$1', [playId, r.result.message_id]); }
 }
 
@@ -510,18 +517,48 @@ async function telegramPhoto(imageId) {
 }
 
 // ── bot webhook ──────────────────────────────────────────────────────────────
+/** "💬 Javob yozish" under a wish: the bot opens a reply field addressed to that friend. */
+async function onCallback(cb) {
+  const m = /^r:(\d+)$/.exec(cb.data || '');
+  await tg.call('answerCallbackQuery', { callback_query_id: cb.id });
+  if (!m || !cb.from) { return; }
+  const p = (await q(`SELECT p.id, p.name, u.lang FROM plays p JOIN trees t ON t.id=p.tree_id JOIN users u ON u.id=t.owner_id
+                      WHERE p.id=$1 AND t.owner_id=$2 AND t.deleted_at IS NULL`, [Number(m[1]), cb.from.id])).rows[0];
+  if (!p) { return; }
+  const tx = L(p.lang);
+  const r = await tg.call('sendMessage', { chat_id: cb.from.id, text: tx.replyPrompt(p.name.split(' ')[0]), reply_markup: { force_reply: true, input_field_placeholder: tx.replyPh } });
+  if (r.ok) { await q('UPDATE plays SET reply_prompt_id=$2 WHERE id=$1', [p.id, r.result.message_id]); }
+}
+
+/** Which wish a Telegram reply is answering: the wish message, the reply prompt, or (older messages) the wish text itself. */
+async function wishFor(ownerId, replied) {
+  const byId = (await q(`SELECT p.id FROM plays p JOIN trees t ON t.id=p.tree_id
+                         WHERE t.owner_id=$1 AND (p.wish_msg_id=$2 OR p.reply_prompt_id=$2) ORDER BY p.id DESC LIMIT 1`, [ownerId, replied.message_id])).rows[0];
+  if (byId) { return byId.id; }
+  const text = String(replied.text || '');
+  if (!text) { return null; }
+  const byText = (await q(`SELECT p.id FROM plays p JOIN trees t ON t.id=p.tree_id
+                           WHERE t.owner_id=$1 AND p.wish IS NOT NULL AND position(p.wish in $2) > 0 ORDER BY length(p.wish) DESC, p.id DESC LIMIT 1`, [ownerId, text])).rows[0];
+  return byText ? byText.id : null;
+}
+
 async function onUpdate(u) {
+  if (u.callback_query) { return onCallback(u.callback_query); }
   const msg = u.message;
   if (!msg || !msg.text || !msg.from) { return; }
   const name = clean(msg.from.first_name || 'Friend', NAME_MAX);
   const saved = await q(`INSERT INTO users (id, first_name, username, lang, can_notify) VALUES ($1,$2,$3,$4,TRUE)
            ON CONFLICT (id) DO UPDATE SET can_notify=TRUE RETURNING lang`, [msg.from.id, name, msg.from.username || null, langOf(msg.from.language_code)]);
   const tx = L(saved.rows[0].lang);
-  if (msg.reply_to_message && !/^\//.test(msg.text)) {
-    const w = (await q(`SELECT p.id FROM plays p JOIN trees t ON t.id=p.tree_id WHERE p.wish_msg_id=$1 AND t.owner_id=$2 ORDER BY p.id DESC LIMIT 1`, [msg.reply_to_message.message_id, msg.from.id])).rows[0];
-    if (w) {
-      const delivered = await saveReply(w.id, msg.from.id, msg.text).catch((e) => { console.warn('[reply]', e.message); return null; });
+  if (msg.reply_to_message && !/^\//.test(msg.text) && msg.reply_to_message.from && msg.reply_to_message.from.is_bot) {
+    const playId = await wishFor(msg.from.id, msg.reply_to_message);
+    if (playId) {
+      const delivered = await saveReply(playId, msg.from.id, msg.text).catch((e) => { console.warn('[reply]', e.message); return null; });
       if (delivered !== null) { await tg.call('sendMessage', { chat_id: msg.chat.id, text: delivered ? tx.replySent : tx.replyStored, reply_to_message_id: msg.message_id }); }
+      return;
+    }
+    if (/💌|tilak|пожелани|wish/i.test(String(msg.reply_to_message.text || ''))) {
+      await tg.call('sendMessage', { chat_id: msg.chat.id, text: tx.replyLost, reply_to_message_id: msg.message_id });
       return;
     }
   }
@@ -619,7 +656,7 @@ async function setupBot() {
     BOT_USERNAME = meInfo.result.username;
   }
   if (!WEBHOOK_SECRET || !/^https:/.test(APP_URL)) { return; }
-  const r = await tg.call('setWebhook', { url: `${APP_URL}/bot/${WEBHOOK_SECRET}`, secret_token: WEBHOOK_SECRET, allowed_updates: ['message'] });
+  const r = await tg.call('setWebhook', { url: `${APP_URL}/bot/${WEBHOOK_SECRET}`, secret_token: WEBHOOK_SECRET, allowed_updates: ['message', 'callback_query'] });
   console.log('[bot] webhook', r.ok ? 'set' : r.description);
   await tg.call('setChatMenuButton', { menu_button: { type: 'web_app', text: '🎄 Archa', web_app: { url: `${APP_URL}/` } } });
   await tg.call('setMyCommands', { commands: [{ command: 'start', description: '🎄 Archani ochish' }] });
