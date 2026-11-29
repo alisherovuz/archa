@@ -29,6 +29,7 @@
     answer: function (c, i, o) { return http('POST', '/api/trees/' + c + '/answer', { i: i, o: o }); },
     wish: function (c, text) { return http('POST', '/api/trees/' + c + '/wish', { text: text }); },
     del: function (c) { return http('DELETE', '/api/trees/' + c); },
+    reply: function (c, playId, text) { return http('POST', '/api/trees/' + c + '/reply', { playId: playId, text: text }); },
     setAnswers: function (c, a) { return http('POST', '/api/trees/' + c + '/answers', { answers: a }); },
     image: function (data) { return http('POST', '/api/image', { data: data }); },
     share: function (b) { return http('POST', '/api/share', b); }
@@ -260,7 +261,7 @@
     return '<div class="board">' + d.board.map(function (r) {
       var medal = r.rank === 1 ? '👑' : r.rank === 2 ? '🥈' : r.rank === 3 ? '🥉' : r.rank;
       return '<div class="prow' + (r.you ? ' you' : '') + '" data-id="' + r.id + '"><span class="rk">' + medal + '</span><span class="nm">' + esc(r.name) + (r.you ? ' (' + t('you') + ')' : '') + '</span>' +
-        (r.hasWish ? '<span class="wi">💌</span>' : '') + '<span class="sc">' + r.score + '/10</span></div>';
+        (r.hasWish ? '<span class="wi">' + (r.reply ? '💬' : '💌') + '</span>' : '') + '<span class="sc">' + r.score + '/10</span></div>';
     }).join('') + '</div>';
   }
   function bindBoard(p, d) {
@@ -290,9 +291,21 @@
     m.innerHTML = '<div class="sheet"><div class="big-ball">' + zoneEm + '</div><h2>' + esc(pl.name) + '</h2>' +
       '<p class="score-big">' + t(pl.score ? 'r.score' : 'r.scoreBox', { s: pl.score, r: pl.rank }) + '</p>' +
       (pl.wish ? '<div class="wish">💌 ' + esc(pl.wish) + '</div>' : (d.isOwner && !pl.hasWish ? '<p class="small">' + t('noWish') + '</p>' : '')) +
+      (pl.reply ? '<div class="wish reply">💬 ' + esc(pl.reply) + '</div>' : '') +
+      (d.isOwner && pl.wish ? '<textarea class="input" id="rp" maxlength="300" placeholder="' + esc(t(pl.reply ? 'reply.again' : 'reply.ph', { n: pl.name.split(' ')[0] })) + '" style="height:76px"></textarea><div style="height:10px"></div><button class="btn" id="rps">' + t('reply.send') + '</button><div style="height:10px"></div>' : '') +
       '<button class="btn green" id="ok">OK</button></div>';
     m.onclick = function (e) { if (e.target === m || e.target.id === 'ok') { m.remove(); } };
     document.body.appendChild(m);
+    var rps = $('#rps', m);
+    if (rps) {
+      rps.onclick = function () {
+        var text = $('#rp', m).value.trim(); if (!text) { $('#rp', m).focus(); return; }
+        rps.disabled = true;
+        api.reply(d.tree.code, pl.id, text).then(function (r) {
+          pl.reply = text; S.bell(8); haptic('ok'); toast(t(r.delivered ? 'reply.sent' : 'reply.stored')); m.remove();
+        }).catch(function (e) { rps.disabled = false; fail(e); });
+      };
+    }
   }
 
   // ── owner ─────────────────────────────────────────────────────────────────
@@ -538,7 +551,11 @@
 
   function wishBox(d) {
     var box = $('#wishBox'); if (!box) { return; }
-    if (d.you.wish) { box.innerHTML = '<div class="wish-done">💌 ' + esc(d.you.wish) + '</div>'; return; }
+    if (d.you.wish) {
+      box.innerHTML = '<div class="wish-done">💌 ' + esc(d.you.wish) + '</div>' +
+        (d.you.reply ? '<div class="wish-done reply"><b>' + esc(t('reply.from', { n: d.tree.ownerName })) + '</b><br>' + esc(d.you.reply) + '</div>' : '');
+      return;
+    }
     if (d.you.wishSkipped) { return; }
     box.innerHTML = '<label class="lbl" for="wish">' + t('wish.title', { n: esc(d.tree.ownerName) }) + '</label>' +
       '<textarea class="input" id="wish" maxlength="120" placeholder="' + esc(t('wish.ph')) + '"></textarea><div class="counter" id="cnt">0/120</div>' +
@@ -549,6 +566,7 @@
       this.disabled = true;
       api.wish(d.tree.code, text).then(function () {
         d.you.wish = text; S.bell(8); haptic('ok'); toast(t('wish.sent')); wishBox(d);
+        askNotify();
       }).catch(fail);
     };
     $('#wk').onclick = function () { d.you.wishSkipped = true; box.innerHTML = ''; api.wish(d.tree.code, ''); };

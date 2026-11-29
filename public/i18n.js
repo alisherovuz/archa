@@ -33,6 +33,7 @@
       'story.badge': 'Yangi yil · 2027', 'story.count': '{c} ta do\'stim archamda. Sen-chi?', 'story.empty': 'Archam hali bo\'sh. Birinchi bo\'l ;)', 'story.cta': 'Sen ham chiq 👇', 'story.caption': 'Archamda sening joying qayerda? ;)',
       'zoom.hint': 'Ismlarni ko\'rish uchun ikki barmoq bilan kattalashtir yoki ikki marta bos',
       'group.star': 'Yulduz tagida · 10/10', 'group.title': '{n}-shoxda', 'rescored': '{n} javoblarini o\'zgartirdi, shuning uchun ballar qaytadan sanaldi.',
+      'reply.ph': '{n}ga javob yoz…', 'reply.again': 'Yana yozish mumkin, eskisi almashadi', 'reply.send': 'Javob yuborish', 'reply.sent': 'Javobing yuborildi', 'reply.stored': 'Saqlandi. Archani ochganda ko\'radi', 'reply.from': '{n} javobi:',
       'trust': '🔒 Bepul. Obuna ham, ro\'yxatdan o\'tish ham shart emas.',
       'demo': 'Demo rejim, Telegram\'dan tashqarida', 'shareFallback': 'Havola nusxalandi. Do\'stlaringga tashla.'
     },
@@ -68,6 +69,7 @@
       'story.badge': 'Новый год · 2027', 'story.count': 'На моей ёлке уже {c} друзей. А ты?', 'story.empty': 'Ёлка пока пустая. Будь первым ;)', 'story.cta': 'Залезай тоже 👇', 'story.caption': 'Где твоё место на моей ёлке? ;)',
       'zoom.hint': 'Чтобы рассмотреть имена, разведи два пальца или нажми дважды',
       'group.star': 'Под звездой · 10/10', 'group.title': 'На {n}-й ветке', 'rescored': '{n} изменил(а) ответы, поэтому баллы пересчитаны.',
+      'reply.ph': 'Ответь {n}…', 'reply.again': 'Можно написать заново, старый ответ заменится', 'reply.send': 'Ответить', 'reply.sent': 'Ответ отправлен', 'reply.stored': 'Сохранено. Увидит, когда откроет ёлку', 'reply.from': 'Ответ {n}:',
       'trust': '🔒 Бесплатно. Без подписок и регистрации.',
       'demo': 'Демо-режим, вне Telegram', 'shareFallback': 'Ссылка скопирована. Кинь друзьям.'
     },
@@ -103,6 +105,7 @@
       'story.badge': 'New Year · 2027', 'story.count': '{c} friends are on my tree. you?', 'story.empty': 'my tree is still empty. be the first ;)', 'story.cta': 'get on it 👇', 'story.caption': 'where\'s your spot on my tree? ;)',
       'zoom.hint': 'pinch with two fingers or double-tap to see the names',
       'group.star': 'Under the star · 10/10', 'group.title': 'On branch {n}', 'rescored': '{n} changed their answers, so scores were recounted.',
+      'reply.ph': 'reply to {n}…', 'reply.again': 'write again to replace your reply', 'reply.send': 'Send reply', 'reply.sent': 'reply sent', 'reply.stored': 'saved. they\'ll see it when they open the tree', 'reply.from': '{n} replied:',
       'trust': '🔒 free. no subscription, no sign-up.',
       'demo': 'demo mode, outside Telegram', 'shareFallback': 'link copied. send it to your friends.'
     }

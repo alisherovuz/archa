@@ -29,7 +29,9 @@ const T = {
     startFriend: (n) => `${n} seni archasiga chaqirdi.\nUni qanchalik bilasan? Ko'ramiz ;)`,
     open: '🎄 Archani ochish', play: '🎄 O\'ynash',
     joined: (n, r, s) => s > 0 ? `${n} archangga chiqdi: ${s}-shox, ${s}/10. Hozir ${r}-o'rinda.` : `${n} archangga chiqa olmadi, qutida qoldi. 0/10 ;)`,
-    wished: (n, w) => `${n} archangga tilak ildi:\n«${w}»`,
+    wished: (n, w) => `💌 ${n} archangga tilak ildi:\n«${w}»\n\nJavob yozish uchun shu xabarga reply qil ;)`,
+    replied: (n, r) => `💬 ${n} tilagingga javob yozdi:\n«${r}»`,
+    replySent: 'Javobing yuborildi.', replyStored: 'Saqlandi. Do\'sting archani ochganda ko\'radi.', seeTree: (n) => `🎄 ${n}ning archasi`,
     see: '🎄 Archamni ko\'rish',
     shareCaption: (n) => `${n}ning Yangi yil archasi.\nMeni qanchalik bilasan? Tepaga chiqa olasanmi? ;)`,
     shareApp: 'O\'z archangni bezab, do\'stlaringni tekshirib ko\'r ;)',
@@ -40,7 +42,9 @@ const T = {
     startFriend: (n) => `${n} зовёт тебя на свою ёлку.\nНасколько хорошо ты знаешь ${n}? Посмотрим ;)`,
     open: '🎄 Открыть ёлку', play: '🎄 Играть',
     joined: (n, r, s) => s > 0 ? `${n} теперь на твоей ёлке: ветка ${s}, ${s}/10. Сейчас ${r}-е место.` : `${n} не попал(а) на ёлку и остался(ась) в коробке. 0/10 ;)`,
-    wished: (n, w) => `${n} повесил(а) пожелание на твою ёлку:\n«${w}»`,
+    wished: (n, w) => `💌 ${n} повесил(а) пожелание на твою ёлку:\n«${w}»\n\nЧтобы ответить, сделай reply на это сообщение ;)`,
+    replied: (n, r) => `💬 ${n} ответил(а) на твоё пожелание:\n«${r}»`,
+    replySent: 'Ответ отправлен.', replyStored: 'Сохранено. Друг увидит, когда откроет ёлку.', seeTree: (n) => `🎄 Ёлка ${n}`,
     see: '🎄 Моя ёлка',
     shareCaption: (n) => `Новогодняя ёлка ${n}.\nНасколько хорошо ты меня знаешь? Доберёшься до верхушки? ;)`,
     shareApp: 'Наряди свою ёлку и проверь друзей ;)',
@@ -51,7 +55,9 @@ const T = {
     startFriend: (n) => `${n} invited you to their tree.\nhow well do you know them? let's see ;)`,
     open: '🎄 Open the tree', play: '🎄 Play',
     joined: (n, r, s) => s > 0 ? `${n} is on your tree: branch ${s}, ${s}/10. #${r} right now.` : `${n} didn't make it onto your tree. stuck in the box, 0/10 ;)`,
-    wished: (n, w) => `${n} hung a wish on your tree:\n"${w}"`,
+    wished: (n, w) => `💌 ${n} hung a wish on your tree:\n"${w}"\n\nreply to this message to answer ;)`,
+    replied: (n, r) => `💬 ${n} replied to your wish:\n"${r}"`,
+    replySent: 'reply sent.', replyStored: 'saved. your friend will see it when they open the tree.', seeTree: (n) => `🎄 ${n}'s tree`,
     see: '🎄 My tree',
     shareCaption: (n) => `${n}'s New Year tree.\nhow well do you know me? can you reach the top? ;)`,
     shareApp: 'decorate your own tree and test your friends ;)',
@@ -123,7 +129,7 @@ async function getTree(code) {
 
 /** The ranked board: score desc, then whoever finished first. */
 async function board(treeId) {
-  const r = await q(`SELECT p.id, p.user_id, p.name, p.score, p.wish, p.finished_at FROM plays p
+  const r = await q(`SELECT p.id, p.user_id, p.name, p.score, p.wish, p.reply, p.finished_at FROM plays p
                      WHERE p.tree_id=$1 AND p.finished_at IS NOT NULL ORDER BY p.score DESC, p.finished_at ASC`, [treeId]);
   return r.rows.map((p, i) => ({ ...p, rank: i + 1 }));
 }
@@ -144,9 +150,29 @@ async function notifyOwner(playId) {
   const me = rows.find((x) => Number(x.user_id) === Number(p.user_id));
   await sendOwner(t, L(t.lang).joined(p.name, me ? me.rank : rows.length, p.score));
 }
-async function notifyWish(treeId, name, wish) {
+async function notifyWish(treeId, name, wish, playId) {
   const t = await ownerFor(treeId);
-  if (t && t.can_notify) { await sendOwner(t, L(t.lang).wished(name, wish)); }
+  if (!t || !t.can_notify) { return; }
+  const r = await sendOwner(t, L(t.lang).wished(name, wish));
+  if (r && r.ok && playId) { await q('UPDATE plays SET wish_msg_id=$2 WHERE id=$1', [playId, r.result.message_id]); }
+}
+
+const REPLY_MAX = 300;
+/** The owner answers a wish: saved on the play, sent to the friend if the bot may message them. Returns whether it was delivered. */
+async function saveReply(playId, ownerId, text) {
+  const p = (await q(`SELECT p.id, p.user_id, p.name, p.wish, t.code, t.owner_name, t.owner_id, u.lang, u.can_notify
+                      FROM plays p JOIN trees t ON t.id=p.tree_id JOIN users u ON u.id=p.user_id
+                      WHERE p.id=$1 AND t.deleted_at IS NULL`, [playId])).rows[0];
+  if (!p || Number(p.owner_id) !== Number(ownerId)) { throw new HttpError(403, 'not your tree'); }
+  if (!p.wish) { throw new HttpError(400, 'no wish to reply to'); }
+  const reply = clean(text, REPLY_MAX);
+  if (!reply) { throw new HttpError(400, 'empty reply'); }
+  await q('UPDATE plays SET reply=$2, replied_at=now() WHERE id=$1', [p.id, reply]);
+  log({ id: Number(ownerId), name: p.owner_name }, 'wish_reply', p.code, { to: p.name, text: reply });
+  if (!p.can_notify) { return false; }
+  const tx = L(p.lang);
+  const r = await tg.call('sendMessage', { chat_id: p.user_id, text: tx.replied(p.owner_name, reply), reply_markup: { inline_keyboard: [[{ text: tx.seeTree(p.owner_name), web_app: { url: `${APP_URL}/?t=${p.code}` } }]] } });
+  return !!r.ok;
 }
 
 // ── API ──────────────────────────────────────────────────────────────────────
@@ -213,7 +239,7 @@ route('GET', '/api/trees/:code', async (req, m) => {
   const t = await getTree(m.code);
   const isOwner = Number(t.owner_id) === me.id;
   const rows = await board(t.id);
-  const mine = (await q('SELECT answers, score, finished_at, wish FROM plays WHERE tree_id=$1 AND user_id=$2', [t.id, me.id])).rows[0];
+  const mine = (await q('SELECT answers, score, finished_at, wish, reply FROM plays WHERE tree_id=$1 AND user_id=$2', [t.id, me.id])).rows[0];
   const rescored = !!(mine && mine.finished_at && t.edited_at && t.edited_at > mine.finished_at);
   const meRow = rows.find((r) => Number(r.user_id) === me.id);
   log(me, isOwner ? 'tree_view_own' : 'tree_view', t.code, { owner: t.owner_name, players: rows.length });
@@ -221,10 +247,11 @@ route('GET', '/api/trees/:code', async (req, m) => {
     tree: { code: t.code, ownerName: t.owner_name, lang: t.lang, questions: t.questions.map((x) => x.q), mine: isOwner ? t.questions.map((x) => x.a) : undefined },
     isOwner,
     link: deepLink(t.code),
-    you: mine ? { progress: mine.answers.length, answers: mine.answers, score: mine.score, finished: !!mine.finished_at, wish: mine.wish, rank: meRow ? meRow.rank : null, rescored } : null,
+    you: mine ? { progress: mine.answers.length, answers: mine.answers, score: mine.score, finished: !!mine.finished_at, wish: mine.wish, reply: mine.reply, rank: meRow ? meRow.rank : null, rescored } : null,
     board: rows.map((r) => ({
       id: r.id, name: r.name, score: r.score, rank: r.rank, you: Number(r.user_id) === me.id,
-      hasWish: !!r.wish, wish: isOwner || Number(r.user_id) === me.id ? r.wish : undefined
+      hasWish: !!r.wish, wish: isOwner || Number(r.user_id) === me.id ? r.wish : undefined,
+      reply: isOwner || Number(r.user_id) === me.id ? r.reply : undefined
     }))
   };
 });
@@ -277,9 +304,20 @@ route('POST', '/api/trees/:code/wish', async (req, m) => {
   const t = await getTree(m.code);
   const wish = clean(body.text, WISH_MAX) || null;
   if (!wish) { return { ok: true }; }
-  const r = await q(`UPDATE plays SET wish=$3 WHERE tree_id=$1 AND user_id=$2 AND finished_at IS NOT NULL AND wish IS NULL RETURNING name`, [t.id, me.id, wish]);
-  if (r.rows[0]) { log(me, 'wish', t.code, { owner: t.owner_name, text: wish }); notifyWish(t.id, r.rows[0].name, wish).catch((e) => console.warn('[notify]', e.message)); }
+  const r = await q(`UPDATE plays SET wish=$3 WHERE tree_id=$1 AND user_id=$2 AND finished_at IS NOT NULL AND wish IS NULL RETURNING id, name`, [t.id, me.id, wish]);
+  if (r.rows[0]) { log(me, 'wish', t.code, { owner: t.owner_name, text: wish }); notifyWish(t.id, r.rows[0].name, wish, r.rows[0].id).catch((e) => console.warn('[notify]', e.message)); }
   return { ok: !!r.rows[0] };
+});
+
+route('POST', '/api/trees/:code/reply', async (req, m) => {
+  const me = await auth(req);
+  const body = await readBody(req);
+  const t = await getTree(m.code);
+  if (Number(t.owner_id) !== me.id) { throw new HttpError(403, 'not yours'); }
+  const pl = (await q('SELECT id FROM plays WHERE id=$1 AND tree_id=$2', [Number(body.playId), t.id])).rows[0];
+  if (!pl) { throw new HttpError(404, 'no such player'); }
+  const delivered = await saveReply(pl.id, me.id, body.text);
+  return { ok: true, delivered };
 });
 
 // the owner changes their own answers: same questions, every friend re-scored against the new answers
@@ -479,6 +517,14 @@ async function onUpdate(u) {
   const saved = await q(`INSERT INTO users (id, first_name, username, lang, can_notify) VALUES ($1,$2,$3,$4,TRUE)
            ON CONFLICT (id) DO UPDATE SET can_notify=TRUE RETURNING lang`, [msg.from.id, name, msg.from.username || null, langOf(msg.from.language_code)]);
   const tx = L(saved.rows[0].lang);
+  if (msg.reply_to_message && !/^\//.test(msg.text)) {
+    const w = (await q(`SELECT p.id FROM plays p JOIN trees t ON t.id=p.tree_id WHERE p.wish_msg_id=$1 AND t.owner_id=$2 ORDER BY p.id DESC LIMIT 1`, [msg.reply_to_message.message_id, msg.from.id])).rows[0];
+    if (w) {
+      const delivered = await saveReply(w.id, msg.from.id, msg.text).catch((e) => { console.warn('[reply]', e.message); return null; });
+      if (delivered !== null) { await tg.call('sendMessage', { chat_id: msg.chat.id, text: delivered ? tx.replySent : tx.replyStored, reply_to_message_id: msg.message_id }); }
+      return;
+    }
+  }
   const isAdmin = ADMIN_IDS.has(String(msg.from.id));
   const adminRow = [{ text: '📊 Admin panel', web_app: { url: `${APP_URL}/?admin=1` } }];
   if (isAdmin && /^\/admin\b/.test(msg.text)) {
