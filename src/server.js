@@ -406,8 +406,8 @@ route('GET', '/api/admin/stats', async (req) => {
       (SELECT count(*) FROM plays WHERE finished_at IS NOT NULL)::int AS plays_finished,
       (SELECT count(*) FROM plays WHERE wish IS NOT NULL)::int AS wishes,
       (SELECT round(avg(score)::numeric, 1) FROM plays WHERE finished_at IS NOT NULL) AS avg_score,
-      (SELECT count(*) FROM events WHERE type='share')::int AS shares,
-      (SELECT count(*) FROM events WHERE type='story')::int AS stories,
+      (SELECT count(DISTINCT user_id) FROM events WHERE type='share')::int AS shares,
+      (SELECT count(DISTINCT user_id) FROM events WHERE type='story')::int AS stories,
       (SELECT count(*) FROM users WHERE can_notify)::int AS can_notify`);
   const today = await one(`SELECT
       (SELECT count(*) FROM users WHERE ${DAY('created_at')} = ${TODAY})::int AS new_users,
