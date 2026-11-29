@@ -31,7 +31,8 @@
         '<path d="M12 0 L18 10 L12 20 L16 10 Z" fill="#fff6e5"/><path d="M18 0 L24 10 L18 20 L22 10 Z" fill="#2fbf8f"/>' +
         '<path d="M24 0 L18 10 L24 20 Z" fill="#d93b3b" opacity=".8"/>' +
       '</pattern>' +
-      '<clipPath id="ballClip"><circle r="10"/></clipPath>';
+      '<clipPath id="ballClip"><circle r="10"/></clipPath>' +
+      '<filter id="ballShadow" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="0" dy="2.5" stdDeviation="2.2" flood-color="#06140c" flood-opacity=".55"/></filter>';
     return d;
   }
 
@@ -221,13 +222,14 @@
     el('line', { x1: 0, y1: -r - 9, x2: 0, y2: -r - 2, stroke: '#d9c58a', 'stroke-width': 1 }, g);
     if (opts.you) { el('circle', { r: r + 5, class: 'xball-ring', fill: 'none', stroke: '#fff6c2', 'stroke-width': 2.5 }, g); }
     el('rect', { x: -r * 0.28, y: -r - 4, width: r * 0.56, height: 5, rx: 1.5, fill: '#f5b82e', stroke: '#9c6b10', 'stroke-width': .8 }, g);
-    el('circle', { r: r, fill: ballGrad(svg, 'bg' + cols[0].slice(1), cols[0], cols[1]), stroke: shade(cols[1], .8), 'stroke-width': 1 }, g);
+    el('circle', { r: r, fill: ballGrad(svg, 'bg' + cols[0].slice(1), cols[0], cols[1]), stroke: '#fff8e6', 'stroke-width': Math.max(1, r * 0.09).toFixed(2), filter: r >= 9 ? 'url(#ballShadow)' : null }, g);
     el('ellipse', { cx: -r * 0.38, cy: -r * 0.42, rx: r * 0.22, ry: r * 0.32, fill: '#fff', opacity: '.55', transform: 'rotate(-25 ' + (-r * 0.38) + ' ' + (-r * 0.42) + ')' }, g);
     var name = String(opts.name || '').trim();
-    var max = r >= 14 ? 9 : r >= 9 ? 7 : 6;
+    if (name.charAt(0) !== '+') { name = name.split(/\s+/)[0]; } // first name on the glass; the full name is one tap away
+    var max = r >= 18 ? 10 : r >= 14 ? 9 : r >= 9 ? 7 : 6;
     if (name.length > max) { name = name.slice(0, max - 1) + '…'; }
-    var fs = Math.min(r * 0.62, (2 * r * 0.86) / Math.max(2.2, name.length * 0.6));
-    var t = el('text', { y: (fs * 0.36).toFixed(1), 'text-anchor': 'middle', 'font-size': fs.toFixed(1), 'font-weight': 800, fill: '#fff', stroke: 'rgba(0,0,0,.35)', 'stroke-width': .6, 'paint-order': 'stroke', 'font-family': 'Nunito, system-ui, sans-serif' }, g);
+    var fs = Math.min(r * 0.62, (2 * r * 0.9) / Math.max(2.2, name.length * 0.58));
+    var t = el('text', { y: (fs * 0.36).toFixed(1), 'text-anchor': 'middle', 'font-size': fs.toFixed(1), 'font-weight': 900, fill: '#fff', stroke: 'rgba(0,0,0,.45)', 'stroke-width': (fs * 0.1).toFixed(2), 'paint-order': 'stroke', 'font-family': 'Nunito, system-ui, sans-serif' }, g);
     t.textContent = name;
     if (opts.crown) { el('text', { y: -r - 7, 'text-anchor': 'middle', 'font-size': 11 }, g).textContent = '👑'; }
     return g;
@@ -335,7 +337,8 @@
         opts2 = opts2 || {};
         ballLayer.textContent = '';
         ballLayer.style.opacity = opts2.dim ? '.45' : '';
-        var crowd = players.length, R = 15;
+        var crowd = players.length, R = crowd <= 6 ? 23 : crowd <= 14 ? 19 : crowd <= 30 ? 16 : 15;
+        decoLayer.classList.toggle('quiet', crowd > 0);
         var where = {}, radius = {}, byTier = {}, groups = [];
         players.forEach(function (p) { var n = Math.max(0, Math.min(10, p.score)); (byTier[n] = byTier[n] || []).push(p); });
         Object.keys(byTier).forEach(function (n) {
@@ -383,7 +386,7 @@
       },
       /** The player's own bauble during the quiz: starts by the pot, climbs one string per right answer. */
       climber: function (name, start) {
-        var R = 16, tier = start || 0, g = null;
+        var R = 20, tier = start || 0, g = null;
         // climbs up its own lane on the right, so it passes the (faded) friends instead of covering them
         function pos(n) { if (n <= 0) { return [CX, 476]; } if (n >= 10) { return [CX, 104]; } var y = tierY(n) + R + 3; return [CX + Math.max(0, w(y) - R - 12) * 0.62, y]; }
         function draw(n, at) {

@@ -214,3 +214,7 @@ i.u { background: var(--gold2); } i.p { background: var(--green); }
 .zoom button { width: 40px; height: 40px; border-radius: 12px; background: rgba(11,26,51,.72); color: #fff; font-size: 20px; font-weight: 900; backdrop-filter: blur(6px); border: 1px solid rgba(255,255,255,.18); }
 .zoom .zr { display: none; }
 .zoom.zoomed .zr { display: block; background: var(--gold2); color: #3a2400; }
+
+/* once friends are on the tree, the owner's own decorations step back */
+.xdecos { transition: opacity .6s; }
+.xdecos.quiet { opacity: .5; }
