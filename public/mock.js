@@ -1,0 +1,66 @@
+// Demo backend (no server, no Telegram): lets anyone try both sides of the game in a browser.
+(function (root) {
+  var Q = root.QUESTIONS;
+  var trees = {}, uid = 1, pid = 100;
+  var ME = { id: 1, name: 'Nurbek', lang: (navigator.language || 'uz').slice(0, 2) === 'ru' ? 'ru' : 'uz', canNotify: true };
+  var myTree = null;
+  function rnd(n) { return Math.floor(Math.random() * n); }
+  function pick(ids) { return ids.map(function (id) { return { q: id, a: rnd(Q.optionCount(id)) }; }); }
+  function ids10() { return Q.list.map(function (q) { return q.id; }).sort(function () { return Math.random() - .5; }).slice(0, 10); }
+  var FRIENDS = [['Aziz', 10, 'Yangi yilda hamma orzularing ushalsin! 🎆'], ['Malika', 8, 'Eng zo\'r do\'stimsan, shunday qol ❤️'], ['Jasur', 7, null], ['Dilnoza', 6, 'Ko\'proq sayohat qil ✈️'], ['Sardor', 5, null], ['Kamola', 3, 'Keyingi safar 10/10 qilaman 😅'], ['Bekzod', 2, null]];
+  function seed(code, n) {
+    trees[code].plays = FRIENDS.slice(0, n).map(function (f, i) { return { id: pid++, user: 1000 + i, name: f[0], score: f[1], wish: f[2], answers: [], finished: Date.now() - (n - i) * 60000 }; });
+  }
+  // a friend's tree to play on
+  var friendCode = 'demoMalika';
+  trees[friendCode] = { code: friendCode, owner: 2, ownerName: 'Malika', lang: 'uz', questions: pick(ids10()), plays: [] };
+  seed(friendCode, 5); trees[friendCode].plays = trees[friendCode].plays.filter(function (p) { return p.name !== 'Malika'; });
+  function zone(rank, s) { return rank === 1 && s >= 9 ? 'star' : s >= 7 ? 'upper' : s >= 5 ? 'lower' : 'box'; }
+  function board(t) {
+    return t.plays.filter(function (p) { return p.finished; }).sort(function (a, b) { return b.score - a.score || a.finished - b.finished; })
+      .map(function (p, i) { return { p: p, rank: i + 1, zone: zone(i + 1, p.score) }; });
+  }
+  function view(t) {
+    var isOwner = t.owner === ME.id, rows = board(t);
+    var mine = t.plays.filter(function (p) { return p.user === ME.id; })[0];
+    var meRow = rows.filter(function (r) { return r.p.user === ME.id; })[0];
+    return {
+      tree: { code: t.code, ownerName: t.ownerName, lang: t.lang, questions: t.questions.map(function (x) { return x.q; }) },
+      isOwner: isOwner, link: 'https://t.me/archa_bot/archa?startapp=' + t.code,
+      you: mine ? { progress: mine.answers.length, answers: mine.answers, score: mine.score, finished: !!mine.finished, wish: mine.wish, rank: meRow && meRow.rank, zone: meRow && meRow.zone } : null,
+      board: rows.map(function (r) { return { id: r.p.id, name: r.p.name, score: r.p.score, rank: r.rank, zone: r.zone, you: r.p.user === ME.id, hasWish: !!r.p.wish, wish: isOwner || r.p.user === ME.id ? r.p.wish : undefined }; })
+    };
+  }
+  function ok(v) { return new Promise(function (r) { setTimeout(function () { r(JSON.parse(JSON.stringify(v))); }, 120); }); }
+  function err(s) { var e = new Error('x'); e.status = s; return Promise.reject(e); }
+  root.ArchaMock = {
+    friendCode: friendCode,
+    me: function () { return ok({ user: ME, tree: myTree, bot: 'archa_bot', link: 'https://t.me/archa_bot/archa' }); },
+    notifyOk: function () { return ok({ ok: true }); },
+    create: function (b) {
+      var code = 'demo' + (uid++);
+      trees[code] = { code: code, owner: ME.id, ownerName: b.name, lang: b.lang, questions: b.answers, plays: [] };
+      seed(code, 7); myTree = code; return ok({ code: code });
+    },
+    tree: function (c) { return trees[c] ? ok(view(trees[c])) : err(404); },
+    start: function (c) {
+      var t = trees[c]; if (!t) { return err(404); } if (t.owner === ME.id) { return err(403); }
+      var p = t.plays.filter(function (x) { return x.user === ME.id; })[0];
+      if (!p) { p = { id: pid++, user: ME.id, name: ME.name, score: 0, answers: [], wish: null, finished: 0 }; t.plays.push(p); }
+      return ok({ questions: t.questions.map(function (x) { return x.q; }), progress: p.answers.length, finished: !!p.finished });
+    },
+    answer: function (c, i, o) {
+      var t = trees[c], p = t.plays.filter(function (x) { return x.user === ME.id; })[0];
+      if (!p || p.finished || p.answers.length !== i) { return err(409); }
+      var right = t.questions[i].a, correct = o === right;
+      p.answers.push(o); if (correct) { p.score++; }
+      var out = { correct: correct, right: right };
+      if (p.answers.length === 10) { p.finished = Date.now(); var v = view(t); out.result = { score: v.you.score, rank: v.you.rank, zone: v.you.zone, total: v.board.length }; }
+      return ok(out);
+    },
+    wish: function (c, text) { var p = trees[c].plays.filter(function (x) { return x.user === ME.id; })[0]; if (p && !p.wish && text) { p.wish = text; } return ok({ ok: true }); },
+    del: function (c) { delete trees[c]; myTree = null; return ok({ ok: true }); },
+    image: function () { return ok({ id: 'demo', url: '' }); },
+    share: function () { return err(501); }
+  };
+})(window);

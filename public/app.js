@@ -1,0 +1,465 @@
+// Archa Mini App: home → decorate (10 questions) → share; friend: invite → 10 guesses → bauble on the tree → wish.
+(function () {
+  var TG = window.Telegram && window.Telegram.WebApp;
+  var tg = TG && TG.initData ? TG : null;
+  var t = I18N.t, S = ArchaSound;
+  var app = document.getElementById('app');
+  var me = null, current = null, tree = null, cardCache = {};
+
+  // ── API ────────────────────────────────────────────────────────────────────
+  function http(method, url, body) {
+    var h = { 'content-type': 'application/json' };
+    if (tg) { h['x-init-data'] = tg.initData; }
+    else {
+      var dev = new URLSearchParams(location.search).get('dev');
+      if (dev) { h['x-dev-user'] = encodeURIComponent(JSON.stringify({ id: Number(dev), first_name: new URLSearchParams(location.search).get('name') || ('Dev' + dev), language_code: new URLSearchParams(location.search).get('lang') || 'uz' })); }
+    }
+    return fetch(url, { method: method, headers: h, body: body ? JSON.stringify(body) : undefined }).then(function (r) {
+      return r.json().then(function (j) { if (!r.ok) { var e = new Error(j.error || 'error'); e.status = r.status; throw e; } return j; });
+    });
+  }
+  var api = window.ARCHA_DEMO ? window.ArchaMock : {
+    me: function () { return http('POST', '/api/me'); },
+    notifyOk: function () { return http('POST', '/api/notify-ok'); },
+    create: function (b) { return http('POST', '/api/trees', b); },
+    tree: function (c) { return http('GET', '/api/trees/' + c); },
+    start: function (c) { return http('POST', '/api/trees/' + c + '/start'); },
+    answer: function (c, i, o) { return http('POST', '/api/trees/' + c + '/answer', { i: i, o: o }); },
+    wish: function (c, text) { return http('POST', '/api/trees/' + c + '/wish', { text: text }); },
+    del: function (c) { return http('DELETE', '/api/trees/' + c); },
+    image: function (data) { return http('POST', '/api/image', { data: data }); },
+    share: function (b) { return http('POST', '/api/share', b); }
+  };
+
+  // ── small helpers ─────────────────────────────────────────────────────────
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function $(sel, root) { return (root || document).querySelector(sel); }
+  function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function haptic(kind) { try { if (tg && tg.HapticFeedback) { if (kind === 'ok' || kind === 'error') { tg.HapticFeedback.notificationOccurred(kind === 'ok' ? 'success' : 'error'); } else { tg.HapticFeedback.impactOccurred(kind || 'light'); } } } catch (e) {} }
+  function toast(msg) { var d = document.createElement('div'); d.className = 'toast'; d.textContent = msg; document.body.appendChild(d); setTimeout(function () { d.remove(); }, 2400); }
+  function splitEmoji(s) {
+    var m = /^(.*?)\s*((?:\p{Extended_Pictographic}|\p{Emoji_Component}|‍|️)+)$/u.exec(s);
+    if (!m || !m[1]) { return { em: m ? m[2] : '', tx: m ? '' : s }; }
+    return { em: m[2], tx: m[1] };
+  }
+  function shuffle(a) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var x = a[i]; a[i] = a[j]; a[j] = x; } return a; }
+  function qText(id, name) {
+    var q = QUESTIONS.text(id, I18N.get(), '\u0000');
+    return { q: esc(q.q).split('\u0000').join('<em>' + esc(name) + '</em>'), o: q.o };
+  }
+  function back(fn) {
+    if (!tg || !tg.BackButton) { return; }
+    tg.BackButton.offClick(back._fn || function () {});
+    if (fn) { back._fn = fn; tg.BackButton.onClick(fn); tg.BackButton.show(); } else { tg.BackButton.hide(); }
+  }
+
+  // ── frame: top chips, the stage with the tree, the cream panel ────────────
+  function frame(mode, opts) {
+    opts = opts || {};
+    document.body.className = 'mode-' + mode;
+    app.innerHTML =
+      '<div class="top"><div class="chips"><button class="chip" id="lang">🌐 ' + I18N.get().toUpperCase() + '</button></div>' +
+      '<div class="chips"><button class="chip round" id="snd">' + (S.isMuted() ? '🔇' : '🔊') + '</button></div></div>' +
+      '<div class="stage" id="stage">' + (opts.title ? '<div class="tree-title">' + opts.title + '</div>' : '') + (opts.hero ? '<div class="hero-title">' + opts.hero + '</div>' : '') + '<div class="verdict" id="verdict"></div></div>' +
+      '<div class="panel"><div class="inner fade-in" id="panel"></div></div>';
+    $('#lang').onclick = function () {
+      var order = ['uz', 'ru', 'en'], next = order[(order.indexOf(I18N.get()) + 1) % 3];
+      I18N.set(next); try { localStorage.setItem('archa-lang', next); } catch (e) {}
+      haptic(); if (current) { current(); }
+    };
+    $('#snd').onclick = function () { this.textContent = S.toggle() ? '🔇' : '🔊'; };
+    tree = ArchaTree.create($('#stage'), opts.tree || {});
+    return $('#panel');
+  }
+  function verdict(ok) {
+    var v = $('#verdict'); if (!v) { return; }
+    v.className = 'verdict ' + (ok ? 'ok' : 'no'); v.textContent = t(ok ? 'right' : 'wrong');
+    void v.offsetWidth; v.classList.add('show');
+  }
+  function fail(e) {
+    console.error(e);
+    if (e && e.status === 404) { return notFound(); }
+    toast(t('error'));
+  }
+
+  // ── home ──────────────────────────────────────────────────────────────────
+  function home() {
+    current = home; back(null);
+    var p = frame('home', { hero: t('home.title') });
+    tree.lightAll(140); setTimeout(function () { tree.star(true); }, 1500);
+    p.innerHTML = '<p class="sub">' + t('home.sub') + '</p>' +
+      '<button class="btn" id="go">' + t('home.cta') + '</button><p class="small">' + t('home.time') + '</p>' +
+      '<div class="steps">' + [1, 2, 3].map(function (i) { return '<div class="step"><i>' + i + '</i><div><b>' + t('s' + i) + '</b><span>' + t('s' + i + 'd') + '</span></div></div>'; }).join('') + '</div>' +
+      (window.ARCHA_DEMO ? '<button class="link" id="demoFriend">' + ({ uz: 'Do\'st sifatida o\'ynab ko\'rish →', ru: 'Попробовать как друг →', en: 'Try it as a friend →' })[I18N.get()] + '</button>' : '');
+    $('#go').onclick = function () { S.unlock(); S.tap(); haptic(); createName(); };
+    if ($('#demoFriend')) { $('#demoFriend').onclick = function () { S.unlock(); openTree(window.ArchaMock.friendCode); }; }
+  }
+
+  // ── create: name, then 10 questions, each hangs a decoration ──────────────
+  var draft = null;
+  function createName() {
+    current = createName; back(home);
+    var p = frame('quiz');
+    p.innerHTML = '<label class="lbl" for="nm">' + t('name.label') + '</label>' +
+      '<input class="input" id="nm" maxlength="24" autocomplete="off" enterkeyhint="next" value="' + esc((draft && draft.name) || me.user.name) + '">' +
+      '<div style="height:16px"></div><button class="btn" id="next">' + t('name.next') + '</button>';
+    var go = function () {
+      var name = $('#nm').value.trim().slice(0, 24);
+      if (!name) { $('#nm').focus(); return; }
+      var ids = shuffle(QUESTIONS.list.map(function (q) { return q.id; }));
+      draft = { name: name, ids: ids.slice(0, 10), pool: ids.slice(10), answers: [] };
+      S.tap(); haptic(); createAsk(0);
+    };
+    $('#next').onclick = go;
+    $('#nm').onkeydown = function (e) { if (e.key === 'Enter') { go(); } };
+  }
+
+  function createAsk(i) {
+    current = function () { createAsk(i); }; back(home);
+    var p = frame('quiz');
+    for (var k = 0; k < i; k++) { tree.decorate(k, false); tree.light(k + 1, true); }
+    var id = draft.ids[i], q = qText(id, draft.name);
+    p.innerHTML = '<div class="ribbon">' + t('create.badge', { i: i + 1 }) + '</div>' +
+      '<div class="qtext">' + q.q + '</div>' + optsHtml(q.o) +
+      '<p class="small">' + t('create.hint') + '</p>' +
+      (draft.pool.length ? '<button class="link" id="swap">' + t('create.swap') + '</button>' : '');
+    bindOpts(p, function (o, btn) {
+      $('.opts', p).classList.add('locked'); btn.classList.add('is-picked');
+      draft.answers[i] = { q: id, a: o };
+      S.bell(i + 1); haptic('medium');
+      tree.decorate(i, true);
+      setTimeout(function () { tree.lightSeq(i + 1); }, 420);
+      setTimeout(function () { if (i < 9) { createAsk(i + 1); } else { createFinish(); } }, 1250);
+    });
+    if ($('#swap')) {
+      $('#swap').onclick = function () { draft.pool.push(draft.ids[i]); draft.ids[i] = draft.pool.shift(); S.tap(); createAsk(i); };
+    }
+  }
+
+  function optsHtml(options) {
+    return '<div class="opts n' + options.length + '">' + options.map(function (o, k) {
+      var s = splitEmoji(o);
+      return '<button class="opt' + (s.tx ? '' : ' only') + '" data-o="' + k + '"><span class="em">' + esc(s.em) + '</span>' + (s.tx ? '<span class="tx">' + esc(s.tx) + '</span>' : '') + '</button>';
+    }).join('') + '</div>';
+  }
+  function bindOpts(p, fn) {
+    [].forEach.call(p.querySelectorAll('.opt'), function (b) { b.onclick = function () { S.unlock(); fn(Number(b.getAttribute('data-o')), b); }; });
+  }
+
+  function createFinish() {
+    current = null; back(null);
+    var p = frame('full');
+    tree.decorateAll();
+    p.innerHTML = '<h2>' + t('create.done') + '</h2><p class="sub">' + t('create.done2') + '</p>';
+    tree.lightAll(90);
+    setTimeout(function () { tree.star(true); S.star(); haptic('ok'); tree.sparkle(180, 44); }, 1000);
+    var saved = api.create({ name: draft.name, lang: I18N.get(), answers: draft.answers });
+    Promise.all([saved, wait(2600)]).then(function (r) {
+      me.tree = r[0].code; draft = null;
+      askNotify();
+      ownerView(me.tree);
+    }).catch(function (e) {
+      if (e.status === 409) { return api.me().then(function (m) { me = m; ownerView(me.tree); }); }
+      fail(e);
+      p.innerHTML += '<button class="btn" id="retry">↻</button>';
+      $('#retry').onclick = createFinish;
+    });
+  }
+
+  function askNotify() {
+    if (!tg || me.user.canNotify || !tg.requestWriteAccess) { return; }
+    try { tg.requestWriteAccess(function (ok) { if (ok) { me.user.canNotify = true; api.notifyOk(); } }); } catch (e) {}
+  }
+
+  // ── a tree link: owner view, friend invite, or the friend's result ─────────
+  function openTree(code) {
+    app.innerHTML = '<div class="loading">' + t('loading') + '</div>';
+    return api.tree(code).then(function (d) {
+      if (d.isOwner) { return ownerView(code, d); }
+      if (d.you && d.you.finished) { return friendResult(d, false); }
+      friendInvite(d);
+    }).catch(fail);
+  }
+
+  function notFound() {
+    current = notFound; back(null);
+    var p = frame('home', { hero: '🤷' });
+    p.innerHTML = '<p class="sub">' + t('notfound') + '</p><button class="btn" id="go">' + (me.tree ? t('cta.mine') : t('cta.make')) + '</button>';
+    $('#go').onclick = function () { if (me.tree) { ownerView(me.tree); } else { createName(); } };
+  }
+
+  function fullTree(d, opts) {
+    opts = opts || {};
+    tree.lightAll(opts.stagger || 0); tree.star(true);
+    tree.decorateAll();
+    return tree.placeFriends(d.board, { onTap: function (pl) { showPlayer(pl, d); }, skip: opts.skip });
+  }
+
+  function boardHtml(d) {
+    if (!d.board.length) { return '<div class="empty">' + t('owner.empty') + '</div>'; }
+    return '<div class="board">' + d.board.map(function (r) {
+      var medal = r.rank === 1 ? '👑' : r.rank === 2 ? '🥈' : r.rank === 3 ? '🥉' : r.rank;
+      return '<div class="prow' + (r.you ? ' you' : '') + '" data-id="' + r.id + '"><span class="rk">' + medal + '</span><span class="nm">' + esc(r.name) + (r.you ? ' (' + t('you') + ')' : '') + '</span>' +
+        (r.hasWish ? '<span class="wi">💌</span>' : '') + '<span class="sc">' + r.score + '/10</span></div>';
+    }).join('') + '</div>';
+  }
+  function bindBoard(p, d) {
+    [].forEach.call(p.querySelectorAll('.prow'), function (row) {
+      row.onclick = function () { var id = Number(row.getAttribute('data-id')); var pl = d.board.filter(function (x) { return x.id === id; })[0]; if (pl) { showPlayer(pl, d); } };
+    });
+  }
+
+  function showPlayer(pl, d) {
+    S.pop(); haptic();
+    var zoneEm = { star: '👑', upper: '🔴', lower: '🟢', box: '📦' }[pl.zone] || '🎄';
+    var m = document.createElement('div'); m.className = 'modal';
+    m.innerHTML = '<div class="sheet"><div class="big-ball">' + zoneEm + '</div><h2>' + esc(pl.name) + '</h2>' +
+      '<p class="score-big">' + t('r.score', { s: pl.score, r: pl.rank }) + '</p>' +
+      (pl.wish ? '<div class="wish">💌 ' + esc(pl.wish) + '</div>' : (d.isOwner && !pl.hasWish ? '<p class="small">' + t('noWish') + '</p>' : '')) +
+      '<button class="btn green" id="ok">OK</button></div>';
+    m.onclick = function (e) { if (e.target === m || e.target.id === 'ok') { m.remove(); } };
+    document.body.appendChild(m);
+  }
+
+  // ── owner ─────────────────────────────────────────────────────────────────
+  function ownerView(code, data) {
+    back(null);
+    var load = data ? Promise.resolve(data) : api.tree(code);
+    return load.then(function (d) {
+      current = function () { ownerView(code, d); };
+      var p = frame('full', { title: esc(t('owner.title', { n: d.tree.ownerName })) });
+      fullTree(d);
+      p.innerHTML = '<button class="btn" id="share">' + t('owner.share') + '</button>' +
+        '<div class="row"><button class="btn green" id="story">' + t('owner.story') + '</button><button class="btn green" id="copy">' + t('owner.copy') + '</button></div>' +
+        '<div class="board-title">' + t('owner.board') + '</div>' + boardHtml(d) +
+        '<button class="link" id="down">' + t('owner.down') + '</button>';
+      bindBoard(p, d);
+      $('#share').onclick = function () { S.tap(); haptic(); shareTree(d); };
+      $('#story').onclick = function () { S.tap(); haptic(); storyTree(d); };
+      $('#copy').onclick = function () { copyLink(d.link); };
+      $('#down').onclick = function () { confirmDown(code); };
+    }).catch(fail);
+  }
+
+  function copyLink(link) {
+    var done = function () { toast(t('copied')); haptic('ok'); };
+    if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(link).then(done, function () { toast(link); }); }
+    else { toast(link); }
+  }
+
+  function confirmDown(code) {
+    var m = document.createElement('div'); m.className = 'modal';
+    m.innerHTML = '<div class="sheet"><div class="big-ball">🎄</div><p class="sub" style="font-size:17px;color:var(--ink)">' + t('down.confirm') + '</p>' +
+      '<button class="btn green" id="keep">' + t('down.keep') + '</button><div style="height:12px"></div><button class="btn red" id="yes">' + t('down.yes') + '</button></div>';
+    m.onclick = function (e) { if (e.target === m || e.target.id === 'keep') { m.remove(); } };
+    document.body.appendChild(m);
+    $('#yes', m).onclick = function () {
+      api.del(code).then(function () { m.remove(); me.tree = null; cardCache = {}; home(); }).catch(fail);
+    };
+  }
+
+  // ── sharing: a picture card → Telegram's share sheet / Stories ─────────────
+  function cardFor(d, story) {
+    var key = (story ? 's' : 'p') + d.tree.code + ':' + d.board.length;
+    if (cardCache[key]) { return Promise.resolve(cardCache[key]); }
+    return renderCard(d, story).then(function (data) { return api.image(data); }).then(function (img) { cardCache[key] = img; return img; });
+  }
+
+  function renderCard(d, story) {
+    var Wc = 1080, Hc = story ? 1920 : 1350;
+    var svg = tree.svg.cloneNode(true);
+    svg.querySelectorAll('.xfx').forEach(function (n) { n.remove(); });
+    var top = story ? 340 : 210, avail = (Hc - (story ? 210 : 130)) - top - 20;
+    var th = avail, tw = th * ArchaTree.W / ArchaTree.H;
+    svg.setAttribute('width', tw); svg.setAttribute('height', th);
+    svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    var xml = new XMLSerializer().serializeToString(svg);
+    return new Promise(function (resolve, reject) {
+      var img = new Image();
+      img.onload = function () {
+        var c = document.createElement('canvas'); c.width = Wc; c.height = Hc;
+        var x = c.getContext('2d');
+        var g = x.createRadialGradient(Wc / 2, 0, 50, Wc / 2, Hc * .3, Hc);
+        g.addColorStop(0, '#1d3a66'); g.addColorStop(.45, '#13294d'); g.addColorStop(1, '#0b1a33');
+        x.fillStyle = g; x.fillRect(0, 0, Wc, Hc);
+        for (var i = 0; i < 90; i++) { x.fillStyle = 'rgba(255,255,255,' + (0.3 + Math.random() * .6) + ')'; x.beginPath(); x.arc(Math.random() * Wc, Math.random() * Hc, Math.random() * 3 + 1, 0, 7); x.fill(); }
+        x.textAlign = 'center'; x.fillStyle = '#fff';
+        var ty = story ? 210 : 120;
+        x.font = '900 ' + (story ? 72 : 64) + 'px Nunito, system-ui, sans-serif';
+        x.fillText(t('owner.title', { n: d.tree.ownerName }), Wc / 2, ty, Wc - 100);
+        x.fillStyle = '#ffc93c'; x.font = '800 ' + (story ? 46 : 40) + 'px Nunito, system-ui, sans-serif';
+        x.fillText(t('storyText'), Wc / 2, ty + (story ? 80 : 66), Wc - 100);
+        x.drawImage(img, (Wc - tw) / 2, top, tw, th);
+        x.fillStyle = 'rgba(255,255,255,.14)';
+        var pw = 520, ph = 84, px = (Wc - pw) / 2, py = Hc - (story ? 190 : 120);
+        x.beginPath(); if (x.roundRect) { x.roundRect(px, py, pw, ph, 42); } else { x.rect(px, py, pw, ph); } x.fill();
+        x.fillStyle = '#fff'; x.font = '900 40px Nunito, system-ui, sans-serif'; x.fillText('@' + (me.bot || 'archa_bot'), Wc / 2, py + 56);
+        resolve(c.toDataURL('image/jpeg', story ? .8 : .85));
+      };
+      img.onerror = reject;
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(xml);
+    });
+  }
+
+  function shareTree(d) {
+    if (!tg) { return copyLink(d.link); }
+    var btn = $('#share'); if (btn) { btn.disabled = true; }
+    cardFor(d, false).catch(function () { return null; }).then(function (img) {
+      return api.share({ code: d.tree.code, imageId: img && img.id, lang: I18N.get() });
+    }).then(function (s) {
+      if (tg.shareMessage) { tg.shareMessage(s.id); }
+      else { tg.openTelegramLink('https://t.me/share/url?url=' + encodeURIComponent(s.link) + '&text=' + encodeURIComponent(s.text)); }
+    }).catch(function () {
+      tg.openTelegramLink('https://t.me/share/url?url=' + encodeURIComponent(d.link) + '&text=' + encodeURIComponent(t('storyText')));
+    }).then(function () { if (btn) { btn.disabled = false; } });
+  }
+
+  function storyTree(d) {
+    if (!tg || !tg.shareToStory) { return copyLink(d.link); }
+    var btn = $('#story'); if (btn) { btn.disabled = true; }
+    cardFor(d, true).then(function (img) {
+      var params = { text: (t('storyText') + ' ' + d.link).slice(0, 200) };
+      var u = tg.initDataUnsafe && tg.initDataUnsafe.user;
+      if (u && u.is_premium) { params.widget_link = { url: d.link, name: '🎄 Archa' }; }
+      tg.shareToStory(img.url, params);
+    }).catch(fail).then(function () { if (btn) { btn.disabled = false; } });
+  }
+
+  // ── friend ────────────────────────────────────────────────────────────────
+  function friendInvite(d) {
+    current = function () { friendInvite(d); }; back(null);
+    var p = frame('full', { title: esc(t('owner.title', { n: d.tree.ownerName })) });
+    fullTree(d, { stagger: 80 });
+    var top = d.board[0];
+    p.innerHTML = '<h2>' + t('friend.invite', { n: esc(d.tree.ownerName) }) + '</h2>' +
+      '<p class="sub">' + t('friend.sub', { n: esc(d.tree.ownerName) }) + '</p>' +
+      '<p class="top-holder">' + (top ? t('friend.top', { p: esc(top.name) }) : t('friend.nobody')) + '</p>' +
+      '<button class="btn" id="go">' + t('friend.start') + '</button>';
+    $('#go').onclick = function () {
+      S.unlock(); S.tap(); haptic();
+      api.start(d.tree.code).then(function (s) {
+        if (s.finished) { return openTree(d.tree.code); }
+        friendAsk(d, s.questions, s.progress, []);
+      }).catch(function (e) { if (e.status === 403) { return ownerView(d.tree.code); } fail(e); });
+    };
+  }
+
+  function friendAsk(d, qs, i, marks) {
+    current = function () { friendAsk(d, qs, i, marks); }; back(null);
+    var p = frame('quiz');
+    for (var k = 0; k < i; k++) { if (marks[k] === 'ok') { tree.light(k + 1, true); } }
+    var q = qText(qs[i], d.tree.ownerName);
+    p.innerHTML = '<div class="ribbon">' + t('q.badge', { i: i + 1 }) + '</div>' +
+      '<div class="progress">' + qs.map(function (_, k) { return '<span class="' + (k < i ? (marks[k] || 'cur') : k === i ? 'cur' : '') + '"></span>'; }).join('') + '</div>' +
+      '<div class="qtext">' + q.q + '</div>' + optsHtml(q.o);
+    bindOpts(p, function (o, btn) {
+      var box = $('.opts', p); box.classList.add('locked'); btn.classList.add('is-picked'); S.tap(); haptic();
+      Promise.all([api.answer(d.tree.code, i, o), wait(480)]).then(function (r) {
+        var res = r[0]; btn.classList.remove('is-picked');
+        if (res.correct) {
+          btn.classList.add('is-right'); verdict(true); S.right(i + 1); haptic('ok');
+          tree.lightSeq(i + 1); tree.punch(); marks[i] = 'ok';
+        } else {
+          btn.classList.add('is-wrong'); verdict(false); S.wrong(); haptic('error');
+          var right = box.querySelector('[data-o="' + res.right + '"]'); if (right) { right.classList.add('is-right'); }
+          [].forEach.call(box.querySelectorAll('.opt'), function (b) { if (b !== btn && b !== right) { b.classList.add('is-dim'); } });
+          tree.fizzle(i + 1); tree.shake(); marks[i] = 'no';
+        }
+        var dots = p.querySelectorAll('.progress span'); if (dots[i]) { dots[i].className = marks[i]; }
+        return wait(1350).then(function () {
+          if (res.result) { return api.tree(d.tree.code).then(function (d2) { friendResult(d2, true); }); }
+          friendAsk(d, qs, i + 1, marks);
+        });
+      }).catch(function (e) { if (e.status === 409) { return openTree(d.tree.code); } fail(e); box.classList.remove('locked'); btn.classList.remove('is-picked'); });
+    });
+  }
+
+  function friendResult(d, animate) {
+    current = function () { friendResult(d, false); }; back(null);
+    var you = d.you, n = esc(d.tree.ownerName);
+    var p = frame('full', { title: esc(t('owner.title', { n: d.tree.ownerName })) });
+    var mine = d.board.filter(function (r) { return r.you; })[0];
+    var placed = fullTree(d, { skip: animate && mine ? mine.id : null });
+    if (animate && mine) {
+      setTimeout(function () { S.whoosh(); }, 300);
+      setTimeout(function () {
+        tree.flyBauble(mine, placed.where[mine.id], placed.r, function () {
+          if (mine.zone === 'star') { S.star(); haptic('ok'); tree.sparkle(180, 44); } else if (mine.zone === 'box') { S.wrong(); } else { S.pop(); haptic('ok'); }
+          fullTree(d);
+        });
+      }, 350);
+    }
+    var z = you.zone || 'box';
+    p.innerHTML = '<h2>' + t('r.' + z) + '</h2><p class="sub">' + t('r.' + z + 'Sub', { n: n }) + '</p>' +
+      '<p class="score-big">' + t('r.score', { s: you.score, r: you.rank }) + '</p>' +
+      '<div id="wishBox"></div>' +
+      '<div class="cta-box"><p>' + t('cta.own') + '</p><button class="btn" id="own">' + (me.tree ? t('cta.mine') : t('cta.make')) + '</button></div>' +
+      '<div class="board-title">' + t('owner.board') + '</div>' + boardHtml(d);
+    bindBoard(p, d);
+    $('#own').onclick = function () { S.tap(); haptic(); if (me.tree) { ownerView(me.tree); } else { createName(); } };
+    wishBox(d);
+  }
+
+  function wishBox(d) {
+    var box = $('#wishBox'); if (!box) { return; }
+    if (d.you.wish) { box.innerHTML = '<div class="wish-done">💌 ' + esc(d.you.wish) + '</div>'; return; }
+    if (d.you.wishSkipped) { return; }
+    box.innerHTML = '<label class="lbl" for="wish">' + t('wish.title', { n: esc(d.tree.ownerName) }) + '</label>' +
+      '<textarea class="input" id="wish" maxlength="120" placeholder="' + esc(t('wish.ph')) + '"></textarea><div class="counter" id="cnt">0/120</div>' +
+      '<div class="row" style="margin-top:0"><button class="btn green" id="ws">' + t('wish.send') + '</button></div><button class="link" id="wk">' + t('wish.skip') + '</button>';
+    $('#wish').oninput = function () { $('#cnt').textContent = this.value.length + '/120'; };
+    $('#ws').onclick = function () {
+      var text = $('#wish').value.trim(); if (!text) { $('#wish').focus(); return; }
+      this.disabled = true;
+      api.wish(d.tree.code, text).then(function () {
+        d.you.wish = text; S.bell(8); haptic('ok'); toast(t('wish.sent')); wishBox(d);
+      }).catch(fail);
+    };
+    $('#wk').onclick = function () { d.you.wishSkipped = true; box.innerHTML = ''; api.wish(d.tree.code, ''); };
+  }
+
+  // ── sky, snow, boot ───────────────────────────────────────────────────────
+  function sky() {
+    var s = document.getElementById('sky'), h = '<div class="moon"></div><div class="hills"></div>';
+    for (var i = 0; i < 40; i++) { h += '<div class="tw" style="left:' + (Math.random() * 100).toFixed(1) + '%;top:' + (Math.random() * 55).toFixed(1) + '%;animation-delay:' + (-Math.random() * 3).toFixed(2) + 's"></div>'; }
+    s.innerHTML = h;
+  }
+  function snow() {
+    var c = document.getElementById('snow'), x = c.getContext('2d'), flakes = [], dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { return; }
+    function size() { c.width = innerWidth * dpr; c.height = innerHeight * dpr; }
+    size(); addEventListener('resize', size);
+    for (var i = 0; i < 70; i++) { flakes.push({ x: Math.random(), y: Math.random(), r: Math.random() * 2.2 + .6, s: Math.random() * .4 + .2, d: Math.random() * 6.28 }); }
+    (function frame() {
+      x.clearRect(0, 0, c.width, c.height); x.fillStyle = 'rgba(255,255,255,.85)';
+      flakes.forEach(function (f) {
+        f.y += f.s * .0022; f.d += .01; f.x += Math.sin(f.d) * .0005;
+        if (f.y > 1.02) { f.y = -.02; f.x = Math.random(); }
+        x.beginPath(); x.arc(f.x * c.width, f.y * c.height, f.r * dpr, 0, 7); x.fill();
+      });
+      requestAnimationFrame(frame);
+    })();
+  }
+
+  function boot() {
+    sky(); snow();
+    if (tg) {
+      tg.ready(); tg.expand();
+      try { tg.setHeaderColor('#0b1a33'); tg.setBackgroundColor('#0b1a33'); if (tg.disableVerticalSwipes) { tg.disableVerticalSwipes(); } } catch (e) {}
+    }
+    if (window.ARCHA_DEMO) { var dt = document.createElement('div'); dt.className = 'demo-tag'; dt.textContent = I18N.t('demo'); document.body.appendChild(dt); }
+    var param = (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || new URLSearchParams(location.search).get('t');
+    api.me().then(function (m) {
+      me = m;
+      var saved = null; try { saved = localStorage.getItem('archa-lang'); } catch (e) {}
+      I18N.set(saved || m.user.lang);
+      if (param && /^[A-Za-z0-9]{4,12}$/.test(param)) { return openTree(param); }
+      if (m.tree) { return ownerView(m.tree); }
+      home();
+    }).catch(function (e) {
+      I18N.set('uz');
+      app.innerHTML = '<div class="loading">' + (e.status === 401 ? 'Telegram ichida oching 🎄 · Open in Telegram' : t('error')) + '</div>';
+    });
+  }
+  boot();
+})();

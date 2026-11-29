@@ -1,0 +1,348 @@
+// Archa: "Where's your spot on my New Year tree?" — Telegram Mini App server + bot webhook.
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const { migrate, q } = require('./db');
+const tg = require('./telegram');
+const QUESTIONS = require('../public/questions.js');
+
+const PORT = Number(process.env.PORT || 3000);
+const APP_URL = (process.env.APP_URL || `http://localhost:${PORT}`).replace(/\/$/, '');
+const BOT_USERNAME = process.env.BOT_USERNAME || 'archa_bot';
+const APP_SHORT_NAME = process.env.APP_SHORT_NAME || 'archa';
+const WEBHOOK_SECRET = process.env.WEBHOOK_SECRET || '';
+const DEV_AUTH = process.env.DEV_AUTH === '1';
+const PUBLIC = path.join(__dirname, '..', 'public');
+const ROUNDS = 10;
+const NAME_MAX = 24;
+const WISH_MAX = 120;
+const NOTIFY_DELAY_MS = 90 * 1000;
+
+// ── server-side texts (bot messages) ─────────────────────────────────────────
+const T = {
+  uz: {
+    start: '🎄 Yangi yil archangni bezab, do\'stlaringga yubor.\nKim seni eng yaxshi bilsa — o\'sha archaning tepasiga chiqadi! ⭐',
+    startFriend: (n) => `🎄 ${n} seni archasiga taklif qildi!\nUni qanchalik bilasan? Tepaga chiqa olasanmi? ⭐`,
+    open: '🎄 Archani ochish', play: '🎄 O\'ynash',
+    joined: (n, r, s) => `🎄 ${n} archangga chiqdi — ${r}-o'rin! (${s}/10)`,
+    wish: 'Tilagi bor 💌 — bezakni bosib o\'qi.',
+    see: '🎄 Archamni ko\'rish',
+    shareCaption: (n) => `🎄 ${n}ning Yangi yil archasi.\nMeni qanchalik bilasan? Archamning tepasiga chiqa olasanmi? ⭐`,
+    shareApp: '🎄 O\'z archangni bezab, do\'stlaringni sinab ko\'r!',
+    shareBtn: '🎄 Archaga chiqish', shareAppBtn: '🎄 Archa yasash'
+  },
+  ru: {
+    start: '🎄 Наряди свою новогоднюю ёлку и отправь друзьям.\nКто знает тебя лучше всех — окажется на самой верхушке! ⭐',
+    startFriend: (n) => `🎄 ${n} приглашает тебя на свою ёлку!\nНасколько хорошо ты знаешь ${n}? Доберёшься до верхушки? ⭐`,
+    open: '🎄 Открыть ёлку', play: '🎄 Играть',
+    joined: (n, r, s) => `🎄 ${n} теперь на твоей ёлке — ${r}-е место! (${s}/10)`,
+    wish: 'Оставил(а) пожелание 💌 — нажми на игрушку.',
+    see: '🎄 Посмотреть ёлку',
+    shareCaption: (n) => `🎄 Новогодняя ёлка ${n}.\nНасколько хорошо ты меня знаешь? Доберёшься до верхушки? ⭐`,
+    shareApp: '🎄 Наряди свою ёлку и проверь друзей!',
+    shareBtn: '🎄 На ёлку', shareAppBtn: '🎄 Сделать ёлку'
+  },
+  en: {
+    start: '🎄 Decorate your New Year tree and send it to friends.\nWhoever knows you best makes it to the very top! ⭐',
+    startFriend: (n) => `🎄 ${n} invited you to their tree!\nHow well do you know them? Can you reach the top? ⭐`,
+    open: '🎄 Open the tree', play: '🎄 Play',
+    joined: (n, r, s) => `🎄 ${n} is on your tree — #${r}! (${s}/10)`,
+    wish: 'They left a wish 💌 — tap their bauble to read it.',
+    see: '🎄 See my tree',
+    shareCaption: (n) => `🎄 ${n}'s New Year tree.\nHow well do you know me? Can you reach the top? ⭐`,
+    shareApp: '🎄 Decorate your own tree and test your friends!',
+    shareBtn: '🎄 Get on the tree', shareAppBtn: '🎄 Make a tree'
+  }
+};
+const L = (lang) => T[lang] || T.uz;
+const langOf = (code) => (code && /^ru|^be|^kk|^ky|^tg/.test(code) ? 'ru' : code && /^uz/.test(code) ? 'uz' : code ? 'en' : 'uz');
+const deepLink = (code) => `https://t.me/${BOT_USERNAME}/${APP_SHORT_NAME}` + (code ? `?startapp=${code}` : '');
+const clean = (s, max) => String(s || '').replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, max);
+
+// ── helpers ──────────────────────────────────────────────────────────────────
+class HttpError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
+
+function send(res, status, body, headers = {}) {
+  const data = typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body);
+  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers });
+  res.end(data);
+}
+
+function readBody(req, limit = 1.2e6) {
+  return new Promise((resolve, reject) => {
+    let size = 0; const chunks = [];
+    req.on('data', (c) => { size += c.length; if (size > limit) { reject(new HttpError(413, 'too large')); req.destroy(); } else { chunks.push(c); } });
+    req.on('end', () => { try { resolve(chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}); } catch (e) { reject(new HttpError(400, 'bad json')); } });
+    req.on('error', reject);
+  });
+}
+
+function newCode() {
+  const abc = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const bytes = crypto.randomBytes(7);
+  return [...bytes].map((b) => abc[b % abc.length]).join('');
+}
+
+/** Authenticates the Mini App user from initData (or a dev header when DEV_AUTH=1) and upserts them. */
+async function auth(req) {
+  let user = null;
+  const v = tg.validateInitData(req.headers['x-init-data']);
+  if (v) { user = v.user; }
+  else if (DEV_AUTH && req.headers['x-dev-user']) {
+    try { user = JSON.parse(decodeURIComponent(req.headers['x-dev-user'])); } catch (e) { user = null; }
+  }
+  if (!user || !user.id) { throw new HttpError(401, 'unauthorized'); }
+  const name = clean([user.first_name, user.last_name].filter(Boolean).join(' ') || user.username || 'Friend', NAME_MAX);
+  const lang = langOf(user.language_code);
+  await q(`INSERT INTO users (id, first_name, username, lang) VALUES ($1,$2,$3,$4)
+           ON CONFLICT (id) DO UPDATE SET first_name=EXCLUDED.first_name, username=EXCLUDED.username`, [user.id, name, user.username || null, lang]);
+  return { id: Number(user.id), name, lang };
+}
+
+async function getTree(code) {
+  const r = await q('SELECT * FROM trees WHERE code=$1 AND deleted_at IS NULL', [code]);
+  if (!r.rows[0]) { throw new HttpError(404, 'tree not found'); }
+  return r.rows[0];
+}
+
+const zoneOf = (rank, score) => (rank === 1 && score >= 9 ? 'star' : score >= 7 ? 'upper' : score >= 5 ? 'lower' : 'box');
+
+/** The ranked board: score desc, then whoever finished first. */
+async function board(treeId) {
+  const r = await q(`SELECT p.id, p.user_id, p.name, p.score, p.wish, p.finished_at FROM plays p
+                     WHERE p.tree_id=$1 AND p.finished_at IS NOT NULL ORDER BY p.score DESC, p.finished_at ASC`, [treeId]);
+  return r.rows.map((p, i) => ({ ...p, rank: i + 1, zone: zoneOf(i + 1, p.score) }));
+}
+
+async function notifyOwner(playId) {
+  const r = await q(`UPDATE plays SET notified=TRUE WHERE id=$1 AND notified=FALSE AND finished_at IS NOT NULL RETURNING tree_id, user_id, name, score, wish`, [playId]);
+  const p = r.rows[0]; if (!p) { return; }
+  const t = (await q(`SELECT t.code, t.owner_id, u.lang, u.can_notify FROM trees t JOIN users u ON u.id=t.owner_id WHERE t.id=$1 AND t.deleted_at IS NULL`, [p.tree_id])).rows[0];
+  if (!t || !t.can_notify) { return; }
+  const rows = await board(p.tree_id);
+  const me = rows.find((x) => Number(x.user_id) === Number(p.user_id));
+  const tx = L(t.lang);
+  const text = tx.joined(p.name, me ? me.rank : rows.length, p.score) + (p.wish ? '\n' + tx.wish : '');
+  await tg.call('sendMessage', { chat_id: t.owner_id, text, reply_markup: { inline_keyboard: [[{ text: tx.see, web_app: { url: `${APP_URL}/?t=${t.code}` } }]] } });
+}
+
+// ── API ──────────────────────────────────────────────────────────────────────
+const routes = [];
+const route = (method, pattern, fn) => routes.push({ method, re: new RegExp('^' + pattern.replace(/:(\w+)/g, '(?<$1>[A-Za-z0-9]+)') + '$'), fn });
+
+route('POST', '/api/me', async (req) => {
+  const me = await auth(req);
+  const t = (await q('SELECT code FROM trees WHERE owner_id=$1 AND deleted_at IS NULL ORDER BY id DESC LIMIT 1', [me.id])).rows[0];
+  const u = (await q('SELECT can_notify FROM users WHERE id=$1', [me.id])).rows[0];
+  return { user: { id: me.id, name: me.name, lang: me.lang, canNotify: u.can_notify }, tree: t ? t.code : null, bot: BOT_USERNAME, link: deepLink() };
+});
+
+route('POST', '/api/notify-ok', async (req) => {
+  const me = await auth(req);
+  await q('UPDATE users SET can_notify=TRUE WHERE id=$1', [me.id]);
+  return { ok: true };
+});
+
+route('POST', '/api/trees', async (req) => {
+  const me = await auth(req);
+  const body = await readBody(req);
+  const name = clean(body.name || me.name, NAME_MAX);
+  const lang = ['uz', 'ru', 'en'].includes(body.lang) ? body.lang : me.lang;
+  const answers = Array.isArray(body.answers) ? body.answers : [];
+  if (!name) { throw new HttpError(400, 'name required'); }
+  if (answers.length !== ROUNDS) { throw new HttpError(400, `need ${ROUNDS} answers`); }
+  const seen = new Set();
+  const qs = answers.map((x) => {
+    const id = Number(x && x.q), a = Number(x && x.a);
+    const n = QUESTIONS.optionCount(id);
+    if (!n || seen.has(id) || !Number.isInteger(a) || a < 0 || a >= n) { throw new HttpError(400, 'bad answer'); }
+    seen.add(id); return { q: id, a };
+  });
+  const existing = (await q('SELECT code FROM trees WHERE owner_id=$1 AND deleted_at IS NULL', [me.id])).rows[0];
+  if (existing) { throw new HttpError(409, 'you already have a tree'); }
+  for (let i = 0; i < 5; i++) {
+    const code = newCode();
+    try {
+      await q('INSERT INTO trees (code, owner_id, owner_name, lang, questions) VALUES ($1,$2,$3,$4,$5)', [code, me.id, name, lang, JSON.stringify(qs)]);
+      return { code };
+    } catch (e) { if (e.code !== '23505') { throw e; } }
+  }
+  throw new HttpError(500, 'could not create');
+});
+
+route('GET', '/api/trees/:code', async (req, m) => {
+  const me = await auth(req);
+  const t = await getTree(m.code);
+  const isOwner = Number(t.owner_id) === me.id;
+  const rows = await board(t.id);
+  const mine = (await q('SELECT answers, score, finished_at, wish FROM plays WHERE tree_id=$1 AND user_id=$2', [t.id, me.id])).rows[0];
+  const meRow = rows.find((r) => Number(r.user_id) === me.id);
+  return {
+    tree: { code: t.code, ownerName: t.owner_name, lang: t.lang, questions: t.questions.map((x) => x.q) },
+    isOwner,
+    link: deepLink(t.code),
+    you: mine ? { progress: mine.answers.length, answers: mine.answers, score: mine.score, finished: !!mine.finished_at, wish: mine.wish, rank: meRow ? meRow.rank : null, zone: meRow ? meRow.zone : null } : null,
+    board: rows.map((r) => ({
+      id: r.id, name: r.name, score: r.score, rank: r.rank, zone: r.zone, you: Number(r.user_id) === me.id,
+      hasWish: !!r.wish, wish: isOwner || Number(r.user_id) === me.id ? r.wish : undefined
+    }))
+  };
+});
+
+route('POST', '/api/trees/:code/start', async (req, m) => {
+  const me = await auth(req);
+  const t = await getTree(m.code);
+  if (Number(t.owner_id) === me.id) { throw new HttpError(403, 'this is your own tree'); }
+  await q('INSERT INTO plays (tree_id, user_id, name) VALUES ($1,$2,$3) ON CONFLICT (tree_id, user_id) DO NOTHING', [t.id, me.id, me.name]);
+  const p = (await q('SELECT answers, finished_at FROM plays WHERE tree_id=$1 AND user_id=$2', [t.id, me.id])).rows[0];
+  return { questions: t.questions.map((x) => x.q), progress: p.answers.length, finished: !!p.finished_at };
+});
+
+route('POST', '/api/trees/:code/answer', async (req, m) => {
+  const me = await auth(req);
+  const body = await readBody(req);
+  const t = await getTree(m.code);
+  const i = Number(body.i), o = Number(body.o);
+  if (!Number.isInteger(i) || i < 0 || i >= ROUNDS) { throw new HttpError(400, 'bad index'); }
+  const tq = t.questions[i];
+  if (!Number.isInteger(o) || o < 0 || o >= QUESTIONS.optionCount(tq.q)) { throw new HttpError(400, 'bad option'); }
+  const correct = tq.a === o;
+  // only the next unanswered question can be answered: no going back, no double submits
+  const r = await q(`UPDATE plays SET answers = answers || $3::jsonb, score = score + $4
+                     WHERE tree_id=$1 AND user_id=$2 AND finished_at IS NULL AND jsonb_array_length(answers)=$5
+                     RETURNING id, score, jsonb_array_length(answers) AS n`, [t.id, me.id, JSON.stringify([o]), correct ? 1 : 0, i]);
+  if (!r.rows[0]) { throw new HttpError(409, 'already answered'); }
+  const out = { correct, right: tq.a };
+  if (r.rows[0].n === ROUNDS) {
+    await q('UPDATE plays SET finished_at=now() WHERE id=$1', [r.rows[0].id]);
+    const rows = await board(t.id);
+    const meRow = rows.find((x) => Number(x.user_id) === me.id);
+    out.result = { score: meRow.score, rank: meRow.rank, zone: meRow.zone, total: rows.length };
+    const playId = r.rows[0].id;
+    setTimeout(() => notifyOwner(playId).catch((e) => console.warn('[notify]', e.message)), NOTIFY_DELAY_MS);
+  }
+  return out;
+});
+
+route('POST', '/api/trees/:code/wish', async (req, m) => {
+  const me = await auth(req);
+  const body = await readBody(req);
+  const t = await getTree(m.code);
+  const wish = clean(body.text, WISH_MAX) || null;
+  const r = await q(`UPDATE plays SET wish=COALESCE($3, wish) WHERE tree_id=$1 AND user_id=$2 AND finished_at IS NOT NULL AND wish IS NULL RETURNING id`, [t.id, me.id, wish]);
+  if (r.rows[0]) { notifyOwner(r.rows[0].id).catch((e) => console.warn('[notify]', e.message)); }
+  return { ok: !!r.rows[0] };
+});
+
+route('DELETE', '/api/trees/:code', async (req, m) => {
+  const me = await auth(req);
+  const t = await getTree(m.code);
+  if (Number(t.owner_id) !== me.id) { throw new HttpError(403, 'not yours'); }
+  await q('UPDATE trees SET deleted_at=now() WHERE id=$1', [t.id]);
+  return { ok: true };
+});
+
+// a card picture (JPEG drawn by the app) for the share message and Stories
+route('POST', '/api/image', async (req) => {
+  const me = await auth(req);
+  const body = await readBody(req, 1.6e6);
+  const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(String(body.data || ''));
+  if (!m) { throw new HttpError(400, 'jpeg data url required'); }
+  const buf = Buffer.from(m[1], 'base64');
+  if (buf.length > 900 * 1024 || buf[0] !== 0xff || buf[1] !== 0xd8) { throw new HttpError(400, 'bad image'); }
+  const id = crypto.randomBytes(12).toString('hex');
+  await q('INSERT INTO images (id, owner_id, data) VALUES ($1,$2,$3)', [id, me.id, buf]);
+  await q(`DELETE FROM images WHERE owner_id=$1 AND id NOT IN (SELECT id FROM images WHERE owner_id=$1 ORDER BY created_at DESC LIMIT 6)`, [me.id]);
+  return { id, url: `${APP_URL}/img/${id}.jpg` };
+});
+
+// a ready message for Telegram's own share sheet (WebApp.shareMessage)
+route('POST', '/api/share', async (req) => {
+  const me = await auth(req);
+  const body = await readBody(req);
+  const tx = L(['uz', 'ru', 'en'].includes(body.lang) ? body.lang : me.lang);
+  let caption, url, btn;
+  if (body.code) {
+    const t = await getTree(String(body.code));
+    if (Number(t.owner_id) !== me.id) { throw new HttpError(403, 'not yours'); }
+    caption = tx.shareCaption(t.owner_name); url = deepLink(t.code); btn = tx.shareBtn;
+  } else { caption = tx.shareApp; url = deepLink(); btn = tx.shareAppBtn; }
+  const imageId = /^[a-f0-9]{24}$/.test(String(body.imageId || '')) ? body.imageId : null;
+  const reply_markup = { inline_keyboard: [[{ text: btn, url }]] };
+  const result = imageId
+    ? { type: 'photo', id: crypto.randomBytes(6).toString('hex'), photo_url: `${APP_URL}/img/${imageId}.jpg`, thumbnail_url: `${APP_URL}/img/${imageId}.jpg`, caption, reply_markup }
+    : { type: 'article', id: crypto.randomBytes(6).toString('hex'), title: caption.split('\n')[0], description: caption.split('\n')[1] || '', thumbnail_url: `${APP_URL}/share.jpg`, input_message_content: { message_text: caption }, reply_markup };
+  const r = await tg.call('savePreparedInlineMessage', { user_id: me.id, result, allow_user_chats: true, allow_group_chats: true, allow_channel_chats: true });
+  if (!r.ok) { throw new HttpError(502, 'share failed'); }
+  return { id: r.result.id, link: url, text: caption };
+});
+
+// ── bot webhook ──────────────────────────────────────────────────────────────
+async function onUpdate(u) {
+  const msg = u.message;
+  if (!msg || !msg.text || !msg.from) { return; }
+  const lang = langOf(msg.from.language_code);
+  const tx = L(lang);
+  const name = clean(msg.from.first_name || 'Friend', NAME_MAX);
+  await q(`INSERT INTO users (id, first_name, username, lang, can_notify) VALUES ($1,$2,$3,$4,TRUE)
+           ON CONFLICT (id) DO UPDATE SET can_notify=TRUE`, [msg.from.id, name, msg.from.username || null, lang]);
+  const m = /^\/start(?:\s+([A-Za-z0-9]{4,12}))?/.exec(msg.text);
+  if (!m) { return; }
+  let text = tx.start, url = `${APP_URL}/`, btn = tx.open;
+  if (m[1]) {
+    const t = (await q('SELECT code, owner_name FROM trees WHERE code=$1 AND deleted_at IS NULL', [m[1]])).rows[0];
+    if (t) { text = tx.startFriend(t.owner_name); url = `${APP_URL}/?t=${t.code}`; btn = tx.play; }
+  }
+  await tg.call('sendMessage', { chat_id: msg.chat.id, text, reply_markup: { inline_keyboard: [[{ text: btn, web_app: { url } }]] } });
+}
+
+// ── static ───────────────────────────────────────────────────────────────────
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.json': 'application/json', '.ico': 'image/x-icon' };
+function serveStatic(req, res, pathname) {
+  const file = path.normalize(path.join(PUBLIC, pathname === '/' ? 'index.html' : pathname));
+  if (!file.startsWith(PUBLIC)) { return send(res, 404, { error: 'not found' }); }
+  fs.readFile(file, (err, data) => {
+    if (err) { return send(res, 404, { error: 'not found' }); }
+    const ext = path.extname(file);
+    res.writeHead(200, { 'content-type': MIME[ext] || 'application/octet-stream', 'cache-control': ext === '.html' ? 'no-cache' : 'public, max-age=300' });
+    res.end(data);
+  });
+}
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://x');
+  try {
+    if (req.method === 'GET' && url.pathname === '/health') { return send(res, 200, { ok: true }); }
+    if (req.method === 'POST' && WEBHOOK_SECRET && url.pathname === `/bot/${WEBHOOK_SECRET}`) {
+      if (req.headers['x-telegram-bot-api-secret-token'] !== WEBHOOK_SECRET) { return send(res, 403, { error: 'forbidden' }); }
+      const update = await readBody(req);
+      send(res, 200, { ok: true });
+      return onUpdate(update).catch((e) => console.warn('[bot]', e.message));
+    }
+    const img = /^\/img\/([a-f0-9]{24})\.jpg$/.exec(url.pathname);
+    if (req.method === 'GET' && img) {
+      const r = await q('SELECT data FROM images WHERE id=$1', [img[1]]);
+      if (!r.rows[0]) { return send(res, 404, { error: 'not found' }); }
+      res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=86400' });
+      return res.end(r.rows[0].data);
+    }
+    if (url.pathname.startsWith('/api/')) {
+      for (const r of routes) {
+        const m = r.method === req.method && r.re.exec(url.pathname);
+        if (m) { return send(res, 200, await r.fn(req, m.groups || {})); }
+      }
+      return send(res, 404, { error: 'not found' });
+    }
+    if (req.method === 'GET') { return serveStatic(req, res, url.pathname); }
+    send(res, 405, { error: 'method not allowed' });
+  } catch (e) {
+    const status = e.status || 500;
+    if (status === 500) { console.error(e); }
+    send(res, status, { error: status === 500 ? 'server error' : e.message });
+  }
+});
+
+migrate().then(() => {
+  server.listen(PORT, () => console.log(`archa listening on :${PORT} (${APP_URL})`));
+}).catch((e) => { console.error('migration failed', e); process.exit(1); });

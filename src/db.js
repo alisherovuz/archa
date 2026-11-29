@@ -1,0 +1,57 @@
+// Postgres storage. One active tree per owner; one play per friend per tree.
+const { Pool } = require('pg');
+
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  ssl: process.env.PGSSL === '1' ? { rejectUnauthorized: false } : undefined,
+  max: 10
+});
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS users (
+  id BIGINT PRIMARY KEY,
+  first_name TEXT NOT NULL,
+  username TEXT,
+  lang TEXT NOT NULL DEFAULT 'uz',
+  can_notify BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS trees (
+  id SERIAL PRIMARY KEY,
+  code TEXT UNIQUE NOT NULL,
+  owner_id BIGINT NOT NULL REFERENCES users(id),
+  owner_name TEXT NOT NULL,
+  lang TEXT NOT NULL,
+  questions JSONB NOT NULL,          -- [{q: questionId, a: optionIndex}] x10
+  card_image TEXT,                   -- id in images, for sharing
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  deleted_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS trees_owner ON trees(owner_id) WHERE deleted_at IS NULL;
+CREATE TABLE IF NOT EXISTS plays (
+  id SERIAL PRIMARY KEY,
+  tree_id INT NOT NULL REFERENCES trees(id) ON DELETE CASCADE,
+  user_id BIGINT NOT NULL REFERENCES users(id),
+  name TEXT NOT NULL,
+  answers JSONB NOT NULL DEFAULT '[]',
+  score INT NOT NULL DEFAULT 0,
+  wish TEXT,
+  notified BOOLEAN NOT NULL DEFAULT FALSE,
+  started_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  finished_at TIMESTAMPTZ,
+  UNIQUE (tree_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS plays_board ON plays(tree_id, score DESC, finished_at ASC) WHERE finished_at IS NOT NULL;
+CREATE TABLE IF NOT EXISTS images (
+  id TEXT PRIMARY KEY,
+  owner_id BIGINT NOT NULL,
+  data BYTEA NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+`;
+
+async function migrate() { await pool.query(SCHEMA); }
+
+function q(text, params) { return pool.query(text, params); }
+
+module.exports = { pool, migrate, q };
