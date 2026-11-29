@@ -423,14 +423,14 @@ async function setupBot() {
   await tg.call('setMyCommands', { language_code: 'ru', commands: [{ command: 'start', description: '🎄 Открыть ёлку' }] });
   await tg.call('setMyCommands', { language_code: 'en', commands: [{ command: 'start', description: '🎄 Open the tree' }] });
   const ABOUT = {
-    uz: "🎄 Mening archamda sening joying qayerda? Do'stlaring seni qanchalik bilishini Yangi yil archasida ko'r ⭐",
-    ru: '🎄 Где твоё место на моей ёлке? Узнай, кто из друзей знает тебя лучше всех ⭐',
-    en: "🎄 Where's your spot on my tree? See which friends know you best on your New Year tree ⭐"
+    uz: "Do'stlaring seni qanchalik biladi? Yangi yil archasida tekshirib ko'ramiz ;)",
+    ru: 'Кто из друзей знает тебя лучше всех? Проверим на новогодней ёлке ;)',
+    en: 'how well do your friends actually know you? let\'s check it on a New Year tree ;)'
   };
   const DESC = {
-    uz: "🎄 Yangi yil archangni bezat va do'stlaringga yubor!\n\nO'zing haqingda 10 ta savolga javob ber — har bir javob archangga bitta bezak bo'lib osiladi. Keyin havolani do'stlaringga yubor: nechta to'g'ri topsa, o'yinchog'i shuncha baland osiladi. 10/10 — yulduz tagida ⭐\n\n💌 Do'stlaring archangga Yangi yil tilagi ham qoldiradi.\n🔒 Bepul · obuna va ro'yxatdan o'tish shart emas.\n\n👇 Boshlash uchun «Archa» tugmasini bos",
-    ru: '🎄 Наряди свою новогоднюю ёлку и отправь друзьям!\n\nОтветь на 10 вопросов о себе — каждый ответ повесит на ёлку игрушку. Потом отправь ссылку друзьям: сколько они угадают, на такой ветке и окажется их шарик. 10/10 — под самой звездой ⭐\n\n💌 Друзья оставят тебе новогодние пожелания.\n🔒 Бесплатно · без подписок и регистрации.\n\n👇 Нажми «Archa», чтобы начать',
-    en: "🎄 Decorate your New Year tree and send it to friends!\n\nAnswer 10 questions about yourself — each answer hangs a decoration. Then send the link: the more your friends guess right, the higher their bauble hangs. 10/10 sits right under the star ⭐\n\n💌 Friends leave you New Year wishes too.\n🔒 Free · no subscription, no sign-up.\n\n👇 Tap «Archa» to start"
+    uz: "Yangi yil archasi, lekin do'stlar bilan 🎄\n\nO'zing haqingda 10 ta savolga javob berasan, archang bezaladi. Keyin havolani do'stlaringga tashlaysan.\n\nKim nechta to'g'ri topsa, o'yinchog'i shuncha balandda osiladi. 10/10 topgan yulduzning tagida turadi.\n\nBepul, obuna yo'q. Shunchaki o'yin ;)\n\n«Archa» tugmasini bos va boshla.",
+    ru: 'Новогодняя ёлка, но с друзьями 🎄\n\nОтвечаешь на 10 вопросов о себе, ёлка наряжается. Потом кидаешь ссылку друзьям.\n\nСколько они угадают, на такой ветке и будет их шарик. Кто угадал 10/10, висит прямо под звездой.\n\nБесплатно, без подписок. Просто игра ;)\n\nЖми «Archa» и начинай.',
+    en: "a New Year tree, but with friends 🎄\n\nyou answer 10 questions about yourself, your tree gets decorated. then you send the link to friends.\n\nhowever many they guess right, that's the branch their bauble hangs on. 10/10 hangs right under the star.\n\nfree, no subscription. just a game ;)\n\ntap «Archa» to start."
   };
   await tg.call('setMyName', { name: 'Archa 🎄' });
   await tg.call('setMyDescription', { description: DESC.uz });
