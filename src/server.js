@@ -422,9 +422,22 @@ async function setupBot() {
   await tg.call('setMyCommands', { commands: [{ command: 'start', description: '🎄 Archani ochish' }] });
   await tg.call('setMyCommands', { language_code: 'ru', commands: [{ command: 'start', description: '🎄 Открыть ёлку' }] });
   await tg.call('setMyCommands', { language_code: 'en', commands: [{ command: 'start', description: '🎄 Open the tree' }] });
-  await tg.call('setMyDescription', { description: '🎄 Yangi yil archangni bezab, do\'stlaringga yubor. Kim seni eng yaxshi bilsa — o\'sha archaning tepasiga chiqadi! ⭐' });
-  await tg.call('setMyName', { name: 'Archa 🎄' });
-  await tg.call('setMyShortDescription', { short_description: '🎄 Mening archamda sening joying qayerda?' });
+  const ABOUT = {
+    uz: "🎄 Mening archamda sening joying qayerda? Do'stlaring seni qanchalik bilishini Yangi yil archasida ko'r ⭐",
+    ru: '🎄 Где твоё место на моей ёлке? Узнай, кто из друзей знает тебя лучше всех ⭐',
+    en: "🎄 Where's your spot on my tree? See which friends know you best on your New Year tree ⭐"
+  };
+  const DESC = {
+    uz: "🎄 Yangi yil archangni bezat va do'stlaringga yubor!\n\nO'zing haqingda 10 ta savolga javob ber — har bir javob archangga bitta bezak bo'lib osiladi. Keyin havolani do'stlaringga yubor: nechta to'g'ri topsa, o'yinchog'i shuncha baland osiladi. 10/10 — yulduz tagida ⭐\n\n💌 Do'stlaring archangga Yangi yil tilagi ham qoldiradi.\n🔒 Bepul · obuna va ro'yxatdan o'tish shart emas.\n\n👇 Boshlash uchun «Archa» tugmasini bos",
+    ru: '🎄 Наряди свою новогоднюю ёлку и отправь друзьям!\n\nОтветь на 10 вопросов о себе — каждый ответ повесит на ёлку игрушку. Потом отправь ссылку друзьям: сколько они угадают, на такой ветке и окажется их шарик. 10/10 — под самой звездой ⭐\n\n💌 Друзья оставят тебе новогодние пожелания.\n🔒 Бесплатно · без подписок и регистрации.\n\n👇 Нажми «Archa», чтобы начать',
+    en: "🎄 Decorate your New Year tree and send it to friends!\n\nAnswer 10 questions about yourself — each answer hangs a decoration. Then send the link: the more your friends guess right, the higher their bauble hangs. 10/10 sits right under the star ⭐\n\n💌 Friends leave you New Year wishes too.\n🔒 Free · no subscription, no sign-up.\n\n👇 Tap «Archa» to start"
+  };
+  await tg.call('setMyDescription', { description: DESC.uz });
+  await tg.call('setMyShortDescription', { short_description: ABOUT.uz });
+  for (const l of ['uz', 'ru', 'en']) {
+    await tg.call('setMyDescription', { description: DESC[l], language_code: l });
+    await tg.call('setMyShortDescription', { short_description: ABOUT[l], language_code: l });
+  }
 }
 
 migrate().then(() => {
