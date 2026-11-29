@@ -479,6 +479,12 @@ async function onUpdate(u) {
   const saved = await q(`INSERT INTO users (id, first_name, username, lang, can_notify) VALUES ($1,$2,$3,$4,TRUE)
            ON CONFLICT (id) DO UPDATE SET can_notify=TRUE RETURNING lang`, [msg.from.id, name, msg.from.username || null, langOf(msg.from.language_code)]);
   const tx = L(saved.rows[0].lang);
+  const isAdmin = ADMIN_IDS.has(String(msg.from.id));
+  const adminRow = [{ text: '📊 Admin panel', web_app: { url: `${APP_URL}/?admin=1` } }];
+  if (isAdmin && /^\/admin\b/.test(msg.text)) {
+    await tg.call('sendMessage', { chat_id: msg.chat.id, text: '📊 Admin panel', reply_markup: { inline_keyboard: [adminRow] } });
+    return;
+  }
   const m = /^\/start(?:\s+([A-Za-z0-9]{4,12}))?/.exec(msg.text);
   log({ id: msg.from.id, name }, m ? 'bot_start' : 'bot_message', m && m[1] ? m[1] : null, m ? { username: msg.from.username || undefined } : { text: msg.text.slice(0, 200) });
   if (!m) { return; }
@@ -487,7 +493,9 @@ async function onUpdate(u) {
     const t = (await q('SELECT code, owner_name FROM trees WHERE code=$1 AND deleted_at IS NULL', [m[1]])).rows[0];
     if (t) { text = tx.startFriend(t.owner_name); url = `${APP_URL}/?t=${t.code}`; btn = tx.play; }
   }
-  await tg.call('sendMessage', { chat_id: msg.chat.id, text, reply_markup: { inline_keyboard: [[{ text: btn, web_app: { url } }]] } });
+  const rows = [[{ text: btn, web_app: { url } }]];
+  if (isAdmin) { rows.push(adminRow); }
+  await tg.call('sendMessage', { chat_id: msg.chat.id, text, reply_markup: { inline_keyboard: rows } });
 }
 
 // ── static ───────────────────────────────────────────────────────────────────
@@ -569,6 +577,9 @@ async function setupBot() {
   console.log('[bot] webhook', r.ok ? 'set' : r.description);
   await tg.call('setChatMenuButton', { menu_button: { type: 'web_app', text: '🎄 Archa', web_app: { url: `${APP_URL}/` } } });
   await tg.call('setMyCommands', { commands: [{ command: 'start', description: '🎄 Archani ochish' }] });
+  for (const id of ADMIN_IDS) {
+    await tg.call('setMyCommands', { scope: { type: 'chat', chat_id: Number(id) }, commands: [{ command: 'start', description: '🎄 Archani ochish' }, { command: 'admin', description: '📊 Admin panel' }] });
+  }
   await tg.call('setMyCommands', { language_code: 'ru', commands: [{ command: 'start', description: '🎄 Открыть ёлку' }] });
   await tg.call('setMyCommands', { language_code: 'en', commands: [{ command: 'start', description: '🎄 Open the tree' }] });
   const ABOUT = {

@@ -557,6 +557,7 @@
       me = m;
       I18N.set(m.user.lang);
       // a friend's link: straight in, in the tree's language (changeable with the chip)
+      if (new URLSearchParams(location.search).get('admin') === '1' && m.user.admin) { I18N.set(m.user.lang); home(); return openAdmin(); }
       if (param && /^[A-Za-z0-9]{4,12}$/.test(param)) { return openTree(param); }
       var go = function () { if (me.tree) { ownerView(me.tree); } else { home(); } };
       if (!m.user.langSet) { return langPicker(go); }
