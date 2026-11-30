@@ -357,7 +357,7 @@
       fullTree(d);
       p.innerHTML = '<button class="btn" id="share">' + t('owner.share') + '</button>' +
         '<button class="btn insta" id="insta">' + t('insta.btn') + '</button>' +
-        '<div class="row"><button class="btn green" id="story">' + t('owner.story') + '</button><button class="btn green" id="copy">' + t('owner.copy') + '</button></div>' +
+        '<div class="minor"><button id="story">' + t('owner.story') + '</button><span>·</span><button id="copy">' + t('owner.copy') + '</button></div>' +
         '<div class="board-title">' + t('owner.board') + '</div>' + boardHtml(d) +
         '<button class="link" id="edit">' + t('owner.edit') + '</button>' +
         '<button class="link" id="down" style="margin-top:8px">' + t('owner.down') + '</button>';
@@ -403,8 +403,8 @@
     var m = document.createElement('div'); m.className = 'modal';
     m.innerHTML = '<div class="sheet"><div class="big-ball">🎄</div><h2>' + t('fresh.title') + '</h2><p class="sub">' + t('fresh.sub') + '</p>' +
       '<button class="btn" id="fs1">' + t('owner.share') + '</button><div style="height:12px"></div>' +
-      '<button class="btn insta" id="fs5">' + t('insta.btn') + '</button><div style="height:12px"></div>' +
-      '<div class="row" style="margin-top:0"><button class="btn green" id="fs2">' + t('owner.story') + '</button><button class="btn green" id="fs3">' + t('owner.copy') + '</button></div>' +
+      '<button class="btn insta" id="fs5">' + t('insta.btn') + '</button>' +
+      '<div class="minor"><button id="fs2">' + t('owner.story') + '</button><span>·</span><button id="fs3">' + t('owner.copy') + '</button></div>' +
       '<button class="link" id="fs4">' + t('fresh.later') + '</button></div>';
     document.body.appendChild(m);
     S.star();
