@@ -1248,7 +1248,7 @@ const CT = {
     locked: (k, u, l) => `⭐ <b>Premium dizaynlar</b> (4, 5, 6)\n\nOchish uchun ${u} ta do'stingizni taklif qiling: ular shu havola orqali botga kirsa, hisoblanadi.\n\n👥 Taklif qilinganlar: <b>${k}/${u}</b>\n🔗 ${l}`, invite: '📤 Do\'stlarni taklif qilish', inviteText: 'Yaqinlaringizga chiroyli Yangi yil tabriknomasi yasang 🎁', lockBack: '⬅️ Bepul dizayn tanlash',
     joined: (n, k, u) => `🎉 <b>${n}</b> sizning havolangiz orqali qo'shildi! Taklif: <b>${k}/${u}</b>`, unlocked: '⭐ Tabriklaymiz! Premium dizaynlar ochildi. Endi oltin, atlas va kristall archa dizaynlari sizniki.', unlockedBtn: '🎁 Premium tabriknoma yasash',
     caption: (bot, id) => `🎄 Yangi yil tabrigi\n\nSiz ham yaqinlaringizga tabrik yasang 👉 https://t.me/${bot}?start=c${id}`,
-    done: '✅ Tayyor! Yuborish uchun kartani bosib turing → «Uzatish».',
+    done: '✅ Tayyor! «📤 Yuborish» tugmasini bosing va kimga yuborishni tanlang.', send: '📤 Yuborish', inlineTitle: '🎁 Tabriknomani yuborish', inlineMake: '🎁 Tabriknoma yasash',
     b: { wish: '🔄 Boshqa tilak', edit: '✏️ O\'zgartirish', again: '🎁 Yangi tabrik', design: '🎨 Dizayn', font: '🔤 Shrift', sign: '✍️ Imzo', own: '📝 O\'z tilagim', back: '⬅️ Orqaga' }, title: 'Yangi yil tabrigi', makeYours: 'Siz ham tabriknoma yasang',
     askSign: '✍️ Imzo uchun ismingizni yozing, masalan: <i>Nurbek</i>', askOwn: '✨ Tilagingizni yozing (250 belgigacha):', busy: '⏳ Bir soniya, tayyorlayapman...', start: '🎁 Tabriknoma yasash', tooLong: 'Juda uzun. Qisqaroq yozing 🙂' },
   ru: { ask: '✍️ Кого поздравляем? Напишите имя, например: <i>Мадина</i>', design: (n) => `Выберите дизайн для <b>${n}</b> 👇`,
@@ -1256,7 +1256,7 @@ const CT = {
     locked: (k, u, l) => `⭐ <b>Премиум-дизайны</b> (4, 5, 6)\n\nЧтобы открыть, пригласите ${u} друзей: засчитывается, когда друг заходит в бота по вашей ссылке.\n\n👥 Приглашено: <b>${k}/${u}</b>\n🔗 ${l}`, invite: '📤 Пригласить друзей', inviteText: 'Сделайте красивую новогоднюю открытку близким 🎁', lockBack: '⬅️ Выбрать бесплатный',
     joined: (n, k, u) => `🎉 <b>${n}</b> пришёл по вашей ссылке! Приглашено: <b>${k}/${u}</b>`, unlocked: '⭐ Поздравляем! Премиум-дизайны открыты: золото, атлас и хрустальная ёлка теперь ваши.', unlockedBtn: '🎁 Сделать премиум-открытку',
     caption: (bot, id) => `🎄 Новогодняя открытка\n\nСделайте открытку своим близким 👉 https://t.me/${bot}?start=c${id}`,
-    done: '✅ Готово! Чтобы отправить, нажмите на открытку и удерживайте → «Переслать».',
+    done: '✅ Готово! Нажмите «📤 Отправить» и выберите, кому.', send: '📤 Отправить', inlineTitle: '🎁 Отправить открытку', inlineMake: '🎁 Сделать открытку',
     b: { wish: '🔄 Другое пожелание', edit: '✏️ Изменить', again: '🎁 Новая открытка', design: '🎨 Дизайн', font: '🔤 Шрифт', sign: '✍️ Подпись', own: '📝 Свой текст', back: '⬅️ Назад' }, title: 'Новогодняя открытка', makeYours: 'Сделайте свою открытку',
     askSign: '✍️ Напишите имя для подписи, например: <i>Нурбек</i>', askOwn: '✨ Напишите своё пожелание (до 250 символов):', busy: '⏳ Секунду, готовлю...', start: '🎁 Сделать открытку', tooLong: 'Слишком длинно. Напишите короче 🙂' },
   en: { ask: '✍️ Who is the card for? Type their name, e.g. <i>Madina</i>', design: (n) => `Pick a design for <b>${n}</b> 👇`,
@@ -1264,7 +1264,7 @@ const CT = {
     locked: (k, u, l) => `⭐ <b>Premium designs</b> (4, 5, 6)\n\nTo open them, invite ${u} friends: it counts when a friend joins the bot through your link.\n\n👥 Invited: <b>${k}/${u}</b>\n🔗 ${l}`, invite: '📤 Invite friends', inviteText: 'Make a beautiful New Year card for your people 🎁', lockBack: '⬅️ Pick a free design',
     joined: (n, k, u) => `🎉 <b>${n}</b> joined through your link! Invited: <b>${k}/${u}</b>`, unlocked: '⭐ Congrats! Premium designs are open: gold, atlas and the crystal tree are yours now.', unlockedBtn: '🎁 Make a premium card',
     caption: (bot, id) => `🎄 A New Year card\n\nMake one for your people too 👉 https://t.me/${bot}?start=c${id}`,
-    done: '✅ Done! To send it, press and hold the card → «Forward».',
+    done: '✅ Done! Tap «📤 Send» and pick who gets it.', send: '📤 Send', inlineTitle: '🎁 Send the card', inlineMake: '🎁 Make a card',
     b: { wish: '🔄 Other wish', edit: '✏️ Edit', again: '🎁 New card', design: '🎨 Design', font: '🔤 Font', sign: '✍️ Signature', own: '📝 My own wish', back: '⬅️ Back' }, title: 'A New Year card', makeYours: 'Make your own card',
     askSign: '✍️ Type your name for the signature, e.g. <i>Nurbek</i>', askOwn: '✨ Write your wish (up to 250 characters):', busy: '⏳ One second, making it...', start: '🎁 Make a greeting card', tooLong: 'Too long. Please make it shorter 🙂' }
 };
@@ -1284,7 +1284,20 @@ function cardAsk(chatId, userId, lang) {
   cardFlow.set(userId, { step: 'to', lang, design: 'night', font: 'classic', wish: 0, own: '', from: '', to: '', at: Date.now() });
   return tg.call('sendMessage', { chat_id: chatId, text: ct(lang).ask, parse_mode: 'HTML' });
 }
-const cardMainKb = (tx) => ({ inline_keyboard: [
+// 📤 Send: with inline mode on, Telegram opens a chat picker and drops the card itself in; otherwise share the link
+let INLINE = false;
+const lastCard = new Map(); // userId → { file, lang }: the card the Send button shares
+function rememberCard(userId, r, lang) {
+  const ph = r && r.ok && r.result && r.result.photo;
+  if (!ph || !ph.length) { return; }
+  lastCard.delete(userId); lastCard.set(userId, { file: ph[ph.length - 1].file_id, lang });
+  if (lastCard.size > 50000) { lastCard.delete(lastCard.keys().next().value); }
+}
+const sendBtn = (tx, userId) => INLINE
+  ? { text: tx.send, switch_inline_query_chosen_chat: { query: 'card', allow_user_chats: true, allow_group_chats: true, allow_bot_chats: false, allow_channel_chats: false } }
+  : { text: tx.send, url: `https://t.me/share/url?url=${encodeURIComponent(inviteLink(userId))}&text=${encodeURIComponent(tx.inviteText)}` };
+const cardMainKb = (tx, userId) => ({ inline_keyboard: [
+  [sendBtn(tx, userId)],
   [{ text: tx.b.wish, callback_data: 'cw' }, { text: tx.b.edit, callback_data: 'ce' }],
   [{ text: tx.b.again, callback_data: 'cn' }]] });
 const cardEditKb = (tx) => ({ inline_keyboard: [
@@ -1323,13 +1336,14 @@ async function cardSend(chatId, userId, f, msgId) {
   f.step = 'done'; f.at = Date.now();
   const tx = ct(f.lang);
   const buf = await Cards.cardJpeg(f);
-  const opts = { caption: cardCaption(tx, userId), parse_mode: 'HTML', reply_markup: cardMainKb(tx) };
+  const opts = { caption: cardCaption(tx, userId), parse_mode: 'HTML', reply_markup: cardMainKb(tx, userId) };
   let r = msgId ? await tg.editPhoto(chatId, msgId, buf, opts) : null;
   if (!r || !r.ok) {
     if (f.cardMsg && f.cardMsg !== msgId) { tg.call('editMessageReplyMarkup', { chat_id: chatId, message_id: f.cardMsg, reply_markup: { inline_keyboard: [] } }).catch(() => {}); }
     r = await tg.sendPhotoTo(chatId, buf, opts);
   }
   if (r.ok) { f.cardMsg = msgId && r.result && !r.result.chat ? msgId : (r.result && r.result.message_id) || msgId; }
+  rememberCard(userId, r, f.lang);
   log({ id: userId }, 'card_bot', null, { design: f.design, font: f.font, wish: f.wish, lang: f.lang });
   if (!f.toldForward) { f.toldForward = true; await tg.call('sendMessage', { chat_id: chatId, text: tx.done }); }
   return r;
@@ -1393,7 +1407,7 @@ async function cardCallback(cb) {
   if (d === 'cb') { await cardPickDesign(chat, uid, f, mid); return true; }
   if (d === 'cs') { await cardPickFont(chat, f, mid); return true; }
   if (d === 'ce') { await tg.call('editMessageReplyMarkup', { chat_id: chat, message_id: mid, reply_markup: cardEditKb(tx) }); return true; }
-  if (d === 'cx') { if ((f.step === 'design' || f.step === 'font') && f.cardMsg === mid) { await cardSend(chat, uid, f, mid); } else { f.step = 'done'; await tg.call('editMessageReplyMarkup', { chat_id: chat, message_id: mid, reply_markup: cardMainKb(tx) }); } return true; }
+  if (d === 'cx') { if ((f.step === 'design' || f.step === 'font') && f.cardMsg === mid) { await cardSend(chat, uid, f, mid); } else { f.step = 'done'; await tg.call('editMessageReplyMarkup', { chat_id: chat, message_id: mid, reply_markup: cardMainKb(tx, uid) }); } return true; }
   if (d === 'cg') { f.step = 'sign'; await tg.call('sendMessage', { chat_id: chat, text: tx.askSign, parse_mode: 'HTML' }); return true; }
   if (d === 'co') { f.step = 'own'; await tg.call('sendMessage', { chat_id: chat, text: tx.askOwn }); return true; }
   return true;
@@ -1452,7 +1466,18 @@ async function onMyChatMember(c) {
 }
 
 const codeTries = new Map(); // telegram id → times a tree code was typed (last hour)
+/** 📤 Send from a card: answers with that person's latest card, ready to drop into the chat they picked. */
+async function onInlineQuery(iq) {
+  const c = lastCard.get(iq.from.id);
+  const lang = c ? c.lang : (/^ru/.test(iq.from.language_code || '') ? 'ru' : /^en/.test(iq.from.language_code || '') ? 'en' : 'uz');
+  const tx = ct(lang);
+  const results = c ? [{ type: 'photo', id: 'c' + iq.from.id, photo_file_id: c.file, title: tx.inlineTitle, caption: cardCaption(tx, iq.from.id), parse_mode: 'HTML' }] : [];
+  await tg.call('answerInlineQuery', { inline_query_id: iq.id, results, cache_time: 0, is_personal: true,
+    button: c ? undefined : { text: tx.inlineMake, start_parameter: 'tabrik' } });
+  if (c) { log({ id: iq.from.id }, 'card_send', null, null); }
+}
 async function onUpdate(u) {
+  if (u.inline_query) { return onInlineQuery(u.inline_query).catch((e) => console.warn('[inline]', e.message)); }
   if (u.my_chat_member) { return onMyChatMember(u.my_chat_member); }
   if (u.callback_query) { return onCallback(u.callback_query); }
   const msg = u.message;
@@ -1708,13 +1733,13 @@ async function setupBot() {
   if (!process.env.BOT_TOKEN) { return; }
   // the real username comes from Telegram, so share links always point at this bot
   const meInfo = await tg.call('getMe', {});
-  if (meInfo.ok) { BOT_ID = meInfo.result.id; }
+  if (meInfo.ok) { BOT_ID = meInfo.result.id; INLINE = !!meInfo.result.supports_inline_queries; console.log('[bot] inline mode', INLINE ? 'on' : 'off'); }
   if (meInfo.ok && meInfo.result.username && meInfo.result.username !== BOT_USERNAME) {
     console.log(`[bot] username is @${meInfo.result.username} (BOT_USERNAME said @${BOT_USERNAME})`);
     BOT_USERNAME = meInfo.result.username;
   }
   if (!WEBHOOK_SECRET || !/^https:/.test(APP_URL)) { return; }
-  const r = await tg.call('setWebhook', { url: `${APP_URL}/bot/${WEBHOOK_SECRET}`, secret_token: WEBHOOK_SECRET, allowed_updates: ['message', 'callback_query', 'my_chat_member'] });
+  const r = await tg.call('setWebhook', { url: `${APP_URL}/bot/${WEBHOOK_SECRET}`, secret_token: WEBHOOK_SECRET, allowed_updates: ['message', 'callback_query', 'my_chat_member', 'inline_query'] });
   console.log('[bot] webhook', r.ok ? 'set' : r.description);
   await tg.call('setChatMenuButton', { menu_button: { type: 'web_app', text: '🎄 Archa', web_app: { url: `${APP_URL}/` } } });
   await tg.call('setMyCommands', { commands: [{ command: 'start', description: '🎄 Archani ochish' }] });

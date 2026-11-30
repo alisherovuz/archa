@@ -6,7 +6,7 @@
     { id: 'gold', free: false }, { id: 'atlas', free: false }, { id: 'archa', free: false }
   ];
   var FONTS = ['classic', 'hand', 'nunito'];
-  var UNLOCK = 3;
+  var UNLOCK = 5;
   var WISHES = {
     uz: ["Yangi yilingiz baxt, sog'liq va quvonchga to'la bo'lsin. Barcha orzularingiz ushalsin!", "Kirib kelayotgan 2027-yil sizga yangi imkoniyatlar, katta yutuqlar va iliq lahzalar olib kelsin.", "Siz bilan bo'lgan har bir kun men uchun sovg'a. Yangi yilingiz muborak!", "Uyingizdan fayz, dasturxoningizdan baraka arimasin. Yangi yil muborak!", "Yangi yilda ham shunday ajoyib inson bo'lib qoling. Hammasi zo'r bo'ladi!", "Yangi yil sizga sog'lik, tinchlik va cheksiz omad olib kelsin. Har bir kuningiz quvonchli o'tsin!"],
     ru: ['Пусть Новый год принесёт счастье, здоровье и радость. Пусть сбудутся все мечты!', 'Пусть 2027 год подарит новые возможности, большие победы и тёплые моменты.', 'Каждый день рядом с тобой — подарок. С Новым годом!', 'Пусть в доме будет тепло, а на столе всегда достаток. С Новым годом!', 'Оставайся таким же замечательным человеком. Всё будет отлично!', 'Пусть Новый год принесёт здоровье, покой и удачу. Пусть каждый день будет радостным!'],
