@@ -6,7 +6,7 @@ const path = require('path');
 const zlib = require('zlib');
 const crypto = require('crypto');
 
-const SCRIPTS = ['questions.js', 'i18n.js', 'sound.js', 'tree.js', 'app.js'];
+const SCRIPTS = ['questions.js', 'i18n.js', 'sound.js', 'tree.js', 'cardart.js', 'app.js'];
 const ADMIN_SCRIPTS = ['questions.js', 'admin.js', 'admin-web.js']; // the admin page is separate: players never download it
 const WEIGHTS = [600, 700, 800, 900];
 const YEAR = 'public, max-age=31536000, immutable';
@@ -37,7 +37,18 @@ function build(publicDir) {
       files.set('/fonts/' + f, entry(fs.readFileSync(path.join(fontDir, 'files', f)), 'font/woff2', YEAR));
     }
   }
-  const css = Buffer.from(fontCss + '\n' + fs.readFileSync(path.join(publicDir, 'app.css'), 'utf8'));
+  // greeting-card fonts: a classic serif and a handwritten one (Latin + Cyrillic), only fetched when a card is drawn
+  const extra = [['playfair-display', 'Playfair Display', 800, ['latin', 'cyrillic']], ['lobster', 'Lobster', 400, ['latin', 'latin-ext', 'cyrillic']]];
+  let extraCss = '';
+  for (const [pkg, family, w, subsets] of extra) {
+    const dir = path.join(path.dirname(require.resolve(`@fontsource/${pkg}/package.json`)), 'files');
+    for (const sub of subsets) {
+      const f = `${pkg}-${sub}-${w}-normal.woff2`;
+      files.set('/fonts/' + f, entry(fs.readFileSync(path.join(dir, f)), 'font/woff2', YEAR));
+      extraCss += `@font-face{font-family:'${family}';font-style:normal;font-weight:${w};font-display:swap;src:url(/fonts/${f}) format('woff2');unicode-range:${sub === 'cyrillic' ? 'U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116' : sub === 'latin-ext' ? 'U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1E00-1EFF,U+20A0-20AB,U+20AD-20C0,U+2C60-2C7F,U+A720-A7FF' : 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD'}}\n`;
+    }
+  }
+  const css = Buffer.from(fontCss + '\n' + extraCss + fs.readFileSync(path.join(publicDir, 'app.css'), 'utf8'));
   const cssPath = `/b/${hash(css)}.css`;
   files.set(cssPath, entry(css, 'text/css; charset=utf-8', YEAR));
 
@@ -52,7 +63,8 @@ function build(publicDir) {
   const page = entry(Buffer.from(html), 'text/html; charset=utf-8', 'no-cache');
   files.set('/', page);
   files.set('/index.html', page);
-  files.set('/play', page); // the game's own address on archa.site (the root there is the landing page)
+  files.set('/play', page);
+  files.set('/tabrik', page); // the greeting-card maker on the website // the game's own address on archa.site (the root there is the landing page)
   // archa.site's front page: a plain product page; the game itself lives at /play
   const landing = entry(fs.readFileSync(path.join(publicDir, 'landing.html')), 'text/html; charset=utf-8', 'no-cache');
 

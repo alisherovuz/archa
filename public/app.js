@@ -140,10 +140,11 @@
     var p = frame('home', { hero: t('home.title') });
     tree.lightAll(140); setTimeout(function () { tree.star(true); }, 1500);
     p.innerHTML = '<p class="sub">' + t('home.sub') + '</p>' +
-      '<button class="btn" id="go">' + t('home.cta') + '</button><p class="small">' + t('home.time') + '<br>' + t(me && me.joinGate ? 'trust.gate' : 'trust') + '</p>' +
+      '<button class="btn" id="go">' + t('home.cta') + '</button><button class="btn ghost-card" id="mkcard">' + t('home.card') + '</button><p class="small">' + t('home.time') + '<br>' + t(me && me.joinGate ? 'trust.gate' : 'trust') + '</p>' +
       '<div class="steps">' + [1, 2, 3].map(function (i) { return '<div class="step"><i>' + i + '</i><div><b>' + t('s' + i) + '</b><span>' + t('s' + i + 'd') + '</span></div></div>'; }).join('') + '</div>' +
       (window.ARCHA_DEMO ? '<button class="link" id="demoFriend">' + ({ uz: 'Do\'st sifatida o\'ynab ko\'rish →', ru: 'Попробовать как друг →', en: 'Try it as a friend →' })[I18N.get()] + '</button>' : '');
     $('#go').onclick = function () { S.unlock(); S.tap(); haptic(); createName(); };
+    $('#mkcard').onclick = function () { S.unlock(); S.tap(); haptic(); cardMaker(); };
     if (!tg && me.user && me.user.id <= 0 || !tg && me.user && me.user.anon) {
       // the website is also the landing page (people come from LinkedIn, Instagram, Telegram posts):
       // what it is, how many already played, play here or open the bot
@@ -383,6 +384,7 @@
       p.innerHTML = (tg ? shareBtn + instaBtn : instaBtn + shareBtn) +
         '<div class="minor">' + (tg ? '<button id="story">' + t('owner.story') + '</button><span>·</span>' : '') + '<button id="copy">' + t('owner.copy') + '</button>' +
         (tg ? '<span>·</span><button id="onweb">' + t('owner.web') + '</button>' : '') + '</div>' +
+        '<button class="btn ghost-card" id="mkcard">' + t('home.card') + '</button>' +
         tgConnectHtml('owner', d.board.length) +
         '<div class="board-title">' + t('owner.board') + '</div>' + boardHtml(d) +
         '<button class="link" id="edit">' + t('owner.edit') + '</button>' +
@@ -399,6 +401,7 @@
       $('#copy').onclick = function () { copyLink(d.link); };
       $('#down').onclick = function () { confirmDown(code); };
       bindTgConnect('owner', code);
+      $('#mkcard').onclick = function () { S.tap(); haptic(); cardMaker(); };
       if (fresh) { setTimeout(function () { freshShare(d); }, 900); }
     }).catch(fail);
   }
@@ -703,6 +706,195 @@
     }).catch(fail).then(function () { if (btn) { btn.disabled = false; } });
   }
 
+  // ── tabriknoma: a New Year greeting card for someone ───────────────────────
+  // 6 designs (3 free, 3 open once 3 friends played your tree), a name, a wish, a font → a 1080×1920 picture.
+  var CARD_DESIGNS = ArchaCard.DESIGNS;
+  var CARD_FONTS = [
+    { id: 'nunito', css: function (s) { return '900 ' + s + 'px Nunito, system-ui, sans-serif'; }, body: function (s) { return '700 ' + s + 'px Nunito, system-ui, sans-serif'; } },
+    { id: 'classic', css: function (s) { return '800 ' + s + 'px "Playfair Display", Georgia, serif'; }, body: function (s) { return 'italic 400 ' + s + 'px Georgia, "Playfair Display", serif'; } },
+    { id: 'hand', css: function (s) { return '400 ' + (s * 1.08) + 'px Lobster, cursive'; }, body: function (s) { return '700 ' + s + 'px Nunito, system-ui, sans-serif'; } }
+  ];
+  var CARD_UNLOCK = 3;
+  var cardState = null;
+
+  function cardFriends() {
+    if (!me || !me.tree) { return Promise.resolve(0); }
+    return api.tree(me.tree).then(function (d) { return d.board.length; }).catch(function () { return 0; });
+  }
+
+  function cardMaker() {
+    if (tg) { // inside Telegram the cards are made in the bot chat
+      api.event('card_open_bot');
+      try { tg.openTelegramLink('https://t.me/' + (me.bot || 'archa_ai') + '?start=tabrik'); } catch (e) {}
+      return;
+    }
+    if (document.querySelector('.cardmk')) { return; }
+    var L = I18N.get();
+    if (!cardState) { cardState = { to: '', from: (me && me.user && !me.user.anon && me.user.name) || '', design: 'night', font: 'classic', wish: 0, own: '', friends: 0 }; }
+    var st = cardState;
+    var v = document.createElement('div'); v.className = 'cardmk';
+    v.innerHTML =
+      '<div class="cm-top"><button class="chip round" id="cmb">‹</button><b>' + t('card.title') + '</b><span></span></div>' +
+      '<div class="cm-prev"><canvas id="cmc" width="540" height="960"></canvas></div>' +
+      '<div class="cm-body">' +
+        '<label class="cm-l">' + t('card.to') + '</label><input class="cm-in" id="cmto" maxlength="28" placeholder="' + esc(t('card.toPh')) + '" value="' + esc(st.to) + '">' +
+        '<label class="cm-l">' + t('card.design') + '</label><div class="cm-designs" id="cmd"></div>' +
+        '<label class="cm-l">' + t('card.wish') + '</label><div class="cm-wishes" id="cmw"></div>' +
+        '<textarea class="cm-in cm-own" id="cmown" maxlength="220" rows="3" placeholder="' + esc(t('card.ownPh')) + '"' + (st.wish === -1 ? '' : ' hidden') + '>' + esc(st.own) + '</textarea>' +
+        '<label class="cm-l">' + t('card.font') + '</label><div class="cm-fonts" id="cmf"></div>' +
+        '<label class="cm-l">' + t('card.from') + '</label><input class="cm-in" id="cmfrom" maxlength="28" placeholder="' + esc(t('card.fromPh')) + '" value="' + esc(st.from) + '">' +
+        '<button class="btn" id="cmgo">' + t('card.make') + '</button>' +
+      '</div>';
+    document.body.appendChild(v);
+    document.body.classList.add('cm-open');
+    requestAnimationFrame(function () { v.classList.add('in'); });
+    var close = function () { v.classList.remove('in'); document.body.classList.remove('cm-open'); setTimeout(function () { v.remove(); }, 200); };
+    $('#cmb', v).onclick = function () { S.tap(); close(); };
+    var canvas = $('#cmc', v);
+
+    function wishes() { return ArchaCard.WISHES[L] || ArchaCard.WISHES.uz; }
+    function draw() { drawCard(canvas, st, .5); }
+    function renderDesigns() {
+      $('#cmd', v).innerHTML = CARD_DESIGNS.map(function (d) {
+        var locked = !d.free && st.friends < CARD_UNLOCK;
+        return '<button class="cm-dz' + (st.design === d.id ? ' on' : '') + (locked ? ' locked' : '') + '" data-d="' + d.id + '"><canvas width="108" height="192"></canvas>' +
+          (locked ? '<i>🔒</i>' : d.free ? '' : '<i class="pr">★</i>') + '<span>' + t('card.d.' + d.id) + '</span></button>';
+      }).join('');
+      [].forEach.call(v.querySelectorAll('.cm-dz'), function (b) {
+        var id = b.getAttribute('data-d');
+        drawCard(b.querySelector('canvas'), { design: id, to: '', wish: -2, font: st.font, from: '' }, .1);
+        b.onclick = function () {
+          S.tap(); haptic();
+          if (b.classList.contains('locked')) { return cardLocked(st.friends); }
+          st.design = id; renderDesigns(); draw();
+        };
+      });
+    }
+    function renderWishes() {
+      $('#cmw', v).innerHTML = wishes().map(function (w, i) { return '<button class="cm-w' + (st.wish === i ? ' on' : '') + '" data-i="' + i + '">' + esc(w) + '</button>'; }).join('') +
+        '<button class="cm-w own' + (st.wish === -1 ? ' on' : '') + '" data-i="-1">✍️ ' + t('card.own') + '</button>';
+      [].forEach.call(v.querySelectorAll('.cm-w'), function (b) {
+        b.onclick = function () {
+          S.tap(); st.wish = Number(b.getAttribute('data-i'));
+          $('#cmown', v).hidden = st.wish !== -1; if (st.wish === -1) { $('#cmown', v).focus(); }
+          renderWishes(); draw();
+        };
+      });
+    }
+    function renderFonts() {
+      $('#cmf', v).innerHTML = CARD_FONTS.map(function (f) { return '<button class="cm-f f-' + f.id + (st.font === f.id ? ' on' : '') + '" data-f="' + f.id + '">' + t('card.f.' + f.id) + '</button>'; }).join('');
+      [].forEach.call(v.querySelectorAll('.cm-f'), function (b) { b.onclick = function () { S.tap(); st.font = b.getAttribute('data-f'); renderFonts(); draw(); }; });
+    }
+    $('#cmto', v).oninput = function () { st.to = this.value; draw(); };
+    $('#cmfrom', v).oninput = function () { st.from = this.value; draw(); };
+    $('#cmown', v).oninput = function () { st.own = this.value; draw(); };
+    $('#cmgo', v).onclick = function () {
+      if (!clean(st.to)) { $('#cmto', v).focus(); $('#cmto', v).classList.add('shake'); setTimeout(function () { var e = $('#cmto', v); if (e) { e.classList.remove('shake'); } }, 500); return toast(t('card.needTo')); }
+      if (st.wish === -1 && !clean(st.own)) { $('#cmown', v).focus(); return toast(t('card.needWish')); }
+      S.tap(); haptic('ok');
+      var b = this; b.disabled = true;
+      var big = document.createElement('canvas'); big.width = 1080; big.height = 1920;
+      drawCard(big, st, 1).then(function () {
+        b.disabled = false;
+        api.event('card_make', null, { design: st.design, font: st.font, wish: st.wish, lang: L });
+        cardResult(big.toDataURL('image/jpeg', .88), st);
+      }).catch(function (e) { b.disabled = false; fail(e); });
+    };
+    renderDesigns(); renderWishes(); renderFonts();
+    cardFonts().then(function () { draw(); renderDesigns(); });
+    draw();
+    cardFriends().then(function (n) { st.friends = n; renderDesigns(); });
+  }
+  function clean(s) { return String(s || '').replace(/\s+/g, ' ').trim(); }
+
+  function cardLocked(n) {
+    var m = document.createElement('div'); m.className = 'modal';
+    var hasTree = !!(me && me.tree);
+    m.innerHTML = '<div class="sheet"><div class="big-ball">🔒</div><h2>' + t('card.lockTitle') + '</h2><p class="sub">' + t('card.lockSub', { n: CARD_UNLOCK }) + '</p>' +
+      '<div class="cm-prog"><i style="width:' + Math.min(100, Math.round(n / CARD_UNLOCK * 100)) + '%"></i></div><p class="small" style="margin:6px 0 16px">' + t('card.lockNow', { n: Math.min(n, CARD_UNLOCK), m: CARD_UNLOCK }) + '</p>' +
+      '<button class="btn" id="cl1">' + (hasTree ? t('card.lockShare') : t('card.lockMake')) + '</button><button class="link" id="cl2">' + t('fresh.later') + '</button></div>';
+    document.body.appendChild(m);
+    $('#cl2', m).onclick = function () { m.remove(); };
+    m.onclick = function (e) { if (e.target === m) { m.remove(); } };
+    $('#cl1', m).onclick = function () {
+      S.tap(); m.remove();
+      var mk = document.querySelector('.cardmk'); if (mk) { mk.remove(); document.body.classList.remove('cm-open'); }
+      if (hasTree) { api.tree(me.tree).then(function (d) { ownerView(me.tree, d); setTimeout(function () { shareTree(d); }, 300); }).catch(fail); } else { createName(); }
+    };
+  }
+
+  function cardFonts() {
+    if (!document.fonts || !document.fonts.load) { return Promise.resolve(); }
+    return Promise.all(['900 60px Nunito', '700 40px Nunito', '800 60px "Playfair Display"', '400 60px Lobster'].map(function (f) { return document.fonts.load(f, 'Yangi Ёлка'); })).catch(function () {});
+  }
+  var markImg = null;
+  function cardMark() {
+    if (markImg) { return markImg; }
+    markImg = new Promise(function (res) { var i = new Image(); i.onload = function () { res(i); }; i.onerror = function () { res(null); }; i.src = '/mark.svg'; });
+    return markImg;
+  }
+
+  /** Draws a card into the canvas with the shared drawing code (the bot uses the same one). */
+  function drawCard(c, st) {
+    var x = c.getContext('2d');
+    var go = function (mark) { ArchaCard.draw(x, c.width, c.height, { design: st.design, font: st.font, to: st.to, from: st.from, wish: st.wish, own: st.own, lang: I18N.get(), thumb: st.wish === -2 }, mark); };
+    if (st.design !== 'archa') { go(null); return Promise.resolve(); }
+    return cardMark().then(go);
+  }
+
+  /** The finished card: full picture, then send / story / save, and "make another". */
+  function cardResult(dataUrl, st) {
+    var v = document.createElement('div'); v.className = 'shot';
+    v.innerHTML = '<div class="shot-pic"><img src="' + dataUrl + '" alt=""></div><div class="shot-card" id="crc"></div>';
+    document.body.appendChild(v);
+    requestAnimationFrame(function () { v.classList.add('in'); });
+    var close = function () { v.classList.remove('in'); setTimeout(function () { v.remove(); }, 220); };
+    var bin = atob(dataUrl.split(',')[1]), arr = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) { arr[i] = bin.charCodeAt(i); }
+    var file = typeof File === 'function' ? new File([arr], 'tabriknoma.jpg', { type: 'image/jpeg' }) : null;
+    var uploaded = null;
+    function up() { if (!uploaded) { uploaded = api.image(dataUrl); uploaded.catch(function () { uploaded = null; }); } return uploaded; }
+    if (tg) { up(); }
+    var ig = !tg && /Instagram|FBAN|FBAV/.test(navigator.userAgent);
+    var card = $('#crc', v);
+    card.innerHTML = '<p class="shot-done">' + t('card.ready', { n: esc(clean(st.to)) }) + '</p>' +
+      (tg ? '<button class="btn" id="cr1">' + t('card.send') + '</button><div style="height:10px"></div><button class="btn insta" id="cr2">' + t('card.story') + '</button>'
+          : ig ? '<p class="shot-note">' + t('insta.holdHint') + '</p>'
+          : '<button class="btn" id="cr1">' + t('card.send') + '</button>') +
+      '<div class="minor"><button id="cr3">' + t('card.save') + '</button><span>·</span><button id="cr4">' + t('card.again') + '</button></div>' +
+      '<button class="link" id="crx">' + t('insta.close') + '</button>';
+    $('#crx', v).onclick = close;
+    $('#cr4', v).onclick = function () { S.tap(); close(); };
+    $('#cr3', v).onclick = function () {
+      S.tap(); haptic(); api.event('card_share', null, { how: 'save' });
+      if (tg) { return up().then(function (img) { saveImage(img.url); }).catch(fail); }
+      var a = document.createElement('a'); a.href = dataUrl; a.download = 'tabriknoma.jpg'; document.body.appendChild(a); a.click(); a.remove();
+    };
+    if ($('#cr1', v)) {
+      $('#cr1', v).onclick = function () {
+        S.tap(); haptic();
+        var b = this; b.disabled = true;
+        api.event('card_share', null, { how: tg ? 'telegram' : 'web' });
+        if (!tg) {
+          var text = t('card.shareText');
+          if (file && navigator.canShare && navigator.share && navigator.canShare({ files: [file] })) { navigator.share({ files: [file], text: text }).catch(function () {}).then(function () { b.disabled = false; }); return; }
+          b.disabled = false; return $('#cr3', v).onclick();
+        }
+        up().then(function (img) { return api.share({ card: clean(st.to).slice(0, 28), imageId: img.id, lang: I18N.get() }); })
+          .then(function (s) { if (tg.shareMessage) { tg.shareMessage(s.id); } else { tg.openTelegramLink('https://t.me/share/url?url=' + encodeURIComponent(s.link) + '&text=' + encodeURIComponent(s.text)); } })
+          .catch(fail).then(function () { b.disabled = false; });
+      };
+    }
+    if ($('#cr2', v)) {
+      $('#cr2', v).onclick = function () {
+        S.tap(); haptic(); api.event('card_share', null, { how: 'story' });
+        if (!tg.shareToStory) { return $('#cr3', v).onclick(); }
+        var b = this; b.disabled = true;
+        up().then(function (img) { tg.shareToStory(img.url, { text: t('card.storyText') + ' @' + (me.bot || 'archa_ai') }); }).catch(fail).then(function () { b.disabled = false; });
+      };
+    }
+  }
+
   // ── friend ────────────────────────────────────────────────────────────────
   // ── web ↔ Telegram ─────────────────────────────────────────────────────────
   /** Website players can't get messages from us: after they get something (their tree, a result),
@@ -996,7 +1188,7 @@
       try { tg.setHeaderColor('#0b1a33'); tg.setBackgroundColor('#0b1a33'); if (tg.disableVerticalSwipes) { tg.disableVerticalSwipes(); } } catch (e) {}
     }
     if (window.ARCHA_DEMO) { var dt = document.createElement('div'); dt.className = 'demo-tag'; dt.textContent = I18N.t('demo'); document.body.appendChild(dt); }
-    var param = (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || new URLSearchParams(location.search).get('t');
+    var param = (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || new URLSearchParams(location.search).get('t') || (location.pathname === '/tabrik' ? 'tabrik' : null);
     // report errors with enough context to find them: where the person was, which file and line, which Telegram app
     var errCount = 0;
     function report(msg, extra) {
@@ -1023,6 +1215,7 @@
       I18N.set(m.user.lang);
       // a friend's link: straight in, in the tree's language (changeable with the chip)
       if (new URLSearchParams(location.search).get('make') === '1' && !m.tree) { I18N.set(m.user.lang); return createName(); }
+      if (param === 'tabrik') { var go0 = function () { if (me.tree) { ownerView(me.tree); } else { home(); } cardMaker(); }; return m.user.langSet ? go0() : langPicker(go0); }
       if (param && /^[A-Za-z0-9]{4,12}$/.test(param)) { return openTree(param, m.open); }
       var go = function () { if (me.tree) { ownerView(me.tree); } else { home(); } };
       if (!m.user.langSet) { return langPicker(go); }
@@ -1049,6 +1242,7 @@
       var li = /linkedin|lnkd\.in/i.test(document.referrer + ' ' + navigator.userAgent);
       I18N.set(ql === 'en' || ql === 'ru' || ql === 'uz' ? ql : li ? 'en' : nav.indexOf('ru') === 0 ? 'ru' : 'uz');
       me = { user: { name: '', lang: I18N.get(), langSet: true, web: true, anon: true }, tree: null, bot: 'archa_ai', link: location.origin };
+      if (param === 'tabrik') { home(); return cardMaker(); }
       if (param && /^[A-Za-z0-9]{4,12}$/.test(param)) {
         app.innerHTML = '<div class="loading">' + t('loading') + '</div>';
         return api.peek(param).then(function (d) { I18N.set(d.tree.lang); me.user.lang = d.tree.lang; friendInvite(d); }).catch(function (e) { if (e && e.status === 404) { return notFound(); } home(); });

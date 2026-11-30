@@ -878,7 +878,7 @@ route('GET', '/api/admin/tree/:code', async (req, m) => {
 
 // a card picture (JPEG drawn by the app) for the share message and Stories
 // actions only the app sees (Stories, copy link, language sheet …)
-const CLIENT_EVENTS = new Set(['tgc_tap_owner', 'tgc_tap_friend', 'insta_shot', 'insta', 'story', 'copy_link', 'share_sheet', 'error']);
+const CLIENT_EVENTS = new Set(['card_open_bot', 'card_make', 'card_share', 'tgc_tap_owner', 'tgc_tap_friend', 'insta_shot', 'insta', 'story', 'copy_link', 'share_sheet', 'error']);
 route('POST', '/api/event', async (req) => {
   const me = await auth(req);
   const body = await readBody(req);
@@ -921,8 +921,15 @@ route('POST', '/api/share', async (req) => {
   const body = await readBody(req);
   const tx = L(['uz', 'ru', 'en'].includes(body.lang) ? body.lang : me.lang);
   let caption, url, btn;
-  let kind = body.code ? 'tree' : 'app', note = '🎄 Archa app';
-  if (body.code) {
+  let kind = body.code ? 'tree' : body.card ? 'card' : 'app', note = '🎄 Archa app';
+  if (body.card && !body.code) {
+    // a greeting card: the picture is the message, the button lets the person who gets it make their own
+    const to = clean(body.card, 28);
+    const lg = ['uz', 'ru', 'en'].includes(body.lang) ? body.lang : me.lang;
+    caption = { uz: `🎁 ${to} uchun Yangi yil tabrigi\n\nSen ham yaqinlaringga tabriknoma yasa 👇`, ru: `🎁 Новогодняя открытка для ${to}\n\nСделай открытку своим близким 👇`, en: `🎁 A New Year card for ${to}\n\nMake one for your people too 👇` }[lg] || '';
+    btn = { uz: '🎁 Tabriknoma yasash', ru: '🎁 Сделать открытку', en: '🎁 Make a card' }[lg];
+    url = deepLink('tabrik'); note = `🎁 card for ${to}`;
+  } else if (body.code) {
     const t = await getTree(String(body.code));
     note = `🎄 ${t.owner_name} · ${t.code}`;
     if (Number(t.owner_id) === me.id) { caption = tx.shareCaption(t.owner_name); }
@@ -933,7 +940,7 @@ route('POST', '/api/share', async (req) => {
       caption = tx.challenge(t.owner_name, pl.score); kind = 'challenge';
     }
     url = deepLink(t.code); btn = tx.shareBtn;
-  } else { caption = tx.shareApp; url = deepLink(); btn = tx.shareAppBtn; }
+  } else if (kind === 'app') { caption = tx.shareApp; url = deepLink(); btn = tx.shareAppBtn; }
   const imageId = /^[a-f0-9]{24}$/.test(String(body.imageId || '')) ? body.imageId : null;
   const reply_markup = { inline_keyboard: [[{ text: btn, url }]] };
   // Telegram's own copy of the picture: shared from Telegram's servers, never half-downloaded from ours
@@ -1192,7 +1199,130 @@ async function addStorage(id, adminId, title) {
   tg.call('sendMessage', { chat_id: adminId, text: `Done ✅ «${title}» stores share pictures now (${STORAGE.length} channel${STORAGE.length > 1 ? 's' : ''}).` });
 }
 
+
+// ── tabriknoma in the bot chat: name → design → font → the card as a photo, with buttons to change it ──
+const Cards = require('./cards');
+const cardFlow = new Map(); // telegram id → { step, to, design, font, wish, own, from, lang, at }
+setInterval(() => { for (const [k, v] of cardFlow) { if (Date.now() - v.at > 6 * 3600000) { cardFlow.delete(k); } } }, 600000);
+const pickerIds = {}; // locked/open → Telegram file_id of the designs sheet (drawn once)
+const CT = {
+  uz: { ask: '✍️ Kimni tabriklaysiz? Ismini yozing, masalan: <i>Madina</i>', design: (n) => `<b>${n}</b> uchun fonni tanlang, raqamini bosing 👇`,
+    font: 'Yozuv shriftini tanlang 👇', fonts: ['1 · Klassik', '2 · Qo\'lyozma', '3 · Oddiy'],
+    locked: (k, u) => `🔒 4, 5 va 6-dizaynlar premium.\nArchangda ${u} ta do'sting o'ynasa, ular ochiladi. Hozir: <b>${k}/${u}</b>`, lockMine: '🎄 Archamni do\'stlarga yuborish', lockMake: '🎄 Archa yasash', lockBack: '⬅️ Bepul dizayn tanlash',
+    caption: (bot) => `🎄 Yangi yil tabrigi\n\nSiz ham yaqinlaringizga tabrik yasang 👉 https://t.me/${bot}?start=tabrik`,
+    done: '✅ Tayyor! Kartani bosib turing → «Uzatish» va yaqiningizga yuboring.',
+    b: { wish: '🔄 Boshqa matn', design: '🎨 Boshqa fon', font: '🔤 Boshqa shrift', sign: '✍️ Imzo qo\'shish', own: '✨ O\'z matnim bilan', again: '🎁 Yana tabrik yasash' },
+    askSign: '✍️ Imzo uchun ismingizni yozing, masalan: <i>Nurbek</i>', askOwn: '✨ Tilagingizni yozing (250 belgigacha):', busy: '⏳ Bir soniya, tayyorlayapman...', start: '🎁 Tabriknoma yasash', tooLong: 'Juda uzun. Qisqaroq yozing 🙂' },
+  ru: { ask: '✍️ Кого поздравляем? Напишите имя, например: <i>Мадина</i>', design: (n) => `Выберите фон для <b>${n}</b>, нажмите номер 👇`,
+    font: 'Выберите шрифт 👇', fonts: ['1 · Классика', '2 · Рукописный', '3 · Простой'],
+    locked: (k, u) => `🔒 Дизайны 4, 5 и 6 премиум.\nОткроются, когда ${u} друга сыграют на твоей ёлке. Сейчас: <b>${k}/${u}</b>`, lockMine: '🎄 Отправить ёлку друзьям', lockMake: '🎄 Сделать ёлку', lockBack: '⬅️ Выбрать бесплатный',
+    caption: (bot) => `🎄 Новогодняя открытка\n\nСделайте открытку своим близким 👉 https://t.me/${bot}?start=tabrik`,
+    done: '✅ Готово! Нажмите и удерживайте открытку → «Переслать» и отправьте близким.',
+    b: { wish: '🔄 Другой текст', design: '🎨 Другой фон', font: '🔤 Другой шрифт', sign: '✍️ Добавить подпись', own: '✨ Свой текст', again: '🎁 Ещё открытка' },
+    askSign: '✍️ Напишите имя для подписи, например: <i>Нурбек</i>', askOwn: '✨ Напишите своё пожелание (до 250 символов):', busy: '⏳ Секунду, готовлю...', start: '🎁 Сделать открытку', tooLong: 'Слишком длинно. Напишите короче 🙂' },
+  en: { ask: '✍️ Who is the card for? Type their name, e.g. <i>Madina</i>', design: (n) => `Pick a background for <b>${n}</b>, tap its number 👇`,
+    font: 'Pick the lettering 👇', fonts: ['1 · Classic', '2 · Handwritten', '3 · Simple'],
+    locked: (k, u) => `🔒 Designs 4, 5 and 6 are premium.\nThey open when ${u} friends play your tree. Now: <b>${k}/${u}</b>`, lockMine: '🎄 Send my tree to friends', lockMake: '🎄 Make my tree', lockBack: '⬅️ Pick a free design',
+    caption: (bot) => `🎄 A New Year card\n\nMake one for your people too 👉 https://t.me/${bot}?start=tabrik`,
+    done: '✅ Done! Press and hold the card → «Forward» and send it to them.',
+    b: { wish: '🔄 Other text', design: '🎨 Other background', font: '🔤 Other font', sign: '✍️ Add a signature', own: '✨ My own text', again: '🎁 Make another' },
+    askSign: '✍️ Type your name for the signature, e.g. <i>Nurbek</i>', askOwn: '✨ Write your wish (up to 250 characters):', busy: '⏳ One second, making it...', start: '🎁 Make a greeting card', tooLong: 'Too long. Please make it shorter 🙂' }
+};
+const ct = (lang) => CT[lang] || CT.uz;
+const escH = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+
+async function cardFriends(userId) {
+  const r = await q(`SELECT count(*)::int AS n FROM plays p JOIN trees t ON t.id=p.tree_id
+                     WHERE t.owner_id=$1 AND t.deleted_at IS NULL AND p.finished_at IS NOT NULL AND p.user_id<>$1`, [userId]).catch(() => ({ rows: [{ n: 0 }] }));
+  return r.rows[0].n;
+}
+function cardAsk(chatId, userId, lang) {
+  cardFlow.set(userId, { step: 'to', lang, design: 'night', font: 'classic', wish: 0, own: '', from: '', to: '', at: Date.now() });
+  return tg.call('sendMessage', { chat_id: chatId, text: ct(lang).ask, parse_mode: 'HTML' });
+}
+async function cardPickDesign(chatId, userId, f) {
+  f.step = 'design'; f.at = Date.now();
+  const locked = (await cardFriends(userId)) < Cards.Art.UNLOCK;
+  const key = locked ? 'locked' : 'open';
+  const kb = { inline_keyboard: [[1, 2, 3].map((i) => ({ text: String(i), callback_data: 'cd:' + i })), [4, 5, 6].map((i) => ({ text: i + (locked ? ' 🔒' : ' ⭐'), callback_data: 'cd:' + i }))] };
+  const caption = ct(f.lang).design(escH(f.to));
+  let r = pickerIds[key] ? await tg.sendPhotoTo(chatId, pickerIds[key], { caption, parse_mode: 'HTML', reply_markup: kb }) : null;
+  if (!r || !r.ok) {
+    r = await tg.sendPhotoTo(chatId, await Cards.pickerJpeg(locked), { caption, parse_mode: 'HTML', reply_markup: kb });
+    if (r.ok) { const ph = r.result.photo; pickerIds[key] = ph[ph.length - 1].file_id; }
+  }
+  return r;
+}
+async function cardPickFont(chatId, f) {
+  f.step = 'font'; f.at = Date.now();
+  const tx = ct(f.lang);
+  return tg.sendPhotoTo(chatId, await Cards.fontsJpeg(f, tx.fonts), { caption: tx.font, reply_markup: { inline_keyboard: [tx.fonts.map((n, i) => ({ text: n, callback_data: 'cf:' + (i + 1) }))] } });
+}
+async function cardSend(chatId, userId, f) {
+  f.step = 'done'; f.at = Date.now();
+  const tx = ct(f.lang);
+  const buf = await Cards.cardJpeg(f);
+  const kb = { inline_keyboard: [
+    [{ text: tx.b.wish, callback_data: 'cw' }, { text: tx.b.design, callback_data: 'cb' }],
+    [{ text: tx.b.font, callback_data: 'cs' }, { text: tx.b.sign, callback_data: 'cg' }],
+    [{ text: tx.b.own, callback_data: 'co' }],
+    [{ text: tx.b.again, callback_data: 'cn' }]
+  ] };
+  const r = await tg.sendPhotoTo(chatId, buf, { caption: tx.caption(BOT_USERNAME), reply_markup: kb });
+  log({ id: userId }, 'card_bot', null, { design: f.design, font: f.font, wish: f.wish, lang: f.lang });
+  if (!f.toldForward) { f.toldForward = true; await tg.call('sendMessage', { chat_id: chatId, text: tx.done }); }
+  return r;
+}
+/** A text message while making a card (the name, a signature or their own wish). Returns true when it was used. */
+async function cardText(msg) {
+  const f = cardFlow.get(msg.from.id);
+  if (!f || !['to', 'sign', 'own'].includes(f.step) || /^\//.test(msg.text)) { return false; }
+  const tx = ct(f.lang), v = clean(msg.text, 400);
+  if (f.step === 'own') {
+    if (v.length > 250) { await tg.call('sendMessage', { chat_id: msg.chat.id, text: tx.tooLong }); return true; }
+    f.own = v; f.wish = -1; await cardSend(msg.chat.id, msg.from.id, f); return true;
+  }
+  if (v.length > 28) { await tg.call('sendMessage', { chat_id: msg.chat.id, text: tx.tooLong }); return true; }
+  if (f.step === 'sign') { f.from = v; await cardSend(msg.chat.id, msg.from.id, f); return true; }
+  f.to = v; await cardPickDesign(msg.chat.id, msg.from.id, f); return true;
+}
+/** Buttons under the card messages. Returns true when handled. */
+async function cardCallback(cb) {
+  const d = cb.data || '';
+  if (!/^(card|cd:\d|cf:\d|cw|cb|cs|cg|co|cn)$/.test(d)) { return false; }
+  await tg.call('answerCallbackQuery', { callback_query_id: cb.id });
+  const uid = cb.from.id, chat = cb.message ? cb.message.chat.id : uid;
+  const lang = (await q('SELECT lang FROM users WHERE id=$1', [uid]).catch(() => ({ rows: [] }))).rows[0];
+  const lg = lang ? lang.lang : 'uz';
+  let f = cardFlow.get(uid);
+  if (d === 'card' || d === 'cn' || !f) { return cardAsk(chat, uid, f ? f.lang : lg).then(() => true); }
+  const tx = ct(f.lang);
+  if (d.startsWith('cd:')) {
+    const i = Number(d.slice(3)) - 1, dz = Cards.Art.DESIGNS[i];
+    if (!dz) { return true; }
+    if (!dz.free) {
+      const k = await cardFriends(uid);
+      if (k < Cards.Art.UNLOCK) {
+        const t = (await q('SELECT code FROM trees WHERE owner_id=$1 AND deleted_at IS NULL ORDER BY id DESC LIMIT 1', [uid]).catch(() => ({ rows: [] }))).rows[0];
+        await tg.call('sendMessage', { chat_id: chat, text: tx.locked(k, Cards.Art.UNLOCK), parse_mode: 'HTML', reply_markup: { inline_keyboard: [
+          [{ text: t ? tx.lockMine : tx.lockMake, web_app: { url: t ? `${APP_URL}/?t=${t.code}` : `${APP_URL}/` } }],
+          [{ text: tx.lockBack, callback_data: 'cb' }]] } });
+        return true;
+      }
+    }
+    f.design = dz.id; await cardPickFont(chat, f); return true;
+  }
+  if (d.startsWith('cf:')) { f.font = Cards.Art.FONTS[Number(d.slice(3)) - 1] || 'classic'; await cardSend(chat, uid, f); return true; }
+  if (d === 'cw') { f.wish = f.wish === -1 ? 0 : (f.wish + 1) % Cards.Art.WISHES.uz.length; await cardSend(chat, uid, f); return true; }
+  if (d === 'cb') { await cardPickDesign(chat, uid, f); return true; }
+  if (d === 'cs') { await cardPickFont(chat, f); return true; }
+  if (d === 'cg') { f.step = 'sign'; await tg.call('sendMessage', { chat_id: chat, text: tx.askSign, parse_mode: 'HTML' }); return true; }
+  if (d === 'co') { f.step = 'own'; await tg.call('sendMessage', { chat_id: chat, text: tx.askOwn }); return true; }
+  return true;
+}
+
 async function onCallback(cb) {
+  if (cb.from && await cardCallback(cb).catch((e) => { console.warn('[card]', e.message); return true; })) { return; }
   const st = /^st:(y|n):(-?\d+)$/.exec(cb.data || '');
   if (st && cb.from && ADMIN_IDS.has(String(cb.from.id))) {
     await tg.call('answerCallbackQuery', { callback_query_id: cb.id });
@@ -1277,6 +1407,7 @@ async function onUpdate(u) {
     }
     return tg.call('sendMessage', { chat_id: msg.chat.id, text: say[1] });
   }
+  if (!msg.reply_to_message && await cardText(msg).catch((e) => { console.warn('[card]', e.message); return false; })) { return; }
   if (msg.reply_to_message && !/^\//.test(msg.text) && msg.reply_to_message.from && msg.reply_to_message.from.is_bot) {
     const playId = await wishFor(msg.from.id, msg.reply_to_message);
     if (playId) {
@@ -1319,11 +1450,13 @@ async function onUpdate(u) {
   log({ id: msg.from.id, name }, m ? 'bot_start' : 'bot_message', m && m[1] ? m[1] : null, m ? { username: msg.from.username || undefined } : { text: msg.text.slice(0, 200) });
   if (!m) { return; }
   let text = tx.start, url = `${APP_URL}/`, btn = tx.open;
+  if (m[1] === 'tabrik') { return cardAsk(msg.chat.id, msg.from.id, saved.rows[0].lang); }
   if (m[1]) {
     const t = (await q('SELECT code, owner_name FROM trees WHERE code=$1 AND deleted_at IS NULL', [m[1]])).rows[0];
     if (t) { text = tx.startFriend(t.owner_name); url = `${APP_URL}/?t=${t.code}`; btn = tx.play; }
   }
   const rows = [[{ text: btn, web_app: { url } }]];
+  if (!m[1] || url === `${APP_URL}/`) { rows.push([{ text: ct(saved.rows[0].lang).start, callback_data: 'card' }]); }
   await tg.call('sendMessage', { chat_id: msg.chat.id, text, reply_markup: { inline_keyboard: rows } });
 }
 

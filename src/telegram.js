@@ -57,4 +57,23 @@ async function uploadPhoto(chatId, buf, caption) {
   }
 }
 
-module.exports = { validateInitData, call, uploadPhoto };
+/** Sends a picture to a chat with a caption and buttons (multipart upload, or a Telegram file_id). */
+async function sendPhotoTo(chatId, photo, opts = {}) {
+  if (!TOKEN) { return { ok: false, description: 'BOT_TOKEN not set' }; }
+  if (typeof photo === 'string') { return call('sendPhoto', Object.assign({ chat_id: chatId, photo }, opts)); }
+  try {
+    const form = new FormData();
+    form.append('chat_id', String(chatId));
+    for (const [k, v] of Object.entries(opts)) { form.append(k, typeof v === 'object' ? JSON.stringify(v) : String(v)); }
+    form.append('photo', new Blob([photo], { type: 'image/jpeg' }), 'tabriknoma.jpg');
+    const res = await fetch(`https://api.telegram.org/bot${TOKEN}/sendPhoto`, { method: 'POST', body: form, signal: AbortSignal.timeout(15000) });
+    const json = await res.json();
+    if (!json.ok) { console.warn('[bot] sendPhoto failed:', json.description); }
+    return json;
+  } catch (e) {
+    console.warn('[bot] sendPhoto error:', e.message);
+    return { ok: false, description: e.message };
+  }
+}
+
+module.exports = { validateInitData, call, uploadPhoto, sendPhotoTo };
