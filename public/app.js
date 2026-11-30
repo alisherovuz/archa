@@ -514,7 +514,7 @@
     copied.then(function (ok) {
       var m = document.createElement('div'); m.className = 'modal';
       m.innerHTML = '<div class="sheet"><h2>' + t('insta.title') + '</h2>' +
-        '<ol class="insta-steps">' + (shot ? '<li>' + t('insta.shot1') + '</li>' : viaSheet && ios ? '<li>' + t('insta.ios1') + '</li><li>' + t('insta.ios2') + '</li>' : viaSheet ? '<li>' + t('insta.sheet') + '</li>' : '<li>' + t('insta.s1') + '</li><li>' + t('insta.s2') + '</li>') + '<li>' + t('insta.s3') + '</li></ol>' +
+        '<ol class="insta-steps">' + (shot ? '<li>' + t('insta.shot1') + '</li>' : viaSheet && ios ? '<li>' + t('insta.ios1') + '</li><li>' + t('insta.ios2') + '</li>' : viaSheet ? '<li>' + t('insta.sheet') + '</li>' : '<li>' + t('insta.s2') + '</li>') + '<li>' + t('insta.s3') + '</li></ol>' +
         '<div class="adm-link" id="il">' + esc(d.webLink || d.link) + '</div>' +
         '<button class="btn green" id="ic">' + (ok ? t('insta.copied') : t('insta.copy')) + '</button><div style="height:12px"></div>' +
         '<button class="btn insta" id="io">' + t('insta.open') + '</button>' +
