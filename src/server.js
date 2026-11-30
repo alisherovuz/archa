@@ -183,11 +183,18 @@ async function flushEvents() {
 }
 
 // Trees barely change, and the same few hundred are opened thousands of times: keep them in memory.
+// Every change to a tree clears its cache entry, so a long life is safe. Many people opening the
+// same tree at once share one database read, and if the database hiccups the last copy is served.
 const treeCache = new Map(); // code → { row, at }
+const treeLoading = new Map();
 async function getTree(code) {
   const c = treeCache.get(code);
-  if (c && Date.now() - c.at < 30000) { return c.row; }
-  const r = await q('SELECT * FROM trees WHERE code=$1 AND deleted_at IS NULL', [code]);
+  if (c && Date.now() - c.at < 300000) { return c.row; }
+  if (!treeLoading.has(code)) {
+    treeLoading.set(code, q('SELECT * FROM trees WHERE code=$1 AND deleted_at IS NULL', [code]).finally(() => treeLoading.delete(code)));
+  }
+  let r;
+  try { r = await treeLoading.get(code); } catch (e) { if (c) { return c.row; } throw e; }
   if (!r.rows[0]) { treeCache.delete(code); throw new HttpError(404, 'tree not found'); }
   if (treeCache.size > 20000) { treeCache.clear(); }
   treeCache.set(code, { row: r.rows[0], at: Date.now() });
@@ -199,12 +206,18 @@ async function getTree(code) {
 // Leaderboards are read on every tree open; reuse one for a few seconds, and drop it the moment the tree changes.
 const boardCache = new Map(); // treeId → { rows, at }
 function dropBoard(treeId) { boardCache.delete(String(treeId)); }
+// Every finished game, wish, reply or edit drops the tree's board, so it can live a minute;
+// a stale copy is kept aside so a database hiccup still shows the board instead of an error.
+const boardLoading = new Map(), boardStale = new Map();
 async function board(treeId) {
-  const c = boardCache.get(String(treeId));
-  if (c && Date.now() - c.at < 4000) { return c.rows; }
-  const rows = await boardFresh(treeId);
+  const k = String(treeId), c = boardCache.get(k);
+  if (c && Date.now() - c.at < 60000) { return c.rows; }
+  if (!boardLoading.has(k)) { boardLoading.set(k, boardFresh(treeId).finally(() => boardLoading.delete(k))); }
+  let rows;
+  try { rows = await boardLoading.get(k); } catch (e) { const old = c || boardStale.get(k); if (old) { return old.rows; } throw e; }
   if (boardCache.size > 20000) { boardCache.clear(); }
-  boardCache.set(String(treeId), { rows, at: Date.now() });
+  if (boardStale.size > 20000) { boardStale.clear(); }
+  boardCache.set(k, { rows, at: Date.now() }); boardStale.set(k, { rows });
   return rows;
 }
 async function boardFresh(treeId) {
@@ -547,6 +560,7 @@ route('POST', '/api/admin/login', async (req) => {
   const exp = Date.now() + ADMIN_DAYS * 86400000;
   return { ok: true, __cookie: `${ADMIN_COOKIE}=${encodeURIComponent(adminToken(exp))}; Path=/; Max-Age=${ADMIN_DAYS * 86400}; HttpOnly; Secure; SameSite=Strict` };
 });
+route('GET', '/api/admin/me', async (req) => { await admin(req); return { ok: true }; });
 route('POST', '/api/admin/logout', async () => ({ ok: true, __cookie: `${ADMIN_COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict` }));
 const TODAY = "(now() AT TIME ZONE 'Asia/Tashkent')::date";
 const DAY = (col) => `(${col} AT TIME ZONE 'Asia/Tashkent')::date`;
@@ -566,7 +580,11 @@ route('GET', '/api/admin/stats', async (req) => {
     if (Date.now() - statsAt > 120000) { refreshStats().catch(() => {}); }
     return { ...statsCache, asOf: statsAt };
   }
-  return { ...(await refreshStats()), asOf: statsAt };
+  // first count after a restart: wait a few seconds at most, then say it's still counting
+  const first = refreshStats();
+  first.catch((e) => console.warn('[stats]', e.message));
+  const r = await Promise.race([first.catch(() => null), new Promise((ok) => setTimeout(() => ok(null), 6000))]);
+  return r ? { ...r, asOf: statsAt } : { warming: true };
 });
 // recount at most every 2 minutes, and only while the admin panel was opened in the last 5 minutes
 setInterval(() => { if (Date.now() - statsWanted < 5 * 60000 && Date.now() - statsAt > 115000) { refreshStats().catch((e) => console.warn('[stats]', e.message)); } }, 30000);

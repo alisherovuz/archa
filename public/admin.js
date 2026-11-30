@@ -102,6 +102,11 @@
   // ── overview ──────────────────────────────────────────────────────────────
   function overview() {
     get('/api/admin/stats').then(function (s) {
+      if (s.warming) {
+        el.innerHTML = '<div class="adm-load">Counting the numbers… (the first count after an update takes up to a minute)</div>';
+        setTimeout(function () { if (tab === 'overview' && el.querySelector('.adm-load')) { overview(); } }, 5000);
+        return;
+      }
       var T = s.totals, D = s.today, F = s.funnel;
       var asOf = s.asOf ? Math.max(0, Math.round((Date.now() - s.asOf) / 1000)) : 0;
       var max = Math.max.apply(null, s.days.map(function (d) { return Math.max(d.users, d.plays, 1); }));
