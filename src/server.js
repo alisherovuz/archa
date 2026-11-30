@@ -584,6 +584,15 @@ route('POST', '/api/share', async (req) => {
   return { id: r.result.id, link: url, text: caption };
 });
 
+/** Delete the stored copy; under heavy traffic Telegram says "too many requests", so wait and try again. */
+async function dropStored(chatId, messageId) {
+  for (let i = 0; i < 5; i++) {
+    const d = await tg.call('deleteMessage', { chat_id: chatId, message_id: messageId }).catch(() => ({}));
+    if (d.ok || /not found|can't be deleted/i.test(d.description || '')) { return; }
+    await sleep(((d.parameters && d.parameters.retry_after) || 2) * 1000 + 300);
+  }
+}
+
 async function telegramPhoto(imageId) {
   const row = (await q('SELECT data, tg_file_id FROM images WHERE id=$1', [imageId])).rows[0];
   if (!row) { return null; }
@@ -593,7 +602,7 @@ async function telegramPhoto(imageId) {
   if (!r.ok) { return null; }
   const sizes = r.result.photo || [];
   const fileId = sizes.length ? sizes[sizes.length - 1].file_id : null;
-  tg.call('deleteMessage', { chat_id: STORAGE_CHAT_ID, message_id: r.result.message_id });
+  dropStored(STORAGE_CHAT_ID, r.result.message_id);
   if (fileId) { await q('UPDATE images SET tg_file_id=$2 WHERE id=$1', [imageId, fileId]); }
   return fileId;
 }
