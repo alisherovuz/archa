@@ -103,7 +103,30 @@ CREATE TABLE IF NOT EXISTS broadcast_sends (
 ALTER TABLE broadcast_sends ADD COLUMN IF NOT EXISTS at TIMESTAMPTZ NOT NULL DEFAULT now();
 `;
 
-async function migrate() { await pool.query(SCHEMA); }
+/** Runs the schema one statement at a time. Anything already in place is skipped without touching the table
+ *  (ALTER TABLE takes a lock even when the column exists, and with the old version still serving traffic
+ *  that wait stopped new versions from starting). Each statement waits at most 3 s for a lock. */
+async function migrate() {
+  const c = await pool.connect();
+  try {
+    await c.query("SET lock_timeout = '3s'");
+    const cols = new Set((await c.query("SELECT table_name || '.' || column_name AS k FROM information_schema.columns WHERE table_schema = current_schema()")).rows.map((r) => r.k));
+    const idx = new Set((await c.query("SELECT indexname FROM pg_indexes WHERE schemaname = current_schema()")).rows.map((r) => r.indexname));
+    const stmts = SCHEMA.replace(/--[^\n]*/g, '').split(';').map((x) => x.trim()).filter(Boolean);
+    let todo = stmts;
+    for (let pass = 0; pass < 2 && todo.length; pass++) { // a second pass for statements whose table came later in the list
+      const failed = [];
+      for (const st of todo) {
+        const add = /^ALTER TABLE (\w+) ADD COLUMN IF NOT EXISTS (\w+)/i.exec(st);
+        if (add && cols.has(add[1] + '.' + add[2])) { continue; }
+        const ix = /^CREATE (?:UNIQUE )?INDEX IF NOT EXISTS (\w+)/i.exec(st);
+        if (ix && idx.has(ix[1])) { continue; }
+        try { await c.query(st); } catch (e) { failed.push(st); if (pass) { console.warn('[migrate] skipped:', st.slice(0, 80).replace(/\s+/g, ' '), '-', e.message); } }
+      }
+      todo = failed;
+    }
+  } finally { c.release(); }
+}
 
 function q(text, params) { return pool.query(text, params); }
 
