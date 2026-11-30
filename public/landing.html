@@ -321,7 +321,7 @@
       document.querySelectorAll('#lang button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-l') === l); });
       document.querySelectorAll('[data-play]').forEach(function (a) { a.href = '/play?lang=' + l; });
       document.getElementById('shot').src = '/shots/tree-' + l + '.webp';
-      document.title = 'Archa — ' + d['hero.title'].replace(/<[^>]+>/g, '');
+      document.title = 'Archa — ' + d['hero.title'].replace(/<br>/g, ' ').replace(/<[^>]+>/g, '');
     }
     document.querySelectorAll('#lang button').forEach(function (b) {
       b.onclick = function () { var l = b.getAttribute('data-l'); try { localStorage.setItem('archa_lang', l); } catch (e) {} apply(l); };
