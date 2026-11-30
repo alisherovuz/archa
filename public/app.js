@@ -14,9 +14,24 @@
       var dev = new URLSearchParams(location.search).get('dev');
       if (dev) { h['x-dev-user'] = encodeURIComponent(JSON.stringify({ id: Number(dev), first_name: new URLSearchParams(location.search).get('name') || ('Dev' + dev), language_code: new URLSearchParams(location.search).get('lang') || 'uz' })); }
     }
-    return fetch(url, { method: method, headers: h, body: body ? JSON.stringify(body) : undefined }).then(function (r) {
-      return r.json().then(function (j) { if (!r.ok) { var e = new Error(j.error || 'error'); e.status = r.status; throw e; } return j; });
-    });
+    // When the server is briefly busy (503) or the network drops, wait and try again by itself, up to ~25s,
+    // with a small "connecting…" note, instead of showing an error.
+    var waits = [1200, 2500, 4000, 6000, 8000], noted = false;
+    function attempt(n) {
+      return fetch(url, { method: method, headers: h, body: body ? JSON.stringify(body) : undefined }).then(function (r) {
+        return r.json().catch(function () { return {}; }).then(function (j) {
+          if (!r.ok) { var e = new Error(j.error || 'error'); e.status = r.status; throw e; }
+          return j;
+        });
+      }, function (netErr) { var e = new Error('network'); e.status = 0; e.network = true; throw e; })
+        .catch(function (e) {
+          var again = (e.status === 503 || e.status === 502 || e.status === 504 || e.network || (e.status === 500 && method === 'GET')) && n < waits.length;
+          if (!again) { throw e; }
+          if (!noted && typeof toast === 'function' && window.I18N) { noted = true; toast(I18N.t('reconnect')); }
+          return new Promise(function (res) { setTimeout(res, waits[n]); }).then(function () { return attempt(n + 1); });
+        });
+    }
+    return attempt(0);
   }
   var api = window.ARCHA_DEMO ? window.ArchaMock : {
     me: function (start) { return http('POST', '/api/me', { start: start || null }); },

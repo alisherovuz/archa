@@ -966,10 +966,6 @@ async function onUpdate(u) {
     await tg.call('sendMessage', { chat_id: msg.chat.id, text: `Must-join is ON ✅ ${JOIN.title} (${JOIN.chat}).\nPeople must join it before making their own tree. Playing friends' trees stays open.\n/join off turns it off.` });
     return;
   }
-  if (isAdmin && /^\/admin\b/.test(msg.text)) {
-    await tg.call('sendMessage', { chat_id: msg.chat.id, text: '📊 Admin panel', reply_markup: { inline_keyboard: [adminRow] } });
-    return;
-  }
   const typed = /^\s*(\d{5})\s*$/.exec(msg.text) || /^\s*([A-Za-z0-9]{7})\s*$/.exec(msg.text);
   if (typed && !/^\//.test(msg.text)) {
     const t = (await q(`SELECT code, owner_name FROM trees WHERE deleted_at IS NULL AND (short_code::text=$1 OR code=$1) LIMIT 1`, [typed[1]])).rows[0];
@@ -1053,11 +1049,21 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET') { return serveStatic(req, res, url.pathname); }
     send(res, 405, { error: 'method not allowed' });
   } catch (e) {
-    const status = e.status || 500;
-    if (status === 500) { console.error(e); }
-    send(res, status, { error: status === 500 ? 'server error' : e.message });
+    let status = e.status || 500;
+    if (status === 500 && isDbDown(e)) {
+      status = 503;
+      if (Date.now() - dbDownLogged > 5000) { dbDownLogged = Date.now(); console.warn('[db] unavailable:', e.code || '', e.message); }
+    } else if (status === 500) { console.error(e); }
+    send(res, status, { error: status === 503 ? 'busy' : status === 500 ? 'server error' : e.message });
   }
 });
+
+// Postgres restarting / not reachable: the request never touched the data, so it's safe to try again
+let dbDownLogged = 0;
+function isDbDown(e) {
+  return ['57P01', '57P02', '57P03', '53300', 'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'ENOENT'].includes(e.code) ||
+    /Connection terminated|connection timeout|terminating connection|not yet accepting|recovery mode/i.test(String(e.message));
+}
 
 /** Points the bot at this server on every start: webhook, menu button, commands. Safe to repeat. */
 async function setupBot() {
@@ -1075,7 +1081,7 @@ async function setupBot() {
   await tg.call('setChatMenuButton', { menu_button: { type: 'web_app', text: '🎄 Archa', web_app: { url: `${APP_URL}/` } } });
   await tg.call('setMyCommands', { commands: [{ command: 'start', description: '🎄 Archani ochish' }] });
   for (const id of ADMIN_IDS) {
-    await tg.call('setMyCommands', { scope: { type: 'chat', chat_id: Number(id) }, commands: [{ command: 'start', description: '🎄 Archani ochish' }, { command: 'admin', description: '📊 Admin panel' }] });
+    await tg.call('setMyCommands', { scope: { type: 'chat', chat_id: Number(id) }, commands: [{ command: 'start', description: '🎄 Archani ochish' }, { command: 'join', description: 'Must-join: /join @kanal yoki /join off' }] });
   }
   await tg.call('setMyCommands', { language_code: 'ru', commands: [{ command: 'start', description: '🎄 Открыть ёлку' }] });
   await tg.call('setMyCommands', { language_code: 'en', commands: [{ command: 'start', description: '🎄 Open the tree' }] });
