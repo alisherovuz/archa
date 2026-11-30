@@ -270,7 +270,8 @@ route('POST', '/api/me', async (req) => {
     q('UPDATE users SET source=COALESCE(source, $2) WHERE id=$1 RETURNING (created_at > now() - interval \'10 seconds\') AS fresh, can_notify, lang, lang_set', [me.id, start || 'direct']).then((r) => r.rows[0]),
     q('SELECT code FROM trees WHERE owner_id=$1 AND deleted_at IS NULL ORDER BY id DESC LIMIT 1', [me.id]).then((r) => r.rows[0])
   ]);
-  log(me, u && u.fresh ? 'new_user' : 'open', start, { username: me.username, premium: me.premium || undefined });
+  // only first visits are logged; plain re-opens were the biggest share of database writes
+  if (u && u.fresh) { log(me, 'new_user', start, { username: me.username, premium: me.premium || undefined }); }
   // a tree link: send the tree along, so the phone doesn't have to ask a second time
   const open = start ? await treeView(me, start).catch(() => null) : null;
   return { user: { id: me.id, name: me.name, lang: u.lang, langSet: u.lang_set, canNotify: u.can_notify, admin: ADMIN_IDS.has(String(me.id)) }, tree: t ? t.code : null, bot: BOT_USERNAME, link: deepLink(), open, joinGate: !!JOIN };
@@ -354,7 +355,7 @@ async function treeView(me, code) {
   const mine = (await q('SELECT answers, score, finished_at, wish, reply, qorder, retried, revealed FROM plays WHERE tree_id=$1 AND user_id=$2', [t.id, me.id])).rows[0];
   const rescored = !!(mine && mine.finished_at && t.edited_at && t.edited_at > mine.finished_at);
   const meRow = rows.find((r) => Number(r.user_id) === me.id);
-  log(me, isOwner ? 'tree_view_own' : 'tree_view', t.code, { owner: t.owner_name, players: rows.length });
+  if (!isOwner) { log(me, 'tree_view', t.code, { owner: t.owner_name, players: rows.length }); }
   return {
     tree: { code: t.code, short: t.short_code, ownerName: t.owner_name, lang: t.lang, questions: t.questions.map((x) => x.q), mine: isOwner ? t.questions.map((x) => x.a) : undefined },
     isOwner,
@@ -551,8 +552,8 @@ async function adminStats() {
       (SELECT count(*) FROM users WHERE last_seen IS NOT NULL AND ${DAY('last_seen')} = ${TODAY})::int AS active,
       (SELECT count(*) FROM trees WHERE ${DAY('created_at')} = ${TODAY})::int AS trees,
       (SELECT count(*) FROM plays WHERE finished_at IS NOT NULL AND ${DAY('finished_at')} = ${TODAY})::int AS plays,
-      (SELECT count(*) FROM events WHERE at >= (${TODAY})::timestamp AT TIME ZONE 'Asia/Tashkent')::int AS events,
-      (SELECT count(DISTINCT user_id) FROM events WHERE at > now() - interval '5 minutes')::int AS online`);
+
+      (SELECT count(*) FROM users WHERE last_seen > now() - interval '5 minutes')::int AS online`);
   const funnel = await one(`SELECT
       (SELECT count(*) FROM users)::int AS opened,
       (SELECT count(DISTINCT owner_id) FROM trees)::int AS made_tree,
@@ -570,9 +571,11 @@ async function adminStats() {
       p AS (SELECT ${DAY('finished_at')} AS d, count(*)::int n FROM plays WHERE finished_at > now() - interval '15 days' GROUP BY 1)
     SELECT d.d, coalesce(u.n,0) AS users, coalesce(t.n,0) AS trees, coalesce(p.n,0) AS plays
     FROM d LEFT JOIN u ON u.d=d.d LEFT JOIN t ON t.d=d.d LEFT JOIN p ON p.d=d.d ORDER BY d.d`)).rows;
-  const top = (await q(`SELECT t.code, t.owner_name, t.owner_id, t.created_at, t.deleted_at IS NOT NULL AS deleted,
-      count(p.id) FILTER (WHERE p.finished_at IS NOT NULL)::int AS players, count(p.wish)::int AS wishes
-    FROM trees t LEFT JOIN plays p ON p.tree_id=t.id GROUP BY t.id ORDER BY players DESC, t.created_at DESC LIMIT 10`)).rows;
+  // biggest trees: count on plays alone, then look up just those ten trees
+  const top = (await q(`WITH b AS (SELECT tree_id, count(*)::int AS players, count(wish)::int AS wishes FROM plays WHERE finished_at IS NOT NULL
+                                   GROUP BY tree_id ORDER BY players DESC LIMIT 10)
+    SELECT t.code, t.owner_name, t.owner_id, t.created_at, t.deleted_at IS NOT NULL AS deleted, b.players, b.wishes
+    FROM b JOIN trees t ON t.id=b.tree_id ORDER BY b.players DESC`)).rows;
   return { totals, today, funnel, langs, days, top };
 }
 
@@ -752,7 +755,7 @@ function imageSweep() {
 async function nudgeSweep() {
   const due = (await q(`SELECT DISTINCT ON (u.id) u.id, u.first_name, u.lang, p.score, t.owner_name, t.code
       FROM plays p JOIN users u ON u.id=p.user_id JOIN trees t ON t.id=p.tree_id
-      WHERE p.finished_at IS NOT NULL AND p.finished_at < now() - make_interval(mins => $1) AND p.finished_at > now() - interval '3 days'
+      WHERE p.finished_at IS NOT NULL AND p.finished_at < now() - make_interval(mins => $1) AND p.finished_at > now() - interval '2 hours'
         AND u.can_notify AND u.nudged_at IS NULL AND NOT EXISTS (SELECT 1 FROM trees mine WHERE mine.owner_id=u.id)
       ORDER BY u.id, p.finished_at DESC LIMIT 30`, [NUDGE_AFTER_MIN])).rows;
   for (const u of due) {
