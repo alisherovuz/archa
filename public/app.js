@@ -756,7 +756,7 @@
     function draw() { drawCard(canvas, st, .5); }
     function renderDesigns() {
       $('#cmd', v).innerHTML = CARD_DESIGNS.map(function (d) {
-        var locked = !d.free && st.friends < CARD_UNLOCK;
+        var locked = !d.free; // premium designs live in the Telegram bot (5 invites there)
         return '<button class="cm-dz' + (st.design === d.id ? ' on' : '') + (locked ? ' locked' : '') + '" data-d="' + d.id + '"><canvas width="108" height="192"></canvas>' +
           (locked ? '<i>🔒</i>' : d.free ? '' : '<i class="pr">★</i>') + '<span>' + t('card.d.' + d.id) + '</span></button>';
       }).join('');
@@ -765,7 +765,7 @@
         drawCard(b.querySelector('canvas'), { design: id, to: '', wish: -2, font: st.font, from: '' }, .1);
         b.onclick = function () {
           S.tap(); haptic();
-          if (b.classList.contains('locked')) { return cardLocked(st.friends); }
+          if (b.classList.contains('locked')) { return cardLocked(); }
           st.design = id; renderDesigns(); draw();
         };
       });
@@ -807,21 +807,18 @@
   }
   function clean(s) { return String(s || '').replace(/\s+/g, ' ').trim(); }
 
-  function cardLocked(n) {
+  // premium designs are made in the bot only: there they open after 5 friends join through your link
+  function cardLocked() {
+    api.event('card_lock_tg');
     var m = document.createElement('div'); m.className = 'modal';
-    var hasTree = !!(me && me.tree);
-    m.innerHTML = '<div class="sheet"><div class="big-ball">🔒</div><h2>' + t('card.lockTitle') + '</h2><p class="sub">' + t('card.lockSub', { n: CARD_UNLOCK }) + '</p>' +
-      '<div class="cm-prog"><i style="width:' + Math.min(100, Math.round(n / CARD_UNLOCK * 100)) + '%"></i></div><p class="small" style="margin:6px 0 16px">' + t('card.lockNow', { n: Math.min(n, CARD_UNLOCK), m: CARD_UNLOCK }) + '</p>' +
-      '<button class="btn" id="cl1">' + (hasTree ? t('card.lockShare') : t('card.lockMake')) + '</button><button class="link" id="cl2">' + t('fresh.later') + '</button></div>';
+    m.innerHTML = '<div class="sheet"><div class="big-ball">⭐</div><h2>' + t('card.lockTitle') + '</h2><p class="sub">' + t('card.lockSub', { n: 5 }) + '</p>' +
+      '<button class="btn tg" id="cl1">' + t('card.lockTg') + '</button><button class="link" id="cl2">' + t('fresh.later') + '</button></div>';
     document.body.appendChild(m);
     $('#cl2', m).onclick = function () { m.remove(); };
     m.onclick = function (e) { if (e.target === m) { m.remove(); } };
-    $('#cl1', m).onclick = function () {
-      S.tap(); m.remove();
-      var mk = document.querySelector('.cardmk'); if (mk) { mk.remove(); document.body.classList.remove('cm-open'); }
-      if (hasTree) { api.tree(me.tree).then(function (d) { ownerView(me.tree, d); setTimeout(function () { shareTree(d); }, 300); }).catch(fail); } else { createName(); }
-    };
+    $('#cl1', m).onclick = function () { S.tap(); location.href = 'https://t.me/' + ((me && me.bot) || 'archa_ai') + '?start=tabrik'; };
   }
+
 
   function cardFonts() {
     if (!document.fonts || !document.fonts.load) { return Promise.resolve(); }

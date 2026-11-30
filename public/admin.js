@@ -68,6 +68,7 @@
       case 'card_send': return ['📤', 'sent a card'];
       case 'card_make': return ['🎁', 'made a card on the website'];
       case 'card_share': return ['📤', 'shared a card from the website'];
+      case 'card_lock_tg': return ['⭐', 'tapped a premium design on the website → sent to the bot'];
       default: return ['•', esc(e.type)];
     }
   }
