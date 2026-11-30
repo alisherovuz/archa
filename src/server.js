@@ -932,6 +932,7 @@ async function dropStored(chatId, messageId) {
   }
 }
 
+let storageInFlight = 0;
 async function telegramPhoto(imageId, note) {
   const row = getImage(imageId);
   if (!row) { return null; }
@@ -942,7 +943,11 @@ async function telegramPhoto(imageId, note) {
   for (let k = 0; k < pool.length && k < 3; k++) {
     const c = pool[(storageTurn++) % pool.length];
     if ((storageBusy.get(c) || 0) > Date.now()) { continue; }
-    r = await tg.uploadPhoto(c, row.buf, note); chat = c;
+    // at most 2 uploads at a time: bursts of shares all hit Telegram's limit before its first "slow down" came back
+    if (storageInFlight >= 2) { return null; }
+    storageInFlight++;
+    try { r = await tg.uploadPhoto(c, row.buf, note); } finally { storageInFlight--; }
+    chat = c;
     if (r.ok) { break; }
     if (r.error_code === 429) { storageBusy.set(c, Date.now() + (((r.parameters && r.parameters.retry_after) || 10) * 1000)); }
     else { break; }
