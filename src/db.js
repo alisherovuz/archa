@@ -4,7 +4,7 @@ const { Pool } = require('pg');
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   ssl: process.env.PGSSL === '1' ? { rejectUnauthorized: false } : undefined,
-  max: 8, // the database allows 20 connections in total; leave room for admin tools
+  max: 5, // the database machine has very little memory and each connection costs some; caches do most reads
   statement_timeout: 15000 // one slow query must never tie up the database for minutes
 });
 // a dropped connection (database restart) must not crash the app; the pool reconnects on its own
