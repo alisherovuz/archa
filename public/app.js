@@ -499,10 +499,16 @@
       setTimeout(function () {
         card.innerHTML = '<p class="shot-done">' + t('insta.savedToast') + '</p>' +
           '<ol class="insta-steps"><li>' + t('insta.s2') + '</li><li>' + t('insta.s3') + '</li></ol>' +
+          // the link they paste into the sticker: shown, and one tap copies it again (some phones block the automatic copy)
+          '<button class="shot-link" id="shl"><span>' + esc(d.webLink || d.link) + '</span><b>' + (copiedOk ? t('insta.copied') : t('insta.copy')) + '</b></button>' +
           '<button class="btn insta" id="sho">' + t('insta.open') + '</button>' +
           '<button class="link" id="shx">' + t('insta.done') + '</button>';
         card.classList.remove('swap');
         $('#shx', v).onclick = close;
+        $('#shl', v).onclick = function () {
+          var el = this;
+          silentCopy(d.webLink || d.link).then(function (y) { el.querySelector('b').textContent = y ? t('insta.copied') : t('insta.copy'); if (y) { haptic('ok'); toast(t('copied')); } });
+        };
         $('#sho', v).onclick = function () {
           haptic(); silentCopy(d.webLink || d.link);
           var ig = location.origin + '/ig';
@@ -510,7 +516,8 @@
         };
       }, 160);
     }
-    copied.then(function () {}); // the link is already being copied
+    var copiedOk = false;
+    copied.then(function (y) { copiedOk = !!y; }); // the link is already being copied
     step1();
   }
   /** The Instagram Story picture, made on the phone (no upload) once per tree state and kept,
