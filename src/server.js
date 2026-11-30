@@ -835,7 +835,8 @@ route('POST', '/api/image', async (req) => {
   if (buf.length > 900 * 1024 || buf[0] !== 0xff || buf[1] !== 0xd8) { throw new HttpError(400, 'bad image'); }
   const id = crypto.randomBytes(12).toString('hex');
   putImage(id, buf);
-  return { id, url: `${APP_URL}/img/${id}.jpg` };
+  // path: same-site copy for the page itself (archa.site or the Telegram address); url: full address for Telegram
+  return { id, url: `${APP_URL}/img/${id}.jpg`, path: `/img/${id}.jpg` };
 });
 
 // a ready message for Telegram's own share sheet (WebApp.shareMessage)

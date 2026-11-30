@@ -379,6 +379,8 @@
       // the same account, opened in the phone's browser on archa.site
       if ($('#onweb')) { $('#onweb').onclick = function () { S.tap(); http('POST', '/api/web/link').then(function (r) { tg.openLink(r.url); }).catch(fail); }; }
       $('#insta').onclick = function () { S.tap(); haptic(); instaShare(d, this); };
+      // in a browser the share list only opens if it follows the tap right away: get the picture ready now
+      if (!tg) { setTimeout(function () { storyFile(d).catch(function () {}); }, 1200); }
       $('#copy').onclick = function () { copyLink(d.link); };
       $('#down').onclick = function () { confirmDown(code); };
       if (fresh) { setTimeout(function () { freshShare(d); }, 900); }
@@ -452,18 +454,30 @@
     var copied = silentCopy(link);
     if (btn) { btn.disabled = true; }
     api.event('insta', d.tree.code);
-    cardFor(d, true).then(function (img) {
-      return fetch(img.url).then(function (r) { return r.blob(); }).then(function (blob) {
-        var file = typeof File === 'function' ? new File([blob], 'archa-story.jpg', { type: 'image/jpeg' }) : null;
-        if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
-          // the phone's own share sheet: Instagram → Stories opens the story editor with the picture
-          // an empty title is what makes Instagram offer Stories (with no title it only offers Reels)
-          return navigator.share({ files: [file], title: '' }).then(function () { instaSteps(d, copied, file); }, function () { instaSteps(d, copied, file); });
-        }
-        saveImage(img.url);
-        instaSteps(d, copied, null);
-      });
+    storyFile(d).then(function (got) {
+      var img = got.img, file = got.file;
+      if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+        // the phone's own share sheet: Instagram → Stories opens the story editor with the picture
+        // an empty title is what makes Instagram offer Stories (with no title it only offers Reels)
+        return navigator.share({ files: [file], title: '' }).then(function () { instaSteps(d, copied, file); }, function () { instaSteps(d, copied, file); });
+      }
+      saveImage(img.path || img.url);
+      instaSteps(d, copied, null);
     }).catch(fail).then(function () { if (btn) { btn.disabled = false; } });
+  }
+  /** The Story picture as a file, made once and kept, so the share list opens the moment the button is tapped. */
+  function storyFile(d) {
+    var key = 'file' + d.tree.code + ':' + d.board.length;
+    if (!cardCache[key]) {
+      cardCache[key] = cardFor(d, true).then(function (img) {
+        // same-site address: a page on archa.site can't download from the Telegram address
+        return fetch(img.path || img.url).then(function (r) { return r.blob(); }).then(function (blob) {
+          return { img: img, file: typeof File === 'function' ? new File([blob], 'archa-story.jpg', { type: 'image/jpeg' }) : null };
+        }, function () { return { img: img, file: null }; });
+      });
+      cardCache[key].catch(function () { delete cardCache[key]; });
+    }
+    return cardCache[key];
   }
   function saveImage(url) {
     try { if (tg && tg.downloadFile && tg.isVersionAtLeast && tg.isVersionAtLeast('8.0')) { tg.downloadFile({ url: url, file_name: 'archa-story.jpg' }); return; } } catch (e) {}
