@@ -70,6 +70,7 @@
     return { q: esc(q.q).split('\u0000').join('<em>' + esc(name) + '</em>'), o: q.o };
   }
   function back(fn) {
+    back._web = fn || null; // in a normal browser there's no Telegram back button: the top bar draws its own
     if (!tg || !tg.BackButton) { return; }
     tg.BackButton.offClick(back._fn || function () {});
     if (fn) { back._fn = fn; tg.BackButton.onClick(fn); tg.BackButton.show(); } else { tg.BackButton.hide(); }
@@ -80,11 +81,12 @@
     opts = opts || {};
     document.body.className = 'mode-' + mode;
     app.innerHTML =
-      '<div class="top"><div class="chips"><button class="chip" id="lang">🌐 ' + I18N.get().toUpperCase() + '</button></div>' +
+      '<div class="top"><div class="chips">' + (!tg && back._web ? '<button class="chip round" id="wback">‹</button>' : '') + '<button class="chip" id="lang">🌐 ' + I18N.get().toUpperCase() + '</button></div>' +
       '<div class="chips"><button class="chip round" id="snd">' + (S.isMuted() ? '🔇' : '🔊') + '</button></div></div>' +
       '<div class="stage" id="stage">' + (opts.title ? '<div class="tree-title">' + opts.title + '</div>' : '') + (opts.hero ? '<div class="hero-title">' + opts.hero + '</div>' : '') + '<div class="verdict" id="verdict"></div></div>' +
       '<div class="panel"><div class="inner fade-in" id="panel"></div></div>';
     $('#lang').onclick = function () { haptic(); langSheet(); };
+    if ($('#wback')) { var bf = back._web; $('#wback').onclick = function () { S.tap(); bf(); }; }
     $('#snd').onclick = function () { this.textContent = S.toggle() ? '🔇' : '🔊'; };
     tree = ArchaTree.create($('#stage'), opts.tree || {});
     return $('#panel');
@@ -92,7 +94,7 @@
   var LANGS = [['uz', "O'zbekcha"], ['ru', 'Русский'], ['en', 'English']];
   function chooseLang(l) {
     I18N.set(l); me.user.lang = l; me.user.langSet = true;
-    api.lang(l).catch(function () {});
+    if (me.user.id) { api.lang(l).catch(function () {}); } // a web visitor before saying their name has no account yet
   }
   function langButtons() {
     return LANGS.map(function (x) { return '<button class="btn' + (x[0] === I18N.get() ? '' : ' green') + '" data-l="' + x[0] + '">' + x[1] + '</button>'; }).join('<div style="height:12px"></div>');
@@ -357,14 +359,14 @@
       fullTree(d);
       p.innerHTML = '<button class="btn" id="share">' + t('owner.share') + '</button>' +
         '<button class="btn insta" id="insta">' + t('insta.btn') + '</button>' +
-        '<div class="minor"><button id="story">' + t('owner.story') + '</button><span>·</span><button id="copy">' + t('owner.copy') + '</button></div>' +
+        '<div class="minor">' + (tg ? '<button id="story">' + t('owner.story') + '</button><span>·</span>' : '') + '<button id="copy">' + t('owner.copy') + '</button></div>' +
         '<div class="board-title">' + t('owner.board') + '</div>' + boardHtml(d) +
         '<button class="link" id="edit">' + t('owner.edit') + '</button>' +
         '<button class="link" id="down" style="margin-top:8px">' + t('owner.down') + '</button>';
       bindBoard(p, d);
       $('#edit').onclick = function () { S.tap(); editAnswers(d); };
       $('#share').onclick = function () { S.tap(); haptic(); shareTree(d); };
-      $('#story').onclick = function () { S.tap(); haptic(); storyTree(d); };
+      if ($('#story')) { $('#story').onclick = function () { S.tap(); haptic(); storyTree(d); }; }
       $('#insta').onclick = function () { S.tap(); haptic(); instaShare(d, this); };
       $('#copy').onclick = function () { copyLink(d.link); };
       $('#down').onclick = function () { confirmDown(code); };
@@ -404,13 +406,13 @@
     m.innerHTML = '<div class="sheet"><div class="big-ball">🎄</div><h2>' + t('fresh.title') + '</h2><p class="sub">' + t('fresh.sub') + '</p>' +
       '<button class="btn" id="fs1">' + t('owner.share') + '</button><div style="height:12px"></div>' +
       '<button class="btn insta" id="fs5">' + t('insta.btn') + '</button>' +
-      '<div class="minor"><button id="fs2">' + t('owner.story') + '</button><span>·</span><button id="fs3">' + t('owner.copy') + '</button></div>' +
+      '<div class="minor">' + (tg ? '<button id="fs2">' + t('owner.story') + '</button><span>·</span>' : '') + '<button id="fs3">' + t('owner.copy') + '</button></div>' +
       '<button class="link" id="fs4">' + t('fresh.later') + '</button></div>';
     document.body.appendChild(m);
     S.star();
     var close = function () { m.remove(); };
     $('#fs1', m).onclick = function () { S.tap(); close(); shareTree(d); };
-    $('#fs2', m).onclick = function () { S.tap(); close(); storyTree(d); };
+    if ($('#fs2', m)) { $('#fs2', m).onclick = function () { S.tap(); close(); storyTree(d); }; }
     $('#fs3', m).onclick = function () { close(); copyLink(d.link); };
     $('#fs5', m).onclick = function () { S.tap(); close(); instaShare(d); };
     $('#fs4', m).onclick = close;
@@ -547,15 +549,15 @@
         x.drawImage(img, (Wc - tw) / 2, L.top, tw, th);
         x.fillStyle = '#fff'; x.font = '900 ' + (story ? 50 : 44) + 'px ' + F;
         x.fillText(n ? t('story.count', { c: n }) : t('story.empty'), Wc / 2, L.stat, Wc - 90);
-        var bot = '@' + (me.bot || 'archa_ai');
-        if (L.cta && d.tree.short) {
+        var web = me.user && me.user.web, bot = web ? 'archa.site' : '@' + (me.bot || 'archa_ai');
+        if (L.cta && d.tree.short && !web) {
           pill(Wc / 2, L.cta + 60, 700, 150, 'rgba(255,255,255,.08)', 'rgba(255,201,60,.7)', [14, 12]);
           x.fillStyle = 'rgba(255,255,255,.85)'; x.font = '800 36px ' + F; x.fillText(t('story.codeHow', { bot: bot }), Wc / 2, L.cta + 40);
           x.fillStyle = '#ffc93c'; x.font = '900 64px ' + F; x.fillText(String(d.tree.short), Wc / 2, L.cta + 108);
         } else if (L.cta) {
           pill(Wc / 2, L.cta + 55, 640, 120, 'rgba(255,255,255,.06)', 'rgba(255,255,255,.35)', [14, 12]); x.fillStyle = 'rgba(255,255,255,.85)'; x.font = '800 40px ' + F; x.fillText(t('story.cta'), Wc / 2, L.cta + 70);
         }
-        if (!(story && d.tree.short)) { x.fillStyle = 'rgba(255,255,255,.6)'; x.font = '800 34px ' + F; x.fillText(bot + (!story && d.tree.short ? ' · ' + t('story.codeShort', { c: d.tree.short }) : ''), Wc / 2, L.foot); }
+        if (!(story && d.tree.short && !web)) { x.fillStyle = 'rgba(255,255,255,.6)'; x.font = '800 34px ' + F; x.fillText(bot + (!story && d.tree.short && !web ? ' · ' + t('story.codeShort', { c: d.tree.short }) : ''), Wc / 2, L.foot); }
         resolve(c.toDataURL('image/jpeg', .8));
       };
       img.onerror = reject;
@@ -563,8 +565,12 @@
     }); });
   }
 
+  function webShare(text, link) {
+    if (navigator.share) { return navigator.share({ text: text, url: link }).catch(function () {}); }
+    copyLink(link);
+  }
   function shareTree(d) {
-    if (!tg) { return copyLink(d.link); }
+    if (!tg) { return webShare(t('storyText'), d.link); }
     var btn = $('#share'); if (btn) { btn.disabled = true; }
     cardFor(d, false).catch(function () { return null; }).then(function (img) {
       return api.share({ code: d.tree.code, imageId: img && img.id, lang: I18N.get() });
@@ -743,7 +749,7 @@
   /** A finished friend passes the owner's tree on: "I got 6/10, think you know them better?" */
   function shareChallenge(d) {
     var link = d.link;
-    if (!tg) { return copyLink(link); }
+    if (!tg) { return webShare(t('challenge.text', { n: d.tree.ownerName, s: d.you.score }), link); }
     var btn = $('#chal'); if (btn) { btn.disabled = true; }
     cardFor(d, false).catch(function () { return null; }).then(function (img) {
       return api.share({ code: d.tree.code, imageId: img && img.id, lang: I18N.get(), kind: 'challenge' });
@@ -808,15 +814,6 @@
     }
     if (window.ARCHA_DEMO) { var dt = document.createElement('div'); dt.className = 'demo-tag'; dt.textContent = I18N.t('demo'); document.body.appendChild(dt); }
     var param = (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || new URLSearchParams(location.search).get('t');
-    // opened in a normal browser (not inside Telegram): go straight to the bot, with a big button in case the phone holds the jump
-    var qs = new URLSearchParams(location.search);
-    if (!tg && !qs.get('dev') && !window.ARCHA_DEMO) {
-      var go = '/go' + (param && /^[A-Za-z0-9]{4,12}$/.test(param) ? '?t=' + param : '');
-      app.innerHTML = '<div class="open-tg"><div class="big-ball">🎄</div><h2>Archa</h2>' +
-        '<a class="btn" href="' + go + '">Telegramda ochish · Open in Telegram</a></div>';
-      location.replace(go);
-      return;
-    }
     // report errors with enough context to find them: where the person was, which file and line, which Telegram app
     var errCount = 0;
     function report(msg, extra) {
@@ -835,7 +832,8 @@
       var r = e.reason || {}; if (r.status) { return; } // failed API calls are already shown to the person
       report('promise: ' + (r.message || String(r)), { stack: r.stack ? String(r.stack).slice(0, 300) : undefined });
     });
-    api.me(param).then(function (m) {
+    function boot2() { return api.me(param).then(start); }
+    function start(m) {
       me = m;
       I18N.set(m.user.lang);
       // a friend's link: straight in, in the tree's language (changeable with the chip)
@@ -844,10 +842,32 @@
       var go = function () { if (me.tree) { ownerView(me.tree); } else { home(); } };
       if (!m.user.langSet) { return langPicker(go); }
       go();
-    }).catch(function (e) {
+    }
+    boot2().catch(function (e) {
+      if (e.status === 401 && !tg) { return webHello(); }
       I18N.set('uz');
       app.innerHTML = '<div class="loading">' + (e.status === 401 ? 'Telegram ichida oching 🎄 · Open in Telegram' : t('error')) + '</div>';
     });
+    // a first visit in a normal browser: pick a language, say your name once, then straight into the game
+    function webHello() {
+      me = { user: { name: '', lang: 'uz' } };
+      langPicker(function () {
+        back(null);
+        var p = frame('quiz', { hero: t('web.hi') });
+        p.innerHTML = '<label class="lbl" for="wn">' + t('web.name') + '</label>' +
+          '<input class="input" id="wn" maxlength="24" autocomplete="given-name" enterkeyhint="go">' +
+          '<div style="height:16px"></div><button class="btn" id="wgo">' + t('name.next') + '</button>';
+        var go = function () {
+          var name = $('#wn').value.trim().slice(0, 24);
+          if (!name) { $('#wn').focus(); return; }
+          var b = $('#wgo'); b.disabled = true; S.tap();
+          http('POST', '/api/web/hello', { name: name, lang: I18N.get(), langSet: true }).then(boot2).catch(function (e) { b.disabled = false; fail(e); });
+        };
+        $('#wgo').onclick = go;
+        $('#wn').onkeydown = function (e) { if (e.key === 'Enter') { go(); } };
+        setTimeout(function () { try { $('#wn').focus(); } catch (e) {} }, 300);
+      });
+    }
   }
   boot();
 })();

@@ -139,6 +139,29 @@ function newCode() {
   return [...bytes].map((b) => abc[b % abc.length]).join('');
 }
 
+// ── Web visitors (no Telegram): they type a name once and a signed cookie remembers them for a year.
+// Their ids are negative, so they never collide with Telegram ids and the bot never tries to message them.
+const WEB_COOKIE = 'archa_web';
+const WEB_KEY = crypto.createHash('sha256').update('archa-web|' + (process.env.BOT_TOKEN || 'dev')).digest();
+const webSig = (id) => crypto.createHmac('sha256', WEB_KEY).update(String(id)).digest('hex').slice(0, 32);
+const webNames = new Map(); // id → { name, lang }
+async function webUser(req) {
+  const m = /(?:^|;\s*)archa_web=(-\d{6,18})\.([0-9a-f]{32})/.exec(String(req.headers.cookie || ''));
+  if (!m || webSig(m[1]) !== m[2]) { return null; }
+  const id = Number(m[1]);
+  let u = webNames.get(id);
+  if (!u) {
+    const r = (await q('SELECT first_name, lang FROM users WHERE id=$1', [id])).rows[0];
+    if (!r) { return null; }
+    u = { name: r.first_name, lang: r.lang };
+    if (webNames.size > 50000) { webNames.clear(); }
+    webNames.set(id, u);
+  }
+  const seen = seenAt.get(id);
+  if (!seen || Date.now() - seen.at > 120000) { seenAt.set(id, { at: Date.now(), sig: '' }); q('UPDATE users SET last_seen=now() WHERE id=$1', [id]).catch(() => {}); }
+  return { id, name: u.name, lang: u.lang, username: null, premium: false, start: null, web: true };
+}
+
 /** Authenticates the Mini App user from initData (or a dev header when DEV_AUTH=1) and upserts them. */
 // The users row is written at most once every 2 minutes per person, not on every tap
 // (that alone was ~8 writes a second at peak).
@@ -150,7 +173,12 @@ async function auth(req) {
   else if (DEV_AUTH && req.headers['x-dev-user']) {
     try { user = JSON.parse(decodeURIComponent(req.headers['x-dev-user'])); } catch (e) { user = null; }
   }
-  if (!user || !user.id) { throw new HttpError(401, 'unauthorized'); }
+  if (!user || !user.id) {
+    // not inside Telegram: a web visitor (e.g. from an Instagram story), known by a signed cookie
+    const w = await webUser(req);
+    if (w) { return w; }
+    throw new HttpError(401, 'web_name');
+  }
   const name = clean([user.first_name, user.last_name].filter(Boolean).join(' ') || user.username || 'Friend', NAME_MAX);
   const lang = langOf(user.language_code);
   const sig = name + '|' + (user.username || ''), seen = seenAt.get(user.id);
@@ -278,6 +306,18 @@ async function saveReply(playId, ownerId, text) {
 const routes = [];
 const route = (method, pattern, fn) => routes.push({ method, re: new RegExp('^' + pattern.replace(/:(\w+)/g, '(?<$1>[A-Za-z0-9]+)') + '$'), fn });
 
+// a web visitor says their name once; the cookie keeps them for a year
+route('POST', '/api/web/hello', async (req) => {
+  const body = await readBody(req, 2000);
+  const name = clean(String(body.name || ''), NAME_MAX);
+  if (!name) { throw new HttpError(400, 'name'); }
+  const lang = ['uz', 'ru', 'en'].includes(body.lang) ? body.lang : 'uz';
+  const id = -(Date.now() * 1000 + crypto.randomInt(1000));
+  await q("INSERT INTO users (id, first_name, lang, lang_set, source) VALUES ($1,$2,$3,$4,'web')", [id, name, lang, !!body.langSet]);
+  webNames.set(id, { name, lang });
+  return { ok: true, __cookie: `${WEB_COOKIE}=${id}.${webSig(id)}; Path=/; Max-Age=${365 * 86400}; HttpOnly; Secure; SameSite=Lax` };
+});
+
 route('POST', '/api/me', async (req) => {
   const me = await auth(req);
   const body = await readBody(req);
@@ -290,7 +330,7 @@ route('POST', '/api/me', async (req) => {
   if (u && u.fresh) { log(me, 'new_user', start, { username: me.username, premium: me.premium || undefined }); }
   // a tree link: send the tree along, so the phone doesn't have to ask a second time
   const open = start ? await treeView(me, start).catch(() => null) : null;
-  return { user: { id: me.id, name: me.name, lang: u.lang, langSet: u.lang_set, canNotify: u.can_notify }, tree: t ? t.code : null, bot: BOT_USERNAME, link: deepLink(), open, joinGate: !!JOIN };
+  return { user: { id: me.id, name: me.name, lang: u.lang, langSet: u.lang_set, canNotify: u.can_notify, web: !!me.web }, tree: t ? t.code : null, bot: BOT_USERNAME, link: me.web ? SHARE_URL : deepLink(), open, joinGate: !!JOIN && !me.web };
 });
 
 route('POST', '/api/lang', async (req) => {
@@ -298,6 +338,7 @@ route('POST', '/api/lang', async (req) => {
   const body = await readBody(req);
   if (!['uz', 'ru', 'en'].includes(body.lang)) { throw new HttpError(400, 'bad lang'); }
   await q('UPDATE users SET lang=$2, lang_set=TRUE WHERE id=$1', [me.id, body.lang]);
+  if (me.web) { webNames.delete(me.id); }
   log(me, 'lang', null, { lang: body.lang });
   return { ok: true };
 });
@@ -316,7 +357,7 @@ let JOIN = null; // { chat: '@name', title, url }
 const joinedUntil = new Map(); // userId → time we trust "is a member" until
 const gated = new Set();       // users who saw the gate, to count who joined because of it
 async function joinCheck(me) {
-  if (!JOIN) { return { ok: true }; }
+  if (!JOIN || me.web) { return { ok: true }; }
   if ((joinedUntil.get(me.id) || 0) > Date.now()) { return { ok: true }; }
   const r = await tg.call('getChatMember', { chat_id: JOIN.chat, user_id: me.id });
   if (!r.ok) { return { ok: true }; } // bot not admin there / Telegram hiccup: never block on our own problem
@@ -375,7 +416,7 @@ async function treeView(me, code) {
   return {
     tree: { code: t.code, short: t.short_code, ownerName: t.owner_name, lang: t.lang, questions: t.questions.map((x) => x.q), mine: isOwner ? t.questions.map((x) => x.a) : undefined },
     isOwner,
-    link: deepLink(t.code),
+    link: me.web ? `${SHARE_URL}/t/${t.code}` : deepLink(t.code),
     webLink: `${SHARE_URL}/t/${t.code}`,
     you: mine ? { progress: mine.answers.length, answers: mine.answers, score: mine.score, finished: !!mine.finished_at, wish: mine.wish, reply: mine.reply, rank: meRow ? meRow.rank : null, rescored,
       // one retry, as long as they haven't looked at the owner's answers
@@ -855,7 +896,7 @@ async function runBroadcast(id) {
   try {
     const b = (await q('SELECT * FROM broadcasts WHERE id=$1', [id])).rows[0];
     if (!b || b.status !== 'sending') { return; }
-    const who = (await q(`SELECT u.id, u.lang FROM users u WHERE ${AUDIENCES[b.audience] || 'FALSE'}
+    const who = (await q(`SELECT u.id, u.lang FROM users u WHERE u.id > 0 AND ${AUDIENCES[b.audience] || 'FALSE'}
                           AND NOT EXISTS (SELECT 1 FROM broadcast_sends s WHERE s.broadcast_id=$1 AND s.user_id=u.id) ORDER BY u.id`, [id])).rows;
     for (const u of who) {
       const cur = (await q('SELECT status FROM broadcasts WHERE id=$1', [id])).rows[0];
@@ -1075,7 +1116,8 @@ a{display:block;width:100%;max-width:340px;padding:16px;border-radius:16px;color
       res.writeHead(302, { location: deepLink(t && /^[A-Za-z0-9]{4,12}$/.test(t) ? t : ''), 'cache-control': 'no-store' }); return res.end();
     }
     const tl = req.method === 'GET' && /^\/t\/([A-Za-z0-9]{4,12})$/.exec(url.pathname);
-    if (tl) { res.writeHead(302, { location: deepLink(tl[1]), 'cache-control': 'public, max-age=3600' }); return res.end(); }
+    // a story link: the game opens right here in the browser (Instagram's own browser included)
+    if (tl) { res.writeHead(302, { location: `/?t=${tl[1]}`, 'cache-control': 'public, max-age=3600' }); return res.end(); }
     if (req.method === 'GET' && url.pathname === '/health') { return send(res, 200, { ok: true }); }
     if (req.method === 'POST' && WEBHOOK_SECRET && url.pathname === `/bot/${WEBHOOK_SECRET}`) {
       if (req.headers['x-telegram-bot-api-secret-token'] !== WEBHOOK_SECRET) { return send(res, 403, { error: 'forbidden' }); }
