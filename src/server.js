@@ -273,7 +273,7 @@ route('POST', '/api/me', async (req) => {
   log(me, u && u.fresh ? 'new_user' : 'open', start, { username: me.username, premium: me.premium || undefined });
   // a tree link: send the tree along, so the phone doesn't have to ask a second time
   const open = start ? await treeView(me, start).catch(() => null) : null;
-  return { user: { id: me.id, name: me.name, lang: u.lang, langSet: u.lang_set, canNotify: u.can_notify, admin: ADMIN_IDS.has(String(me.id)) }, tree: t ? t.code : null, bot: BOT_USERNAME, link: deepLink(), open };
+  return { user: { id: me.id, name: me.name, lang: u.lang, langSet: u.lang_set, canNotify: u.can_notify, admin: ADMIN_IDS.has(String(me.id)) }, tree: t ? t.code : null, bot: BOT_USERNAME, link: deepLink(), open, joinGate: !!JOIN };
 });
 
 route('POST', '/api/lang', async (req) => {
@@ -292,9 +292,34 @@ route('POST', '/api/notify-ok', async (req) => {
   return { ok: true };
 });
 
+// ── must-join: before making their own tree, a person must be subscribed to a channel the admin picks.
+// Switched on/off from the bot (/join @channel, /join off). If Telegram can't tell us, people are let through.
+let BOT_ID = Number(String(process.env.BOT_TOKEN || '').split(':')[0]) || 0;
+let JOIN = null; // { chat: '@name', title, url }
+const joinedUntil = new Map(); // userId → time we trust "is a member" until
+const gated = new Set();       // users who saw the gate, to count who joined because of it
+async function joinCheck(me) {
+  if (!JOIN) { return { ok: true }; }
+  if ((joinedUntil.get(me.id) || 0) > Date.now()) { return { ok: true }; }
+  const r = await tg.call('getChatMember', { chat_id: JOIN.chat, user_id: me.id });
+  if (!r.ok) { return { ok: true }; } // bot not admin there / Telegram hiccup: never block on our own problem
+  const st = r.result.status;
+  const member = ['member', 'administrator', 'creator'].includes(st) || (st === 'restricted' && r.result.is_member);
+  if (member) {
+    joinedUntil.set(me.id, Date.now() + 30 * 60000);
+    if (gated.delete(me.id)) { log(me, 'join_ok', null, { channel: JOIN.chat }); }
+    return { ok: true };
+  }
+  if (!gated.has(me.id)) { gated.add(me.id); log(me, 'join_gate', null, { channel: JOIN.chat }); }
+  return { ok: false, channel: JOIN.title, url: JOIN.url };
+}
+route('GET', '/api/join', async (req) => joinCheck(await auth(req)));
+
 route('POST', '/api/trees', async (req) => {
   const me = await auth(req);
   const body = await readBody(req);
+  const j = await joinCheck(me);
+  if (!j.ok) { throw new HttpError(428, 'join the channel first'); }
   const name = clean(body.name || me.name, NAME_MAX);
   const lang = ['uz', 'ru', 'en'].includes(body.lang) ? body.lang : me.lang;
   const answers = Array.isArray(body.answers) ? body.answers : [];
@@ -916,6 +941,19 @@ async function onUpdate(u) {
   }
   const isAdmin = ADMIN_IDS.has(String(msg.from.id));
   const adminRow = [{ text: '📊 Admin panel', web_app: { url: `${APP_URL}/?admin=1` } }];
+  const jc = isAdmin && /^\/join(?:@\w+)?\s*(\S*)/.exec(msg.text);
+  if (jc) {
+    const arg = jc[1];
+    if (!arg) { await tg.call('sendMessage', { chat_id: msg.chat.id, text: JOIN ? `Must-join is ON: ${JOIN.chat}. Send /join off to turn it off.` : 'Must-join is OFF. Send /join @channel to turn it on (the bot must be admin there).' }); return; }
+    if (arg === 'off') { JOIN = null; await q("DELETE FROM settings WHERE key='join_channel'"); await tg.call('sendMessage', { chat_id: msg.chat.id, text: 'Must-join is OFF ✅' }); return; }
+    const chat = arg.startsWith('@') || /^-?\d+$/.test(arg) ? arg : '@' + arg;
+    const [c, mem] = await Promise.all([tg.call('getChat', { chat_id: chat }), tg.call('getChatMember', { chat_id: chat, user_id: BOT_ID })]);
+    if (!c.ok || !mem.ok || !['administrator', 'creator'].includes(mem.result.status)) { await tg.call('sendMessage', { chat_id: msg.chat.id, text: `Can't use ${chat}: make the bot an admin there first.` }); return; }
+    JOIN = { chat: c.result.username ? '@' + c.result.username : String(c.result.id), title: c.result.title, url: c.result.username ? `https://t.me/${c.result.username}` : (c.result.invite_link || '') };
+    await q("INSERT INTO settings (key, value) VALUES ('join_channel', $1) ON CONFLICT (key) DO UPDATE SET value=$1", [JSON.stringify(JOIN)]);
+    await tg.call('sendMessage', { chat_id: msg.chat.id, text: `Must-join is ON ✅ ${JOIN.title} (${JOIN.chat}).\nPeople must join it before making their own tree. Playing friends' trees stays open.\n/join off turns it off.` });
+    return;
+  }
   if (isAdmin && /^\/admin\b/.test(msg.text)) {
     await tg.call('sendMessage', { chat_id: msg.chat.id, text: '📊 Admin panel', reply_markup: { inline_keyboard: [adminRow] } });
     return;
@@ -1014,6 +1052,7 @@ async function setupBot() {
   if (!process.env.BOT_TOKEN) { return; }
   // the real username comes from Telegram, so share links always point at this bot
   const meInfo = await tg.call('getMe', {});
+  if (meInfo.ok) { BOT_ID = meInfo.result.id; }
   if (meInfo.ok && meInfo.result.username && meInfo.result.username !== BOT_USERNAME) {
     console.log(`[bot] username is @${meInfo.result.username} (BOT_USERNAME said @${BOT_USERNAME})`);
     BOT_USERNAME = meInfo.result.username;
@@ -1051,6 +1090,8 @@ async function setupBot() {
 migrate().then(() => backfillShortCodes()).then(() => q("SELECT value FROM settings WHERE key='storage_chat'")).then(async (r) => {
   // check the storage list before taking any traffic, so nothing is ever posted into a public channel
   if (r.rows[0]) { STORAGE = r.rows[0].value.split(',').filter(Boolean); await cleanStorage().catch((e) => console.warn('[storage]', e.message)); }
+  const jr = (await q("SELECT value FROM settings WHERE key='join_channel'")).rows[0];
+  if (jr) { try { JOIN = JSON.parse(jr.value); } catch (e) { JOIN = null; } }
   server.listen(PORT, () => console.log(`archa listening on :${PORT} (${APP_URL})`));
   setInterval(() => nudgeSweep().catch((e) => console.warn('[nudge]', e.message)), 60 * 1000);
   setInterval(imageSweep, 5 * 60 * 1000);

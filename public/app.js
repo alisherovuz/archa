@@ -24,6 +24,7 @@
     notifyOk: function () { return http('POST', '/api/notify-ok'); },
     lang: function (l) { return http('POST', '/api/lang', { lang: l }); },
     create: function (b) { return http('POST', '/api/trees', b); },
+    join: function () { return http('GET', '/api/join'); },
     tree: function (c) { return http('GET', '/api/trees/' + c); },
     start: function (c) { return http('POST', '/api/trees/' + c + '/start'); },
     reveal: function (c) { return http('POST', '/api/trees/' + c + '/reveal'); },
@@ -140,7 +141,29 @@
 
   // ── create: name, then 10 questions, each hangs a decoration ──────────────
   var draft = null;
+  /** Must-join: when the admin switched it on, a person subscribes to the channel before making a tree.
+   *  Playing friends' trees never hits this. If the check itself fails, they go through. */
+  function joinGate(next) {
+    if (!me || !me.joinGate) { return next(); }
+    api.join().then(function (r) { if (r.ok) { return next(); } joinSheet(r, next); }).catch(function () { next(); });
+  }
+  function joinSheet(r, next) {
+    var m = document.createElement('div'); m.className = 'modal';
+    m.innerHTML = '<div class="sheet"><div class="big-ball">📢</div><h2>' + t('join.title') + '</h2><p class="sub">' + t('join.sub', { ch: '<b>' + esc(r.channel || '') + '</b>' }) + '</p>' +
+      '<button class="btn" id="jn1">' + t('join.open') + '</button><div style="height:12px"></div>' +
+      '<button class="btn green" id="jn2">' + t('join.done') + '</button>' +
+      '<button class="link" id="jn3">' + t('fresh.later') + '</button></div>';
+    document.body.appendChild(m);
+    $('#jn1', m).onclick = function () { S.tap(); if (tg && /^https:\/\/t\.me\//.test(r.url)) { tg.openTelegramLink(r.url); } else if (r.url) { window.open(r.url, '_blank'); } };
+    $('#jn2', m).onclick = function () {
+      var b = this; b.disabled = true;
+      api.join().then(function (x) { b.disabled = false; if (x.ok) { m.remove(); haptic('ok'); next(); } else { haptic('error'); toast(t('join.notyet')); } }).catch(function () { m.remove(); next(); });
+    };
+    $('#jn3', m).onclick = function () { m.remove(); };
+  }
+
   function createName() {
+    if (me && me.joinGate && !createName.ok) { return joinGate(function () { createName.ok = true; createName(); }); }
     current = createName; back(home);
     var p = frame('quiz');
     p.innerHTML = '<label class="lbl" for="nm">' + t('name.label') + '</label>' +
@@ -205,6 +228,7 @@
       ownerView(me.tree, null, true);
     }).catch(function (e) {
       if (e.status === 409) { return api.me().then(function (m) { me = m; ownerView(me.tree); }); }
+      if (e.status === 428) { createName.ok = false; return joinGate(createFinish); } // left the channel in the meantime
       fail(e);
       p.innerHTML += '<button class="btn" id="retry">↻</button>';
       $('#retry').onclick = createFinish;
