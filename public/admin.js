@@ -279,13 +279,46 @@
           ' · <span class="bc-st ' + b.status + '">' + b.status + '</span></div>' +
           '<div class="bc-txt">' + esc(txt.length > 140 ? txt.slice(0, 140) + '…' : txt) + '</div>' +
           '<div class="bc-num">✓ ' + b.sent + ' delivered · ✗ ' + b.failed + ' could not reach' + (b.status === 'sending' ? ' · ' + Math.max(0, b.total - b.sent - b.failed) + ' left' : '') + '</div>' +
+          '<button class="link" data-stats="' + b.id + '">📊 Live stats</button>' +
           (b.status === 'sending' ? '<button class="link" data-stop="' + b.id + '">Stop</button>' : '') + '</div>';
       }).join('') : '<p class="adm-note">Nothing sent yet.</p>';
+      [].forEach.call(box.querySelectorAll('[data-stats]'), function (x) { x.onclick = function () { bcastStats(Number(x.getAttribute('data-stats'))); }; });
       [].forEach.call(box.querySelectorAll('[data-stop]'), function (x) {
         x.onclick = function () { post('/api/admin/broadcast/' + x.getAttribute('data-stop') + '/stop', {}).then(history); };
       });
       stop(); if (live) { timer = setInterval(history, 3000); }
     }).catch(function () {});
+  }
+  /** A broadcast's own panel: progress, speed, time left, why some didn't get it, and what people did after it. */
+  function bcastStats(id) {
+    var m = sheet('<h2>📊 Broadcast</h2><div id="bs">Loading…</div>'), tm = null;
+    var pct = function (a, b) { return b ? Math.round(a / b * 100) + '%' : '0%'; };
+    function paint() {
+      if (!document.body.contains(m)) { clearInterval(tm); return; }
+      get('/api/admin/broadcast/' + id + '/stats').then(function (r) {
+        var done = r.sent + r.failed, total = Math.max(r.total, done), A = r.after || {};
+        var el = m.querySelector('#bs'); if (!el) { return; }
+        el.innerHTML =
+          '<p class="adm-note" style="text-align:center">' + esc((AUD.filter(function (x) { return x[0] === r.audience; })[0] || [0, r.audience])[1]) + ' · started ' + when(r.created_at) +
+          ' · <span class="bc-st ' + r.status + '">' + r.status + '</span></p>' +
+          '<div class="fr-bar" style="height:14px;margin:10px 0"><i style="width:' + (total ? Math.min(100, done / total * 100) : 0) + '%"></i></div>' +
+          '<p style="text-align:center;font-weight:900;margin:0 0 12px">' + num(done) + ' / ' + num(total) + ' (' + pct(done, total) + ')' +
+            (r.status === 'sending' ? ' · ' + num(r.perMin) + '/min · ' + (r.etaMin ? '~' + r.etaMin + ' min left' : 'starting…') : '') + '</p>' +
+          '<div class="kpis">' + [
+            ['Delivered ✓', r.sent, pct(r.sent, done)],
+            ['Could not reach', r.failed, r.blocked + ' blocked the bot'],
+            ['Left', r.left, r.status === 'sending' ? 'sending now' : r.status],
+            ['Opened the app after', A.opened || 0, pct(A.opened || 0, r.sent) + ' of delivered'],
+            ['Tapped Instagram Story', A.insta || 0, pct(A.insta || 0, r.sent)],
+            ['Made a tree after', A.made_tree || 0, pct(A.made_tree || 0, r.sent)]
+          ].map(function (k) { return '<div class="kpi"><span>' + k[0] + '</span><b>' + num(k[1]) + '</b><i>' + k[2] + '</i></div>'; }).join('') + '</div>' +
+          (r.reasons && r.reasons.length ? '<h3>Why some didn\'t get it</h3>' + r.reasons.map(function (x) { return '<p class="adm-note">' + num(x.n) + ' · ' + esc(x.why) + '</p>'; }).join('') : '') +
+          '<p class="adm-note" style="text-align:center">The "after" numbers update every minute (' + r.afterAgo + 's ago).</p>' +
+          (r.status === 'sending' ? '<button class="btn" id="bsstop" style="margin-top:8px">Stop sending</button>' : '');
+        var st = el.querySelector('#bsstop'); if (st) { st.onclick = function () { if (window.confirm('Stop this broadcast?')) { post('/api/admin/broadcast/' + id + '/stop', {}).then(paint); } }; }
+      }).catch(function () {});
+    }
+    paint(); tm = setInterval(paint, 4000);
   }
   function toast(t) {
     var d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d);

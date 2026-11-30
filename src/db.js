@@ -99,6 +99,7 @@ CREATE TABLE IF NOT EXISTS broadcast_sends (
   error TEXT,
   PRIMARY KEY (broadcast_id, user_id)
 );
+ALTER TABLE broadcast_sends ADD COLUMN IF NOT EXISTS at TIMESTAMPTZ NOT NULL DEFAULT now();
 `;
 
 async function migrate() { await pool.query(SCHEMA); }

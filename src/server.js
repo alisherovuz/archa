@@ -1110,6 +1110,39 @@ route('GET', '/api/admin/broadcasts', async (req) => {
       FROM broadcasts b LEFT JOIN broadcast_sends s ON s.broadcast_id=b.id GROUP BY b.id ORDER BY b.id DESC LIMIT 20`)).rows };
 });
 
+// One broadcast, live: delivered / couldn't reach / left, speed and time left, and what people did after getting it
+// (opened the app, tapped Instagram Story, made a tree). Counts are cached 4s, the "after" numbers 60s.
+const bstatCache = new Map(); // id → { at, counts, afterAt, after }
+route('GET', '/api/admin/broadcast/:id/stats', async (req, m) => {
+  await admin(req);
+  const id = Number(m.id);
+  const b = (await q('SELECT id, audience, status, total, created_at, finished_at FROM broadcasts WHERE id=$1', [id])).rows[0];
+  if (!b) { throw new HttpError(404, 'no broadcast'); }
+  let c = bstatCache.get(id) || {};
+  if (!c.counts || Date.now() - c.at > 4000) {
+    c.counts = (await q(`SELECT count(*) FILTER (WHERE ok)::int AS sent, count(*) FILTER (WHERE NOT ok)::int AS failed,
+        count(*) FILTER (WHERE NOT ok AND error ~* 'blocked|deactivated|chat not found')::int AS blocked,
+        count(*) FILTER (WHERE at > now() - interval '1 minute')::int AS last_min
+        FROM broadcast_sends WHERE broadcast_id=$1`, [id])).rows[0];
+    c.reasons = (await q(`SELECT left(coalesce(error,'?'), 70) AS why, count(*)::int AS n FROM broadcast_sends
+        WHERE broadcast_id=$1 AND NOT ok GROUP BY 1 ORDER BY n DESC LIMIT 4`, [id])).rows;
+    c.at = Date.now();
+  }
+  if (!c.after || Date.now() - c.afterAt > 60000) {
+    c.after = (await q(`SELECT
+        (SELECT count(*) FROM broadcast_sends s JOIN users u ON u.id=s.user_id WHERE s.broadcast_id=$1 AND s.ok AND u.last_seen > s.at)::int AS opened,
+        (SELECT count(DISTINCT s.user_id) FROM broadcast_sends s JOIN events e ON e.user_id=s.user_id AND e.at > s.at AND e.type='insta'
+           WHERE s.broadcast_id=$1 AND s.ok)::int AS insta,
+        (SELECT count(DISTINCT t.owner_id) FROM broadcast_sends s JOIN trees t ON t.owner_id=s.user_id AND t.deleted_at IS NULL AND t.created_at > s.at
+           WHERE s.broadcast_id=$1 AND s.ok)::int AS made_tree`, [id]).catch(() => ({ rows: [c.after || {}] }))).rows[0];
+    c.afterAt = Date.now();
+  }
+  bstatCache.set(id, c);
+  const done = c.counts.sent + c.counts.failed, left = b.status === 'sending' ? Math.max(0, b.total - done) : 0;
+  const perMin = c.counts.last_min;
+  return { ...b, ...c.counts, left, perMin, etaMin: left && perMin ? Math.ceil(left / perMin) : null, reasons: c.reasons, after: c.after, afterAgo: Math.round((Date.now() - c.afterAt) / 1000) };
+});
+
 // ── bot webhook ──────────────────────────────────────────────────────────────
 /** "💬 Javob yozish" under a wish: the bot opens a reply field addressed to that friend. */
 /** Public channels are never picture storage: drop any that slipped in. */
