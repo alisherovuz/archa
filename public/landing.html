@@ -15,324 +15,216 @@
   <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://www.archa.site/og.png">
-  <link rel="icon" href="/logo.svg" type="image/svg+xml">
-  <link rel="preload" href="/fonts/nunito-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="icon" href="/mark.svg" type="image/svg+xml">
+  <link rel="preload" href="/fonts/nunito-latin-900-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/shots/tree-uz.webp" as="image">
   <style>
-    @font-face { font-family: Nunito; font-weight: 700; font-display: swap; src: url(/fonts/nunito-latin-700-normal.woff2) format('woff2'); }
     @font-face { font-family: Nunito; font-weight: 800; font-display: swap; src: url(/fonts/nunito-latin-800-normal.woff2) format('woff2'); }
     @font-face { font-family: Nunito; font-weight: 900; font-display: swap; src: url(/fonts/nunito-latin-900-normal.woff2) format('woff2'); }
     :root {
-      --ink: #0f1b2d; --ink2: #44506a; --muted: #7a8396; --line: #e8e6e0; --bg: #ffffff; --soft: #f7f5f0;
-      --navy: #0b1a33; --gold: #f5b82e; --green: #1f9d6b; --tg: #229ed9;
+      --ink: #0f1b2d; --ink2: #4a5468; --muted: #8a92a3; --line: #ebe8e1;
+      --navy: #0b1a33; --gold: #e0a11a; --tg: #229ed9;
       --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
     }
     * { box-sizing: border-box; }
-    html { -webkit-text-size-adjust: 100%; }
-    body { margin: 0; background: var(--bg); color: var(--ink); font: 400 16px/1.55 var(--font); -webkit-font-smoothing: antialiased; }
+    html, body { height: 100%; }
+    body { margin: 0; color: var(--ink); font: 400 16px/1.55 var(--font); -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%;
+      background: #fff; display: flex; flex-direction: column; min-height: 100svh; overflow-x: hidden; }
     a { color: inherit; text-decoration: none; }
-    .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
-    h1, h2, h3, .brand, .btn, .num { font-family: Nunito, var(--font); }
+    .wrap { width: 100%; max-width: 1160px; margin: 0 auto; padding: 0 28px; }
+    h1, .brand, .btn, .num { font-family: Nunito, var(--font); }
 
-    /* header */
-    header { position: sticky; top: 0; z-index: 10; background: rgba(255,255,255,.88); backdrop-filter: saturate(180%) blur(14px); -webkit-backdrop-filter: saturate(180%) blur(14px); border-bottom: 1px solid transparent; transition: border-color .2s; }
-    header.scrolled { border-bottom-color: var(--line); }
-    .bar { height: 64px; display: flex; align-items: center; justify-content: space-between; }
-    .brand { display: flex; align-items: center; gap: 10px; font-weight: 900; font-size: 21px; letter-spacing: -.01em; }
-    .brand img { width: 30px; height: 30px; }
-    .nav { display: flex; align-items: center; gap: 6px; }
-    .nav a.lnk { padding: 8px 12px; border-radius: 10px; color: var(--ink2); font-weight: 600; font-size: 15px; }
-    .nav a.lnk:hover { background: var(--soft); color: var(--ink); }
-    .lang { display: flex; background: var(--soft); border-radius: 10px; padding: 3px; }
-    .lang button { border: 0; background: none; font: 700 13px var(--font); color: var(--muted); padding: 6px 9px; border-radius: 8px; cursor: pointer; }
-    .lang button.on { background: #fff; color: var(--ink); box-shadow: 0 1px 2px rgba(15,27,45,.12); }
+    .bg { position: fixed; inset: 0; z-index: -1; pointer-events: none;
+      background: radial-gradient(1200px 700px at 78% 40%, #fff6e3 0%, rgba(255,246,227,0) 60%), radial-gradient(900px 600px at 95% 95%, #e9f6ef 0%, rgba(233,246,239,0) 60%), #fff; }
 
-    /* buttons */
-    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; height: 54px; padding: 0 26px; border-radius: 14px; font-weight: 800; font-size: 17px; cursor: pointer; transition: transform .12s, box-shadow .2s, background .2s; white-space: nowrap; }
-    .btn:active { transform: translateY(1px) scale(.99); }
-    .btn svg { flex: none; }
-    .btn.main { background: var(--navy); color: #fff; box-shadow: 0 6px 18px rgba(11,26,51,.22); }
-    .btn.main:hover { background: #142a4f; box-shadow: 0 10px 24px rgba(11,26,51,.26); }
-    .btn.tg { background: #fff; color: var(--ink); border: 1.5px solid var(--line); }
-    .btn.tg svg { color: var(--tg); }
-    .btn.tg:hover { border-color: #cfd9e3; background: #fafcfe; }
-    .btn.sm { height: 40px; padding: 0 16px; font-size: 15px; border-radius: 11px; }
+    header .bar { height: 76px; display: flex; align-items: center; justify-content: space-between; }
+    .brand { display: flex; align-items: center; gap: 9px; font-weight: 900; font-size: 23px; letter-spacing: -.015em; }
+    .brand img { height: 34px; width: auto; display: block; margin-top: -4px; }
 
-    /* hero */
-    .hero { padding: 56px 0 72px; }
-    .hero .wrap { display: grid; grid-template-columns: 1.05fr .95fr; gap: 56px; align-items: center; }
-    .eyebrow { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px 6px 10px; border-radius: 999px; background: var(--soft); color: var(--ink2); font-weight: 600; font-size: 14px; }
-    .dot { width: 8px; height: 8px; border-radius: 50%; background: #2fbf86; box-shadow: 0 0 0 0 rgba(47,191,134,.55); animation: pulse 2s infinite; }
-    @keyframes pulse { 70% { box-shadow: 0 0 0 7px rgba(47,191,134,0); } 100% { box-shadow: 0 0 0 0 rgba(47,191,134,0); } }
-    h1 { font-weight: 900; font-size: clamp(36px, 4.6vw, 56px); line-height: 1.04; letter-spacing: -.025em; margin: 18px 0 18px; }
-    h1 em { font-style: normal; color: #d99a12; }
-    .lead { font-size: 19px; color: var(--ink2); max-width: 520px; margin: 0 0 30px; }
+    .flags { display: flex; gap: 8px; }
+    .flags button { width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; cursor: pointer; background: none; position: relative;
+      opacity: .45; filter: saturate(.6); transition: opacity .2s, filter .2s, transform .2s; }
+    .flags button:hover { opacity: .85; filter: none; transform: translateY(-1px); }
+    .flags button.on { opacity: 1; filter: none; }
+    .flags button.on::after { content: ""; position: absolute; inset: -3px; border-radius: 50%; border: 2px solid var(--ink); }
+    .flags svg { width: 30px; height: 30px; display: block; border-radius: 50%; box-shadow: 0 0 0 1px rgba(15,27,45,.12); }
+
+    main { flex: 1; display: flex; align-items: center; }
+    .hero { display: grid; grid-template-columns: 1.1fr .9fr; gap: 40px; align-items: center; padding-top: 20px; padding-bottom: 40px; }
+    h1 { font-weight: 900; font-size: clamp(40px, 5.2vw, 66px); line-height: 1.02; letter-spacing: -.03em; margin: 0 0 22px; }
+    h1 em { font-style: normal; color: var(--gold); }
+    .lead { font-size: 19px; color: var(--ink2); max-width: 470px; margin: 0 0 34px; }
     .ctas { display: flex; gap: 12px; flex-wrap: wrap; }
-    .note { margin: 14px 0 0; color: var(--muted); font-size: 14px; }
-    .stats { display: flex; gap: 0; margin-top: 40px; border-top: 1px solid var(--line); padding-top: 24px; max-width: 520px; }
-    .stats div { flex: 1; }
-    .stats div + div { border-left: 1px solid var(--line); padding-left: 20px; }
-    .num { font-weight: 900; font-size: 30px; letter-spacing: -.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
-    .stats span { color: var(--muted); font-size: 14px; font-weight: 500; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; height: 56px; padding: 0 26px; border-radius: 16px;
+      font-weight: 900; font-size: 17px; letter-spacing: -.005em; cursor: pointer; transition: transform .15s, box-shadow .2s, background .2s; white-space: nowrap; }
+    .btn:active { transform: scale(.98); }
+    .btn.main { background: var(--navy); color: #fff; box-shadow: 0 8px 22px rgba(11,26,51,.22); }
+    .btn.main:hover { background: #15305a; box-shadow: 0 12px 28px rgba(11,26,51,.28); }
+    .btn.main svg { transition: transform .2s; }
+    .btn.main:hover svg { transform: translateX(3px); }
+    .btn.tg { background: var(--tg); color: #fff; box-shadow: 0 8px 22px rgba(34,158,217,.28); }
+    .btn.tg:hover { background: #1d8fc6; }
+    .stats { display: flex; margin-top: 46px; gap: 34px; }
+    .num { font-weight: 900; font-size: 28px; letter-spacing: -.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+    .stats span { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 14px; }
+    .live { width: 7px; height: 7px; border-radius: 50%; background: #2fbf86; box-shadow: 0 0 0 0 rgba(47,191,134,.5); animation: pulse 2s infinite; }
+    @keyframes pulse { 70% { box-shadow: 0 0 0 6px rgba(47,191,134,0); } 100% { box-shadow: 0 0 0 0 rgba(47,191,134,0); } }
 
-    /* phone */
-    .visual { position: relative; display: flex; justify-content: center; }
-    .visual::before { content: ""; position: absolute; inset: 6% 2% 2%; border-radius: 36px; background: radial-gradient(ellipse at 50% 30%, #1f3d70, #0b1a33 75%); }
-    .phone { position: relative; width: 300px; aspect-ratio: 390 / 844; border-radius: 46px; padding: 10px; background: #0d0f14; box-shadow: 0 30px 60px rgba(11,26,51,.35), inset 0 0 0 2px #2a2e38; margin: 0 0 24px; }
-    .phone img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; border-radius: 37px; }
-    .phone::after { content: ""; position: absolute; top: 20px; left: 50%; transform: translateX(-50%); width: 88px; height: 25px; border-radius: 20px; background: #0d0f14; }
+    .stage { position: relative; height: 640px; perspective: 1600px; display: flex; align-items: center; justify-content: center; }
+    .float { animation: float 6s ease-in-out infinite; transform-style: preserve-3d; }
+    @keyframes float { 50% { transform: translateY(-12px); } }
+    .phone { --rx: 8deg; --ry: -20deg; position: relative; width: 290px; aspect-ratio: 390 / 844; transform-style: preserve-3d;
+      transform: rotateX(var(--rx)) rotateY(var(--ry)) rotateZ(2deg); transition: transform .5s cubic-bezier(.2,.7,.2,1); }
+    .phone .body { position: absolute; inset: 0; border-radius: 50px; padding: 11px;
+      background: linear-gradient(145deg, #3b4150 0%, #14171e 30%, #0b0d12 60%, #2b303b 100%);
+      box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.14), inset 0 0 0 5px #07080b; }
+    .phone .edge { position: absolute; inset: 0; border-radius: 50px; background: linear-gradient(90deg, #8d95a3, #4a505c 40%, #1b1e25); }
+    .phone .edge:nth-child(1) { transform: translateZ(-4px); } .phone .edge:nth-child(2) { transform: translateZ(-8px); }
+    .phone .edge:nth-child(3) { transform: translateZ(-12px); } .phone .edge:nth-child(4) { transform: translateZ(-16px); background: #1b1e25; }
+    .phone .screen { position: relative; width: 100%; height: 100%; border-radius: 40px; overflow: hidden; background: #0b1a33; }
+    .phone .screen img { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; transition: opacity .3s; }
+    .phone .screen::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+      background: linear-gradient(115deg, rgba(255,255,255,.16) 0%, rgba(255,255,255,0) 38%, rgba(255,255,255,0) 70%, rgba(255,255,255,.05) 100%); }
+    .phone .island { position: absolute; top: 22px; left: 50%; width: 86px; height: 25px; margin-left: -43px; border-radius: 20px; background: #000; z-index: 2; }
+    .phone .btns { position: absolute; left: -3px; top: 150px; width: 4px; height: 56px; border-radius: 2px 0 0 2px; background: #2a2f39; box-shadow: 0 74px 0 #2a2f39; }
+    .shadow { position: absolute; bottom: 26px; left: 50%; width: 260px; height: 36px; margin-left: -130px; border-radius: 50%;
+      background: radial-gradient(closest-side, rgba(11,26,51,.28), rgba(11,26,51,0)); filter: blur(6px); animation: shadow 6s ease-in-out infinite; }
+    @keyframes shadow { 50% { transform: scale(.88); opacity: .7; } }
+    .orn { position: absolute; border-radius: 50%; animation: drift 7s ease-in-out infinite; }
+    .orn::before { content: ""; position: absolute; left: 50%; top: -9%; width: 26%; height: 14%; margin-left: -13%; border-radius: 3px; background: #e2b33c; }
+    .orn.r { width: 58px; height: 58px; right: 6%; top: 18%; background: radial-gradient(circle at 34% 30%, #fff 0 6%, #ff6b6b 22%, #b3202a 100%); }
+    .orn.g { width: 40px; height: 40px; left: 9%; top: 58%; background: radial-gradient(circle at 34% 30%, #fff 0 6%, #ffd85a 24%, #c7860b 100%); animation-delay: -2.5s; }
+    .orn.b { width: 30px; height: 30px; right: 14%; bottom: 17%; background: radial-gradient(circle at 34% 30%, #fff 0 6%, #4db3ff 24%, #0f5a99 100%); animation-delay: -4.5s; }
+    @keyframes drift { 50% { transform: translateY(-14px) rotate(6deg); } }
 
-    /* sections */
-    section.blk { padding: 80px 0; }
-    section.soft { background: var(--soft); }
-    h2 { font-weight: 900; font-size: clamp(28px, 3.4vw, 38px); letter-spacing: -.02em; line-height: 1.12; margin: 0 0 12px; }
-    .sub { color: var(--ink2); font-size: 17px; margin: 0 0 40px; max-width: 560px; }
-    .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; counter-reset: s; }
-    .card { background: #fff; border: 1px solid var(--line); border-radius: 20px; padding: 26px; }
-    .card .n { width: 36px; height: 36px; border-radius: 11px; background: var(--navy); color: #fff; display: grid; place-items: center; font: 900 16px Nunito, var(--font); margin-bottom: 18px; }
-    .card h3 { margin: 0 0 6px; font-weight: 800; font-size: 19px; }
-    .card p { margin: 0; color: var(--ink2); font-size: 15px; }
-
-    .two { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
-    .opt { border-radius: 20px; padding: 30px; border: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; }
-    .opt h3 { margin: 0; font-weight: 800; font-size: 21px; display: flex; align-items: center; gap: 10px; }
-    .opt p { margin: 0 0 14px; color: var(--ink2); }
-    .opt .btn { align-self: flex-start; margin-top: auto; }
-    .ico { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; }
-
-    .faq { max-width: 760px; }
-    details { border-bottom: 1px solid var(--line); padding: 18px 0; }
-    summary { cursor: pointer; list-style: none; font-weight: 700; font-size: 17px; display: flex; justify-content: space-between; gap: 16px; }
-    summary::-webkit-details-marker { display: none; }
-    summary::after { content: "+"; color: var(--muted); font-weight: 400; font-size: 22px; line-height: 1; transition: transform .2s; }
-    details[open] summary::after { transform: rotate(45deg); }
-    details p { margin: 10px 0 0; color: var(--ink2); }
-
-    .final { text-align: center; padding: 88px 0; }
-    .final .ctas { justify-content: center; }
-    footer { border-top: 1px solid var(--line); padding: 28px 0 40px; color: var(--muted); font-size: 14px; }
-    footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+    footer { padding: 18px 0 26px; color: var(--muted); font-size: 13px; }
+    footer .wrap { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
     footer a:hover { color: var(--ink); }
 
-    .rv { opacity: 0; transform: translateY(14px); transition: opacity .6s ease, transform .6s ease; }
-    .rv.in { opacity: 1; transform: none; }
-    @media (prefers-reduced-motion: reduce) { .rv { opacity: 1; transform: none; transition: none; } .dot { animation: none; } }
+    .in1, .in2, .in3, .in4 { animation: rise .7s cubic-bezier(.2,.7,.2,1) both; }
+    .in2 { animation-delay: .08s; } .in3 { animation-delay: .16s; } .in4 { animation-delay: .24s; }
+    @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+    .stage { animation: rise 1s .1s cubic-bezier(.2,.7,.2,1) both; }
+    @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
 
-    @media (max-width: 900px) {
-      .hero { padding: 28px 0 56px; }
-      .hero .wrap { grid-template-columns: 1fr; gap: 40px; }
-      .nav a.lnk { display: none; }
-      .steps, .two { grid-template-columns: 1fr; }
-      .phone { width: 260px; }
-      section.blk { padding: 60px 0; }
+    @media (max-width: 920px) {
+      main { align-items: flex-start; }
+      .hero { grid-template-columns: 1fr; gap: 8px; padding-top: 8px; padding-bottom: 10px; text-align: center; }
+      .lead { margin-left: auto; margin-right: auto; }
+      .ctas { justify-content: center; }
+      .stats { justify-content: center; margin-top: 34px; }
+      .stage { height: 520px; }
+      .phone { width: 230px; --ry: -14deg; }
+      .shadow { width: 210px; margin-left: -105px; bottom: 30px; }
     }
     @media (max-width: 520px) {
       .wrap { padding: 0 20px; }
-      .ctas .btn { width: 100%; }
-      .lead { font-size: 17px; }
-      .num { font-size: 24px; }
-      .stats div + div { padding-left: 14px; }
-      .stats span { font-size: 13px; }
-      .nav .btn.sm { display: none; }
+      header .bar { height: 64px; }
+      .brand { font-size: 21px; } .brand img { height: 30px; }
+      .flags { gap: 6px; } .flags button, .flags svg { width: 26px; height: 26px; }
+      h1 { font-size: 40px; margin-bottom: 16px; }
+      .lead { font-size: 17px; margin-bottom: 26px; }
+      .ctas { flex-direction: column; } .ctas .btn { width: 100%; }
+      .stats { gap: 20px; } .num { font-size: 22px; } .stats span { font-size: 12.5px; justify-content: center; }
+      .stage { height: 470px; } .phone { width: 210px; }
+      .orn.r { width: 44px; height: 44px; right: 4%; } .orn.g { left: 4%; }
+      footer .wrap { justify-content: center; text-align: center; }
     }
   </style>
 </head>
 <body>
-  <header id="hdr">
+  <div class="bg"></div>
+  <header>
     <div class="wrap bar">
-      <a class="brand" href="/"><img src="/logo.svg" alt="">Archa</a>
-      <nav class="nav">
-        <a class="lnk" href="#how" data-t="nav.how"></a>
-        <a class="lnk" href="#faq" data-t="nav.faq"></a>
-        <div class="lang" id="lang"><button data-l="uz">UZ</button><button data-l="ru">RU</button><button data-l="en">EN</button></div>
-        <a class="btn main sm" href="/play" data-play data-t="nav.play"></a>
-      </nav>
+      <a class="brand" href="/"><img src="/mark.svg" alt="">Archa</a>
+      <div class="flags" id="flags">
+        <button data-l="uz" aria-label="O'zbekcha" title="O'zbekcha"><svg viewBox="0 0 20 20"><rect width="20" height="20" fill="#fff"/><rect width="20" height="6.4" fill="#0099b5"/><rect y="13.6" width="20" height="6.4" fill="#1eb53a"/><rect y="6.2" width="20" height=".6" fill="#ce1126"/><rect y="13.2" width="20" height=".6" fill="#ce1126"/><circle cx="5" cy="3.2" r="2.1" fill="#fff"/><circle cx="5.8" cy="3.2" r="1.85" fill="#0099b5"/><g fill="#fff"><circle cx="9" cy="2" r=".42"/><circle cx="10.6" cy="2" r=".42"/><circle cx="12.2" cy="2" r=".42"/><circle cx="9" cy="3.4" r=".42"/><circle cx="10.6" cy="3.4" r=".42"/><circle cx="12.2" cy="3.4" r=".42"/><circle cx="10.6" cy="4.8" r=".42"/><circle cx="12.2" cy="4.8" r=".42"/></g></svg></button>
+        <button data-l="ru" aria-label="Русский" title="Русский"><svg viewBox="0 0 20 20"><rect width="20" height="6.7" fill="#fff"/><rect y="6.6" width="20" height="6.8" fill="#0039a6"/><rect y="13.3" width="20" height="6.7" fill="#d52b1e"/></svg></button>
+        <button data-l="en" aria-label="English" title="English"><svg viewBox="0 0 20 20"><rect width="20" height="20" fill="#012169"/><path d="M0 0L20 20M20 0L0 20" stroke="#fff" stroke-width="4"/><path d="M0 0L20 20M20 0L0 20" stroke="#c8102e" stroke-width="1.4"/><path d="M10 0V20M0 10H20" stroke="#fff" stroke-width="6"/><path d="M10 0V20M0 10H20" stroke="#c8102e" stroke-width="3.4"/></svg></button>
+      </div>
     </div>
   </header>
 
   <main>
-    <section class="hero">
-      <div class="wrap">
-        <div>
-          <span class="eyebrow rv"><i class="dot"></i><span data-t="hero.eyebrow"></span></span>
-          <h1 class="rv" data-t="hero.title"></h1>
-          <p class="lead rv" data-t="hero.lead"></p>
-          <div class="ctas rv">
-            <a class="btn main" href="/play" data-play><span data-t="cta.play"></span>
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
-            <a class="btn tg" href="/go" target="_blank" rel="noopener"><svg width="20" height="20" viewBox="0 0 24 24"><path fill="currentColor" d="M21.9 4.3 18.7 19.5c-.2 1-.9 1.3-1.8.8l-4.9-3.6-2.4 2.3c-.3.3-.5.5-1 .5l.3-5 9.1-8.2c.4-.4-.1-.6-.6-.2L6.2 13.2l-4.8-1.5c-1-.3-1-1 .2-1.5L20.5 3c.9-.3 1.6.2 1.4 1.3z"/></svg><span data-t="cta.tg"></span></a>
-          </div>
-          <p class="note rv" data-t="hero.note"></p>
-          <div class="stats rv" id="stats">
-            <div><div class="num" id="sUsers">150,000+</div><span data-t="st.users"></span></div>
-            <div><div class="num" id="sTrees">70,000+</div><span data-t="st.trees"></span></div>
-            <div><div class="num" id="sGames">180,000+</div><span data-t="st.games"></span></div>
-          </div>
+    <div class="wrap hero">
+      <div>
+        <h1 class="in1" data-t="title"></h1>
+        <p class="lead in2" data-t="lead"></p>
+        <div class="ctas in3">
+          <a class="btn main" href="/play" data-play><span data-t="play"></span>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+          <a class="btn tg" href="/go" target="_blank" rel="noopener"><svg width="20" height="20" viewBox="0 0 24 24"><path fill="currentColor" d="M21.9 4.3 18.7 19.5c-.2 1-.9 1.3-1.8.8l-4.9-3.6-2.4 2.3c-.3.3-.5.5-1 .5l.3-5 9.1-8.2c.4-.4-.1-.6-.6-.2L6.2 13.2l-4.8-1.5c-1-.3-1-1 .2-1.5L20.5 3c.9-.3 1.6.2 1.4 1.3z"/></svg><span data-t="tg"></span></a>
         </div>
-        <div class="visual rv">
-          <div class="phone"><img id="shot" src="/shots/tree-uz.webp" width="390" height="844" alt=""></div>
+        <div class="stats in4">
+          <div><div class="num" id="sUsers">170,000+</div><span><i class="live"></i><b style="font-weight:400" data-t="st.users"></b></span></div>
+          <div><div class="num" id="sTrees">79,000+</div><span data-t="st.trees"></span></div>
+          <div><div class="num" id="sGames">200,000+</div><span data-t="st.games"></span></div>
         </div>
       </div>
-    </section>
-
-    <section class="blk soft" id="how">
-      <div class="wrap">
-        <h2 class="rv" data-t="how.title"></h2>
-        <p class="sub rv" data-t="how.sub"></p>
-        <div class="steps">
-          <div class="card rv"><div class="n">1</div><h3 data-t="s1.t"></h3><p data-t="s1.d"></p></div>
-          <div class="card rv"><div class="n">2</div><h3 data-t="s2.t"></h3><p data-t="s2.d"></p></div>
-          <div class="card rv"><div class="n">3</div><h3 data-t="s3.t"></h3><p data-t="s3.d"></p></div>
-        </div>
-      </div>
-    </section>
-
-    <section class="blk">
-      <div class="wrap">
-        <h2 class="rv" data-t="where.title"></h2>
-        <p class="sub rv" data-t="where.sub"></p>
-        <div class="two">
-          <div class="opt rv">
-            <h3><span class="ico" style="background:#fff6e0">🌐</span><span data-t="web.t"></span></h3>
-            <p data-t="web.d"></p>
-            <a class="btn main" href="/play" data-play data-t="cta.play"></a>
-          </div>
-          <div class="opt rv">
-            <h3><span class="ico" style="background:#e8f5fc"><svg width="20" height="20" viewBox="0 0 24 24" style="color:var(--tg)"><path fill="currentColor" d="M21.9 4.3 18.7 19.5c-.2 1-.9 1.3-1.8.8l-4.9-3.6-2.4 2.3c-.3.3-.5.5-1 .5l.3-5 9.1-8.2c.4-.4-.1-.6-.6-.2L6.2 13.2l-4.8-1.5c-1-.3-1-1 .2-1.5L20.5 3c.9-.3 1.6.2 1.4 1.3z"/></svg></span><span data-t="tgo.t"></span></h3>
-            <p data-t="tgo.d"></p>
-            <a class="btn tg" href="/go" target="_blank" rel="noopener"><svg width="20" height="20" viewBox="0 0 24 24"><path fill="currentColor" d="M21.9 4.3 18.7 19.5c-.2 1-.9 1.3-1.8.8l-4.9-3.6-2.4 2.3c-.3.3-.5.5-1 .5l.3-5 9.1-8.2c.4-.4-.1-.6-.6-.2L6.2 13.2l-4.8-1.5c-1-.3-1-1 .2-1.5L20.5 3c.9-.3 1.6.2 1.4 1.3z"/></svg><span data-t="cta.tg2"></span></a>
+      <div class="stage" id="stage">
+        <i class="orn r"></i><i class="orn g"></i><i class="orn b"></i>
+        <div class="shadow"></div>
+        <div class="float">
+          <div class="phone" id="phone">
+            <i class="edge"></i><i class="edge"></i><i class="edge"></i><i class="edge"></i>
+            <div class="body"><div class="screen"><img id="shot" src="/shots/tree-uz.webp" width="390" height="844" alt=""></div></div>
+            <i class="island"></i><i class="btns"></i>
           </div>
         </div>
       </div>
-    </section>
-
-    <section class="blk soft" id="faq">
-      <div class="wrap faq">
-        <h2 class="rv" data-t="faq.title"></h2>
-        <div style="height:18px"></div>
-        <details class="rv"><summary data-t="q1"></summary><p data-t="a1"></p></details>
-        <details class="rv"><summary data-t="q2"></summary><p data-t="a2"></p></details>
-        <details class="rv"><summary data-t="q3"></summary><p data-t="a3"></p></details>
-        <details class="rv"><summary data-t="q4"></summary><p data-t="a4"></p></details>
-      </div>
-    </section>
-
-    <section class="final">
-      <div class="wrap">
-        <h2 class="rv" data-t="final.title"></h2>
-        <p class="sub rv" style="margin:0 auto 30px" data-t="final.sub"></p>
-        <div class="ctas rv">
-          <a class="btn main" href="/play" data-play data-t="cta.play"></a>
-          <a class="btn tg" href="/go" target="_blank" rel="noopener"><svg width="20" height="20" viewBox="0 0 24 24"><path fill="currentColor" d="M21.9 4.3 18.7 19.5c-.2 1-.9 1.3-1.8.8l-4.9-3.6-2.4 2.3c-.3.3-.5.5-1 .5l.3-5 9.1-8.2c.4-.4-.1-.6-.6-.2L6.2 13.2l-4.8-1.5c-1-.3-1-1 .2-1.5L20.5 3c.9-.3 1.6.2 1.4 1.3z"/></svg><span data-t="cta.tg"></span></a>
-        </div>
-      </div>
-    </section>
+    </div>
   </main>
 
   <footer>
     <div class="wrap">
       <span>© 2026 Archa · <a href="https://t.me/archa_ai" target="_blank" rel="noopener">@archa_ai</a></span>
-      <span><span data-t="foot.by"></span> <a href="https://alisherov.com" target="_blank" rel="noopener">Nurbek Alisherov</a></span>
+      <span><span data-t="by"></span> <a href="https://alisherov.com" target="_blank" rel="noopener">Nurbek Alisherov</a></span>
     </div>
   </footer>
 
   <script>
   (function () {
     var T = {
-      uz: {
-        'nav.how': 'Qanday ishlaydi', 'nav.faq': 'Savollar', 'nav.play': "O'ynash",
-        'hero.eyebrow': "Yangi yil o'yini · bepul",
-        'hero.title': 'Yangi yil archangda<br><em>kim eng tepada?</em>',
-        'hero.lead': "O'zing haqingda 10 ta savolga javob berib, archangni bezaysan. Do'stlaring archangni ochib, seni qanchalik bilishini sinaydi: kim yaxshiroq bilsa, o'sha teparoqqa osiladi.",
-        'cta.play': "Brauzerda o'ynash", 'cta.tg': 'Telegramda ochish', 'cta.tg2': '@archa_ai ni ochish',
-        'hero.note': "1 daqiqa · ro'yxatdan o'tish shart emas",
-        'st.users': "kishi o'ynadi", 'st.trees': 'archa bezatildi', 'st.games': "o'yin tugatildi",
-        'how.title': 'Qanday ishlaydi', 'how.sub': "Uch qadam. Bir daqiqadan kam vaqt oladi.",
-        's1.t': 'Archangni bezat', 's1.d': "O'zing haqingda 10 ta savol. Har bir javob archangga bitta bezak bo'lib osiladi.",
-        's2.t': "Do'stlarga yubor", 's2.d': "Havolani guruh, kanal yoki Instagram story'ga tashla.",
-        's3.t': 'Kim tepada?', 's3.d': "Do'stlaring javob beradi. Nechta to'g'ri topsa, o'yinchog'i shuncha balandda. 10/10 yulduz tagida.",
-        'where.title': "Qayerda o'ynasang ham bo'ladi", 'where.sub': "Brauzerda ham, Telegramda ham bir xil ishlaydi. Archang ikkalasida saqlanadi.",
-        'web.t': 'Brauzerda', 'web.d': "Hech narsa o'rnatish shart emas. Instagram yoki LinkedIn'dan kelgan bo'lsang, shu yerda boshla.",
-        'tgo.t': 'Telegramda', 'tgo.d': "@archa_ai bot ichida ochiladi. Kim archangga kelganini bot darhol xabar qiladi.",
-        'faq.title': 'Savollar',
-        'q1': "Bu bepulmi?", 'a1': "Ha, to'liq bepul. Obuna ham, to'lov ham yo'q.",
-        'q2': "Ro'yxatdan o'tish kerakmi?", 'a2': "Yo'q. Brauzerda ismingni yozasan, xolos. Telegramda esa hisobing o'zi ishlaydi.",
-        'q3': "Brauzerda boshlagan archamni Telegramga o'tkazsam bo'ladimi?", 'a3': "Ha. «Telegramda ochish» tugmasini bosing: archangiz va o'yinlaringiz Telegram hisobingizga ko'chadi.",
-        'q4': "Do'stlarim javoblarimni ko'radimi?", 'a4': "Do'stlaring faqat o'z natijasini va archadagi o'rnini ko'radi. Javoblaringni ular o'ynab bo'lgandan keyingina ochishi mumkin.",
-        'final.title': "Archang seni kutyapti", 'final.sub': "Bir daqiqa. Keyin do'stlaringdan kim seni yaxshiroq bilishini ko'rasan.",
-        'foot.by': 'Yaratuvchi:'
-      },
-      ru: {
-        'nav.how': 'Как это работает', 'nav.faq': 'Вопросы', 'nav.play': 'Играть',
-        'hero.eyebrow': 'Новогодняя игра · бесплатно',
-        'hero.title': 'Кто на верхушке<br><em>твоей новогодней ёлки?</em>',
-        'hero.lead': 'Отвечаешь на 10 вопросов о себе и наряжаешь ёлку. Друзья открывают её и проверяют, насколько хорошо тебя знают: кто знает лучше, тот висит выше.',
-        'cta.play': 'Играть в браузере', 'cta.tg': 'Открыть в Telegram', 'cta.tg2': 'Открыть @archa_ai',
-        'hero.note': '1 минута · без регистрации',
-        'st.users': 'человек сыграли', 'st.trees': 'ёлок наряжено', 'st.games': 'игр пройдено',
-        'how.title': 'Как это работает', 'how.sub': 'Три шага. Меньше минуты.',
-        's1.t': 'Наряди ёлку', 's1.d': '10 вопросов о тебе. Каждый ответ становится игрушкой на ёлке.',
-        's2.t': 'Отправь друзьям', 's2.d': 'Кинь ссылку в группу, канал или в Instagram сторис.',
-        's3.t': 'Кто наверху?', 's3.d': 'Друзья отвечают. Чем больше угадали, тем выше их игрушка. 10/10 висит под звездой.',
-        'where.title': 'Играй где удобно', 'where.sub': 'В браузере и в Telegram всё работает одинаково. Ёлка сохраняется в обоих.',
-        'web.t': 'В браузере', 'web.d': 'Ничего не нужно устанавливать. Пришёл из Instagram или LinkedIn — начни здесь.',
-        'tgo.t': 'В Telegram', 'tgo.d': 'Открывается внутри бота @archa_ai. Бот сразу сообщает, кто пришёл на твою ёлку.',
-        'faq.title': 'Вопросы',
-        'q1': 'Это бесплатно?', 'a1': 'Да, полностью. Без подписок и оплаты.',
-        'q2': 'Нужна регистрация?', 'a2': 'Нет. В браузере просто вводишь имя. В Telegram аккаунт работает сам.',
-        'q3': 'Можно перенести ёлку из браузера в Telegram?', 'a3': 'Да. Нажми «Открыть в Telegram»: ёлка и игры перейдут в твой аккаунт Telegram.',
-        'q4': 'Друзья видят мои ответы?', 'a4': 'Друзья видят только свой результат и место на ёлке. Твои ответы они могут открыть только после игры.',
-        'final.title': 'Твоя ёлка ждёт', 'final.sub': 'Одна минута. Потом узнаешь, кто из друзей знает тебя лучше всех.',
-        'foot.by': 'Автор:'
-      },
-      en: {
-        'nav.how': 'How it works', 'nav.faq': 'FAQ', 'nav.play': 'Play',
-        'hero.eyebrow': 'A New Year game · free',
-        'hero.title': "Who's at the top of<br><em>your New Year tree?</em>",
-        'hero.lead': 'Answer 10 questions about yourself and decorate your tree. Friends open it and guess your answers. The better they know you, the higher their ornament hangs.',
-        'cta.play': 'Play in the browser', 'cta.tg': 'Open in Telegram', 'cta.tg2': 'Open @archa_ai',
-        'hero.note': '1 minute · no sign-up',
-        'st.users': 'people played', 'st.trees': 'trees decorated', 'st.games': 'games finished',
-        'how.title': 'How it works', 'how.sub': 'Three steps. Under a minute.',
-        's1.t': 'Decorate your tree', 's1.d': '10 questions about you. Each answer hangs one ornament on your tree.',
-        's2.t': 'Send it to friends', 's2.d': 'Drop the link in a group chat, a channel or your Instagram story.',
-        's3.t': "See who's on top", 's3.d': 'Friends answer. The more they get right, the higher they hang. 10/10 sits right under the star.',
-        'where.title': 'Play wherever you are', 'where.sub': 'It works the same in the browser and in Telegram. Your tree is kept in both.',
-        'web.t': 'In the browser', 'web.d': 'Nothing to install. Came from Instagram or LinkedIn? Start right here.',
-        'tgo.t': 'In Telegram', 'tgo.d': 'Opens inside the @archa_ai bot, which tells you the moment a friend lands on your tree.',
-        'faq.title': 'Questions',
-        'q1': 'Is it free?', 'a1': 'Yes, completely. No subscription, no payment.',
-        'q2': 'Do I need to sign up?', 'a2': 'No. In the browser you just type your name. In Telegram your account just works.',
-        'q3': 'Can I move a browser tree to Telegram?', 'a3': 'Yes. Tap "Open in Telegram" and your tree and games move to your Telegram account.',
-        'q4': 'Can friends see my answers?', 'a4': 'Friends see their own score and their place on your tree. They can only reveal your answers after they play.',
-        'final.title': 'Your tree is waiting', 'final.sub': "One minute. Then find out which friend knows you best.",
-        'foot.by': 'Made by'
-      }
+      uz: { title: 'Yangi yil archangda<br><em>kim eng tepada?</em>',
+        lead: "O'zing haqingda 10 ta savolga javob ber, archangni do'stlaringga yubor. Kim seni yaxshiroq bilsa, o'sha tepada turadi.",
+        play: "Brauzerda o'ynash", tg: "Telegramda o'ynash",
+        'st.users': "kishi o'ynadi", 'st.trees': 'archa', 'st.games': "o'yin", by: 'Yaratuvchi' },
+      ru: { title: 'Кто на верхушке<br><em>твоей ёлки?</em>',
+        lead: 'Ответь на 10 вопросов о себе и отправь ёлку друзьям. Кто знает тебя лучше всех, тот и наверху.',
+        play: 'Играть в браузере', tg: 'Играть в Telegram',
+        'st.users': 'человек сыграли', 'st.trees': 'ёлок', 'st.games': 'игр', by: 'Автор' },
+      en: { title: "Who's at the top of<br><em>your New Year tree?</em>",
+        lead: 'Answer 10 questions about yourself and send your tree to friends. Whoever knows you best ends up on top.',
+        play: 'Play in browser', tg: 'Play in Telegram',
+        'st.users': 'people played', 'st.trees': 'trees', 'st.games': 'games', by: 'Made by' }
     };
     var qs = new URLSearchParams(location.search), saved = null;
     try { saved = localStorage.getItem('archa_lang'); } catch (e) {}
     var nav = String(navigator.language || '').toLowerCase();
     var li = /linkedin|lnkd\.in/i.test(document.referrer + ' ' + navigator.userAgent);
     var lang = T[qs.get('lang')] ? qs.get('lang') : saved && T[saved] ? saved : li ? 'en' : nav.indexOf('ru') === 0 ? 'ru' : 'uz';
+    var shot = document.getElementById('shot');
+    ['uz', 'ru', 'en'].forEach(function (l) { var im = new Image(); im.src = '/shots/tree-' + l + '.webp'; });
 
-    function apply(l) {
+    function apply(l, swap) {
       lang = l; var d = T[l];
       document.documentElement.lang = l;
       document.querySelectorAll('[data-t]').forEach(function (el) { var v = d[el.getAttribute('data-t')]; if (v != null) { el.innerHTML = v; } });
-      document.querySelectorAll('#lang button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-l') === l); });
+      document.querySelectorAll('#flags button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-l') === l); });
       document.querySelectorAll('[data-play]').forEach(function (a) { a.href = '/play?lang=' + l; });
-      document.getElementById('shot').src = '/shots/tree-' + l + '.webp';
-      document.title = 'Archa — ' + d['hero.title'].replace(/<br>/g, ' ').replace(/<[^>]+>/g, '');
+      document.title = 'Archa — ' + d.title.replace(/<br>/g, ' ').replace(/<[^>]+>/g, '');
+      var src = '/shots/tree-' + l + '.webp';
+      if (swap) { shot.style.opacity = 0; setTimeout(function () { shot.src = src; shot.style.opacity = 1; }, 180); } else { shot.src = src; }
     }
-    document.querySelectorAll('#lang button').forEach(function (b) {
-      b.onclick = function () { var l = b.getAttribute('data-l'); try { localStorage.setItem('archa_lang', l); } catch (e) {} apply(l); };
+    document.querySelectorAll('#flags button').forEach(function (b) {
+      b.onclick = function () { var l = b.getAttribute('data-l'); if (l === lang) { return; } try { localStorage.setItem('archa_lang', l); } catch (e) {} apply(l, true); };
     });
-    apply(lang);
+    apply(lang, false);
 
-    // live numbers
     function fmt(n) { return Number(n).toLocaleString('en-US'); }
     function count(el, to) {
-      var from = 0, t0 = performance.now(), dur = 900;
-      (function step(t) { var k = Math.min(1, (t - t0) / dur); k = 1 - Math.pow(1 - k, 3); el.textContent = fmt(Math.round(from + (to - from) * k)); if (k < 1) { requestAnimationFrame(step); } })(t0);
+      var t0 = performance.now(), dur = 1000;
+      (function step(t) { var k = Math.min(1, (t - t0) / dur); k = 1 - Math.pow(1 - k, 3); el.textContent = fmt(Math.round(to * (0.85 + 0.15 * k))); if (k < 1) { requestAnimationFrame(step); } })(t0);
     }
     function load(first) {
       fetch('/api/public/stats').then(function (r) { return r.json(); }).then(function (s) {
@@ -345,13 +237,14 @@
     }
     load(true); setInterval(load, 60000);
 
-    // header line on scroll, sections fade in
-    var hdr = document.getElementById('hdr');
-    addEventListener('scroll', function () { hdr.classList.toggle('scrolled', scrollY > 4); }, { passive: true });
-    if ('IntersectionObserver' in window) {
-      var io = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }); }, { rootMargin: '0px 0px -8% 0px' });
-      document.querySelectorAll('.rv').forEach(function (el) { io.observe(el); });
-    } else { document.querySelectorAll('.rv').forEach(function (el) { el.classList.add('in'); }); }
+    var phone = document.getElementById('phone');
+    if (matchMedia('(hover: hover)').matches && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      addEventListener('pointermove', function (e) {
+        var x = e.clientX / innerWidth - .5, y = e.clientY / innerHeight - .5;
+        phone.style.setProperty('--ry', (-20 + x * 16).toFixed(1) + 'deg');
+        phone.style.setProperty('--rx', (8 - y * 10).toFixed(1) + 'deg');
+      }, { passive: true });
+    }
   })();
   </script>
 </body>

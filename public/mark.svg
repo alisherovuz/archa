@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="170 30 684 970" width="684" height="970">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="30%" r="80%"><stop offset="0" stop-color="#21457a"/><stop offset=".55" stop-color="#13294d"/><stop offset="1" stop-color="#0a1730"/></radialGradient>
+    <linearGradient id="leaf" x1="0" x2="1"><stop offset="0" stop-color="#3fb36a"/><stop offset=".55" stop-color="#23894c"/><stop offset="1" stop-color="#166538"/></linearGradient>
+    <radialGradient id="gold" cx=".38" cy=".3" r=".75"><stop offset="0" stop-color="#fff6c2"/><stop offset=".35" stop-color="#ffd23f"/><stop offset="1" stop-color="#d98a0b"/></radialGradient>
+    <radialGradient id="glow"><stop offset="0" stop-color="#ffe27a" stop-opacity=".85"/><stop offset="1" stop-color="#ffe27a" stop-opacity="0"/></radialGradient>
+    <radialGradient id="red" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#fff" stop-opacity=".9"/><stop offset=".22" stop-color="#ff5a5a"/><stop offset="1" stop-color="#9c1b1b"/></radialGradient>
+    <radialGradient id="blue" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#fff" stop-opacity=".9"/><stop offset=".22" stop-color="#3aa7ff"/><stop offset="1" stop-color="#0f5a99"/></radialGradient>
+    <radialGradient id="ball" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#fff" stop-opacity=".9"/><stop offset=".22" stop-color="#ffd23f"/><stop offset="1" stop-color="#b8780b"/></radialGradient>
+    <pattern id="atlas" width="48" height="40" patternUnits="userSpaceOnUse">
+      <rect width="48" height="40" fill="#0f6c8c"/>
+      <path d="M0 0 L12 20 L0 40 Z" fill="#e0313b"/><path d="M12 0 L24 20 L12 40 L20 20 Z" fill="#ffc93c"/>
+      <path d="M24 0 L36 20 L24 40 L32 20 Z" fill="#fff6e5"/><path d="M36 0 L48 20 L36 40 L44 20 Z" fill="#2fbf8f"/>
+    </pattern>
+  </defs>
+  
+  <g transform="translate(512 548) scale(1.17) translate(-512 -600)">
+  
+  <!-- tree: three bold tiers with scalloped hems -->
+  <g transform="translate(0 10)">
+    <path d="M512 300 L690 520 Q665 545 640 520 Q615 545 590 520 Q565 545 540 520 Q512 545 484 520 Q459 545 434 520 Q409 545 384 520 Q359 545 334 520 Z" fill="#0c4224" transform="translate(0 16)"/>
+    <path d="M512 300 L690 520 Q665 545 640 520 Q615 545 590 520 Q565 545 540 520 Q512 545 484 520 Q459 545 434 520 Q409 545 384 520 Q359 545 334 520 Z" fill="url(#leaf)"/>
+    <path d="M512 420 L740 680 Q712 708 684 680 Q656 708 628 680 Q600 708 572 680 Q542 708 512 680 Q482 708 452 680 Q424 708 396 680 Q368 708 340 680 Q312 708 284 680 Z" fill="#0c4224" transform="translate(0 16)"/>
+    <path d="M512 420 L740 680 Q712 708 684 680 Q656 708 628 680 Q600 708 572 680 Q542 708 512 680 Q482 708 452 680 Q424 708 396 680 Q368 708 340 680 Q312 708 284 680 Z" fill="url(#leaf)"/>
+    <path d="M512 560 L790 840 Q760 870 730 840 Q700 870 670 840 Q640 870 610 840 Q578 870 546 840 Q512 870 478 840 Q446 870 414 840 Q384 870 354 840 Q324 870 294 840 Q264 870 234 840 Z" fill="#0c4224" transform="translate(0 16)"/>
+    <path d="M512 560 L790 840 Q760 870 730 840 Q700 870 670 840 Q640 870 610 840 Q578 870 546 840 Q512 870 478 840 Q446 870 414 840 Q384 870 354 840 Q324 870 294 840 Q264 870 234 840 Z" fill="url(#leaf)"/>
+    <!-- light strings -->
+    <g fill="none" stroke="#0d2e1b" stroke-width="5"><path d="M420 470 Q512 520 604 470"/><path d="M370 630 Q512 690 654 630"/><path d="M320 790 Q512 860 704 790"/></g>
+    <g>
+      <circle cx="450" cy="486" r="12" fill="#ff4d4d"/><circle cx="512" cy="497" r="12" fill="#4dd4ac"/><circle cx="574" cy="486" r="12" fill="#ffc93c"/>
+      <circle cx="400" cy="650" r="12" fill="#4db3ff"/><circle cx="460" cy="665" r="12" fill="#ff6fae"/><circle cx="564" cy="665" r="12" fill="#ff8a3d"/><circle cx="624" cy="650" r="12" fill="#4dd4ac"/>
+      <circle cx="350" cy="812" r="12" fill="#ffc93c"/><circle cx="418" cy="830" r="12" fill="#ff4d4d"/><circle cx="606" cy="830" r="12" fill="#4db3ff"/><circle cx="674" cy="812" r="12" fill="#ff6fae"/>
+    </g>
+    <!-- pot in atlas -->
+    <rect x="490" y="860" width="44" height="40" fill="#6b3f1f"/>
+    <path d="M420 896 L604 896 L588 968 L436 968 Z" fill="url(#atlas)" stroke="#7a4a14" stroke-width="5"/>
+    <rect x="408" y="884" width="208" height="24" rx="10" fill="#ffc93c" stroke="#b8860b" stroke-width="4"/>
+  </g>
+  <!-- glass baubles: the higher, the closer the friend -->
+  <g>
+    <line x1="512" y1="360" x2="512" y2="390" stroke="#e9d9a6" stroke-width="4"/>
+    <rect x="494" y="380" width="36" height="16" rx="4" fill="#ffc93c" stroke="#9c6b10" stroke-width="3"/>
+    <circle cx="512" cy="430" r="44" fill="url(#ball)" stroke="#a0680a" stroke-width="3"/>
+    <ellipse cx="496" cy="414" rx="10" ry="15" fill="#fff" opacity=".6" transform="rotate(-25 496 414)"/>
+    <line x1="430" y1="560" x2="430" y2="580" stroke="#e9d9a6" stroke-width="4"/>
+    <rect x="416" y="574" width="28" height="13" rx="3" fill="#ffc93c" stroke="#9c6b10" stroke-width="3"/>
+    <circle cx="430" cy="616" r="34" fill="url(#red)" stroke="#7d1520" stroke-width="3"/>
+    <ellipse cx="418" cy="603" rx="8" ry="12" fill="#fff" opacity=".6" transform="rotate(-25 418 603)"/>
+    <line x1="600" y1="720" x2="600" y2="740" stroke="#e9d9a6" stroke-width="4"/>
+    <rect x="587" y="734" width="26" height="12" rx="3" fill="#ffc93c" stroke="#9c6b10" stroke-width="3"/>
+    <circle cx="600" cy="772" r="30" fill="url(#blue)" stroke="#0b4677" stroke-width="3"/>
+    <ellipse cx="590" cy="761" rx="7" ry="10" fill="#fff" opacity=".6" transform="rotate(-25 590 761)"/>
+  </g>
+  <!-- the star -->
+  
+  
+  <polygon transform="translate(512 262)" points="0,-92 21.6,-29.7 87.5,-28.4 35,11.4 54.1,74.4 0,36.8 -54.1,74.4 -35,11.4 -87.5,-28.4 -21.6,-29.7" fill="url(#gold)" stroke="#c98a0b" stroke-width="7" stroke-linejoin="round"/>
+  </g>
+</svg>
