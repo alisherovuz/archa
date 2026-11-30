@@ -329,6 +329,27 @@ route('POST', '/api/web/hello', async (req) => {
   return { ok: true, __cookie: webCookie(id) };
 });
 
+const webLogins = new Map(); // nonce → { at, id } (id is filled in when the person presses Start in the bot)
+setInterval(() => { for (const [k, v] of webLogins) { if (Date.now() - v.at > 15 * 60000) { webLogins.delete(k); } } }, 60000);
+route('POST', '/api/web/login-start', async () => {
+  const nonce = crypto.randomBytes(12).toString('hex');
+  if (webLogins.size > 20000) { webLogins.clear(); }
+  webLogins.set(nonce, { at: Date.now(), id: null });
+  return { nonce, url: `https://t.me/${BOT_USERNAME}?start=L${nonce}` };
+});
+route('POST', '/api/web/login-poll', async (req) => {
+  const body = await readBody(req, 500);
+  const n = webLogins.get(String(body.nonce || ''));
+  if (!n) { return { done: false, expired: true }; }
+  if (!n.id) { return { done: false }; }
+  webLogins.delete(String(body.nonce));
+  const tgUser = { id: n.id, name: '' };
+  // whatever they did on the web before logging in (a game, a tree) moves into their Telegram account
+  const before = await webUser(req).catch(() => null);
+  if (before && before.id < 0) { await adoptWeb(tgUser, before.id).catch((e) => console.warn('[adopt]', e.message)); }
+  return { done: true, __cookie: webCookie(n.id) };
+});
+
 route('GET', '/api/peek/:code', async (req, p) => {
   if (!/^[A-Za-z0-9]{4,12}$/.test(p.code)) { throw new HttpError(404, 'tree not found'); }
   return treeView({ id: 0, web: true }, p.code);
@@ -1077,6 +1098,16 @@ async function onUpdate(u) {
   const saved = await q(`INSERT INTO users (id, first_name, username, lang, can_notify) VALUES ($1,$2,$3,$4,TRUE)
            ON CONFLICT (id) DO UPDATE SET can_notify=TRUE RETURNING lang`, [msg.from.id, name, msg.from.username || null, langOf(msg.from.language_code)]);
   const tx = L(saved.rows[0].lang);
+  const lm = /^\/start\s+L([A-Za-z0-9]{16,40})$/.exec(msg.text);
+  if (lm) {
+    const n = webLogins.get(lm[1]);
+    const lang = saved.rows[0].lang;
+    const say = { uz: ['✅ Saytga kirdingiz. Brauzerga qayting, archangiz o\'sha yerda.', '⏳ Havola eskirgan. Saytda «Telegram bilan kirish»ni qayta bosing.'],
+      ru: ['✅ Вы вошли на сайт. Вернитесь в браузер, ваша ёлка там.', '⏳ Ссылка устарела. На сайте нажмите «Войти через Telegram» ещё раз.'],
+      en: ['✅ You are logged in on the website. Go back to the browser, your tree is there.', '⏳ This link expired. Tap "Log in with Telegram" on the website again.'] }[lang] || [];
+    if (n && !n.id && Date.now() - n.at < 10 * 60000) { n.id = msg.from.id; return tg.call('sendMessage', { chat_id: msg.chat.id, text: say[0] }); }
+    return tg.call('sendMessage', { chat_id: msg.chat.id, text: say[1] });
+  }
   if (msg.reply_to_message && !/^\//.test(msg.text) && msg.reply_to_message.from && msg.reply_to_message.from.is_bot) {
     const playId = await wishFor(msg.from.id, msg.reply_to_message);
     if (playId) {

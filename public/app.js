@@ -87,13 +87,7 @@
       '<div class="stage" id="stage">' + (opts.title ? '<div class="tree-title">' + opts.title + '</div>' : '') + (opts.hero ? '<div class="hero-title">' + opts.hero + '</div>' : '') + '<div class="verdict" id="verdict"></div></div>' +
       '<div class="panel"><div class="inner fade-in" id="panel"></div></div>';
     $('#lang').onclick = function () { haptic(); langSheet(); };
-    if ($('#totg')) {
-      $('#totg').onclick = function () {
-        S.tap();
-        var c = viewCode || new URLSearchParams(location.search).get('t') || '';
-        location.href = '/go' + (/^[A-Za-z0-9]{4,12}$/.test(c) ? '?t=' + c : '');
-      };
-    }
+    if ($('#totg')) { $('#totg').onclick = function () { S.tap(); tgSheet(); }; }
     if ($('#wback')) { var bf = back._web; $('#wback').onclick = function () { S.tap(); bf(); }; }
     $('#snd').onclick = function () { this.textContent = S.toggle() ? '🔇' : '🔊'; };
     tree = ArchaTree.create($('#stage'), opts.tree || {});
@@ -150,6 +144,10 @@
       '<div class="steps">' + [1, 2, 3].map(function (i) { return '<div class="step"><i>' + i + '</i><div><b>' + t('s' + i) + '</b><span>' + t('s' + i + 'd') + '</span></div></div>'; }).join('') + '</div>' +
       (window.ARCHA_DEMO ? '<button class="link" id="demoFriend">' + ({ uz: 'Do\'st sifatida o\'ynab ko\'rish →', ru: 'Попробовать как друг →', en: 'Try it as a friend →' })[I18N.get()] + '</button>' : '');
     $('#go').onclick = function () { S.unlock(); S.tap(); haptic(); createName(); };
+    if (!tg && me.user && me.user.id <= 0 || !tg && me.user && me.user.anon) {
+      var hl = document.createElement('button'); hl.className = 'link'; hl.textContent = t('tgl.have'); hl.onclick = function () { S.tap(); tgLogin(); };
+      p.appendChild(hl);
+    }
     if ($('#demoFriend')) { $('#demoFriend').onclick = function () { S.unlock(); openTree(window.ArchaMock.friendCode); }; }
   }
 
@@ -611,6 +609,48 @@
   }
 
   // ── friend ────────────────────────────────────────────────────────────────
+  // ── web ↔ Telegram ─────────────────────────────────────────────────────────
+  function openInTelegram() {
+    var c = viewCode || new URLSearchParams(location.search).get('t') || '';
+    location.href = '/go' + (/^[A-Za-z0-9]{4,12}$/.test(c) ? '?t=' + c : '');
+  }
+  /** The Telegram button on the website: log in with Telegram (your tree comes here) or open the bot. */
+  function tgSheet() {
+    if (me && me.user && me.user.id > 0) { return openInTelegram(); } // already the Telegram account
+    var m = document.createElement('div'); m.className = 'modal';
+    m.innerHTML = '<div class="sheet"><div class="big-ball">✈️</div><h2>' + t('tgl.title') + '</h2><p class="sub">' + t('tgl.sub') + '</p>' +
+      '<button class="btn" id="tl1">' + t('tgl.login') + '</button>' +
+      '<button class="link" id="tl2">' + t('tgl.open') + '</button></div>';
+    document.body.appendChild(m);
+    $('#tl1', m).onclick = function () { S.tap(); m.remove(); tgLogin(); };
+    $('#tl2', m).onclick = function () { m.remove(); openInTelegram(); };
+    m.onclick = function (e) { if (e.target === m) { m.remove(); } };
+  }
+  var LOGIN_KEY = 'archa_tg_login';
+  function store(k, v) { try { if (v === null) { localStorage.removeItem(k); } else { localStorage.setItem(k, v); } } catch (e) {} }
+  function stored(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function tgLogin() {
+    http('POST', '/api/web/login-start').then(function (r) {
+      store(LOGIN_KEY, r.nonce + '|' + Date.now());
+      loginWatch();
+      location.href = r.url; // Telegram opens; pressing Start there logs this browser in
+    }).catch(fail);
+  }
+  /** Checks whether Start was pressed in the bot; on success the page reloads as the Telegram account. */
+  function loginWatch() {
+    var v = (stored(LOGIN_KEY) || '').split('|');
+    if (!v[0] || Date.now() - Number(v[1] || 0) > 10 * 60000) { store(LOGIN_KEY, null); return; }
+    if (loginWatch.busy) { return; }
+    loginWatch.busy = true;
+    http('POST', '/api/web/login-poll', { nonce: v[0] }).then(function (r) {
+      loginWatch.busy = false;
+      if (r.done) { store(LOGIN_KEY, null); toast(t('tgl.done')); setTimeout(function () { location.replace('/'); }, 600); return; }
+      if (r.expired) { store(LOGIN_KEY, null); return; }
+      setTimeout(loginWatch, document.hidden ? 4000 : 2000);
+    }, function () { loginWatch.busy = false; setTimeout(loginWatch, 4000); });
+  }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && !tg) { loginWatch(); } });
+
   /** Web visitor's first real action: the name they typed becomes their account (cookie), then carry on. */
   function webJoin(name) {
     return http('POST', '/api/web/hello', { name: name, lang: I18N.get(), langSet: true }).then(function () {
@@ -863,6 +903,7 @@
       report('promise: ' + (r.message || String(r)), { stack: r.stack ? String(r.stack).slice(0, 300) : undefined });
     });
     function boot2() { return api.me(param).then(start); }
+    if (!tg) { loginWatch(); }
     function start(m) {
       me = m;
       I18N.set(m.user.lang);
