@@ -683,20 +683,23 @@
       '<p class="top-holder">' + (top ? t('friend.top', { p: esc(top.name) }) : t('friend.nobody')) + '</p>' +
       (me.user.anon ? '<input class="input" id="fn" maxlength="24" autocomplete="given-name" enterkeyhint="go" placeholder="' + esc(t('web.name')) + '"><div style="height:12px"></div>' : '') +
       '<button class="btn" id="go">' + t('friend.start') + '</button><p class="small">' + t('trust') + '</p>';
-    if ($('#fn')) { $('#fn').onkeydown = function (e) { if (e.key === 'Enter') { $('#go').onclick(); } }; }
-    $('#go').onclick = function () {
+    // begin is kept as a function (not looked up through the button), so it can run again after joining
+    // the channel even if the screen has changed in the meantime (that lookup used to fail and freeze the app)
+    var begin = function () {
       S.unlock(); S.tap(); haptic();
       if (me.user.anon) {
         var nm = $('#fn').value.trim().slice(0, 24);
         if (!nm) { $('#fn').focus(); $('#fn').classList.add('shake'); setTimeout(function () { var f = $('#fn'); if (f) { f.classList.remove('shake'); } }, 500); return; }
-        var b = $('#go'); b.disabled = true;
-        return webJoin(nm).then(function () { $('#go').onclick(); }).catch(function (e) { b.disabled = false; fail(e); });
+        var b = $('#go'); if (b) { b.disabled = true; }
+        return webJoin(nm).then(begin).catch(function (e) { if (b) { b.disabled = false; } fail(e); });
       }
       api.start(d.tree.code).then(function (s) {
         if (s.finished) { return openTree(d.tree.code); }
         friendQuiz(d, s.questions, s.progress, s.score);
-      }).catch(function (e) { if (e.status === 403) { return ownerView(d.tree.code); } if (needJoin(e, function () { $('#go').onclick(); })) { return; } fail(e); });
+      }).catch(function (e) { if (e.status === 403) { return ownerView(d.tree.code); } if (needJoin(e, begin)) { return; } fail(e); });
     };
+    $('#go').onclick = begin;
+    if ($('#fn')) { $('#fn').onkeydown = function (e) { if (e.key === 'Enter') { begin(); } }; }
   }
 
   /** The friend's quiz: one tree for all 10 questions, their own bauble climbs a string per right answer. */
@@ -910,6 +913,7 @@
       }, extra || {}));
     }
     window.addEventListener('error', function (e) {
+      if (e.message === 'Script error.' && !e.filename) { if (report.cross) { return; } report.cross = true; }
       report(e.message, { file: String(e.filename || '').split('/').pop().slice(0, 60), line: e.lineno || undefined, stack: e.error && e.error.stack ? String(e.error.stack).slice(0, 300) : undefined });
     });
     window.addEventListener('unhandledrejection', function (e) {
