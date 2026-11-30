@@ -348,10 +348,13 @@ route('POST', '/api/web/hello', async (req) => {
 
 const webLogins = new Map(); // nonce → { at, id } (id is filled in when the person presses Start in the bot)
 setInterval(() => { for (const [k, v] of webLogins) { if (Date.now() - v.at > 15 * 60000) { webLogins.delete(k); } } }, 60000);
-route('POST', '/api/web/login-start', async () => {
+route('POST', '/api/web/login-start', async (req) => {
   const nonce = crypto.randomBytes(12).toString('hex');
   if (webLogins.size > 20000) { webLogins.clear(); }
-  webLogins.set(nonce, { at: Date.now(), id: null });
+  // remember who is asking: pressing Start in the bot moves their website tree and games into Telegram
+  // right away, even if they never come back to the browser
+  const w = await webUser(req).catch(() => null);
+  webLogins.set(nonce, { at: Date.now(), id: null, webId: w && w.id < 0 ? w.id : null });
   return { nonce, url: `https://t.me/${BOT_USERNAME}?start=L${nonce}` };
 });
 route('POST', '/api/web/login-poll', async (req) => {
@@ -875,7 +878,7 @@ route('GET', '/api/admin/tree/:code', async (req, m) => {
 
 // a card picture (JPEG drawn by the app) for the share message and Stories
 // actions only the app sees (Stories, copy link, language sheet …)
-const CLIENT_EVENTS = new Set(['insta_shot', 'insta', 'story', 'copy_link', 'share_sheet', 'error']);
+const CLIENT_EVENTS = new Set(['tgc_tap_owner', 'tgc_tap_friend', 'insta_shot', 'insta', 'story', 'copy_link', 'share_sheet', 'error']);
 route('POST', '/api/event', async (req) => {
   const me = await auth(req);
   const body = await readBody(req);
@@ -1257,7 +1260,21 @@ async function onUpdate(u) {
     const say = { uz: ['✅ Saytga kirdingiz. Brauzerga qayting, archangiz o\'sha yerda.', '⏳ Havola eskirgan. Saytda «Telegram bilan kirish»ni qayta bosing.'],
       ru: ['✅ Вы вошли на сайт. Вернитесь в браузер, ваша ёлка там.', '⏳ Ссылка устарела. На сайте нажмите «Войти через Telegram» ещё раз.'],
       en: ['✅ You are logged in on the website. Go back to the browser, your tree is there.', '⏳ This link expired. Tap "Log in with Telegram" on the website again.'] }[lang] || [];
-    if (n && !n.id && Date.now() - n.at < 10 * 60000) { n.id = msg.from.id; return tg.call('sendMessage', { chat_id: msg.chat.id, text: say[0] }); }
+    if (n && !n.id && Date.now() - n.at < 10 * 60000) {
+      n.id = msg.from.id;
+      let code = null;
+      if (n.webId) { code = await adoptWeb({ id: msg.from.id, name }, n.webId).catch((e) => { console.warn('[adopt]', e.message); return null; }); }
+      if (!code) { code = (await q('SELECT code FROM trees WHERE owner_id=$1 AND deleted_at IS NULL ORDER BY id DESC LIMIT 1', [msg.from.id]).catch(() => ({ rows: [] }))).rows[0]; code = code && code.code; }
+      if (n.webId) {
+        const ok = { uz: ['✅ Telegram ulandi! Archang endi shu yerda: do\'stlaring archangga chiqqanda shu botda xabar olasan.', '✅ Telegram ulandi! Natijalaring saqlandi.', '🎄 Archamni ochish'],
+          ru: ['✅ Telegram подключён! Твоя ёлка теперь здесь: когда друзья придут на неё, бот напишет.', '✅ Telegram подключён! Твои результаты сохранены.', '🎄 Открыть ёлку'],
+          en: ['✅ Telegram connected! Your tree lives here now: this bot messages you when friends land on it.', '✅ Telegram connected! Your results are saved.', '🎄 Open my tree'] }[lang] || [];
+        const body = { chat_id: msg.chat.id, text: code ? ok[0] : ok[1] };
+        if (code) { body.reply_markup = { inline_keyboard: [[{ text: ok[2], web_app: { url: `${APP_URL}/?t=${code}` } }]] }; }
+        return tg.call('sendMessage', body);
+      }
+      return tg.call('sendMessage', { chat_id: msg.chat.id, text: say[0] });
+    }
     return tg.call('sendMessage', { chat_id: msg.chat.id, text: say[1] });
   }
   if (msg.reply_to_message && !/^\//.test(msg.text) && msg.reply_to_message.from && msg.reply_to_message.from.is_bot) {

@@ -383,6 +383,7 @@
       p.innerHTML = (tg ? shareBtn + instaBtn : instaBtn + shareBtn) +
         '<div class="minor">' + (tg ? '<button id="story">' + t('owner.story') + '</button><span>·</span>' : '') + '<button id="copy">' + t('owner.copy') + '</button>' +
         (tg ? '<span>·</span><button id="onweb">' + t('owner.web') + '</button>' : '') + '</div>' +
+        tgConnectHtml('owner', d.board.length) +
         '<div class="board-title">' + t('owner.board') + '</div>' + boardHtml(d) +
         '<button class="link" id="edit">' + t('owner.edit') + '</button>' +
         '<button class="link" id="down" style="margin-top:8px">' + t('owner.down') + '</button>';
@@ -397,6 +398,7 @@
       setTimeout(function () { storyFile(d).catch(function () {}); }, 300);
       $('#copy').onclick = function () { copyLink(d.link); };
       $('#down').onclick = function () { confirmDown(code); };
+      bindTgConnect('owner', code);
       if (fresh) { setTimeout(function () { freshShare(d); }, 900); }
     }).catch(fail);
   }
@@ -703,6 +705,19 @@
 
   // ── friend ────────────────────────────────────────────────────────────────
   // ── web ↔ Telegram ─────────────────────────────────────────────────────────
+  /** Website players can't get messages from us: after they get something (their tree, a result),
+   *  offer Telegram with a reason. Never a wall: the game goes on either way. */
+  function webAccount() { return !tg && me && me.user && !me.user.anon && !(me.user.id > 0); }
+  function tgConnectHtml(kind, n) {
+    if (!webAccount()) { return ''; }
+    var txt = kind === 'owner' ? (n > 0 ? t('tgc.ownerN', { n: '<b>' + n + '</b>' }) : t('tgc.owner')) : t('tgc.friend');
+    return '<div class="tg-connect"><i><svg viewBox="0 0 24 24" width="18" height="18"><path fill="#fff" d="M21.9 4.3 18.7 19.5c-.2 1-.9 1.3-1.8.8l-4.9-3.6-2.4 2.3c-.3.3-.5.5-1 .5l.3-5 9.1-8.2c.4-.4-.1-.6-.6-.2L6.2 13.2l-4.8-1.5c-1-.3-1-1 .2-1.5L20.5 3c.9-.3 1.6.2 1.4 1.3z"/></svg></i>' +
+      '<span>' + txt + '</span><button id="tgc">' + t('tgc.btn') + '</button></div>';
+  }
+  function bindTgConnect(kind, code) {
+    var b = $('#tgc'); if (!b) { return; }
+    b.onclick = function () { S.tap(); haptic(); api.event('tgc_tap_' + kind, code); tgLogin(); };
+  }
   function openInTelegram() {
     var c = viewCode || new URLSearchParams(location.search).get('t') || '';
     location.href = '/go' + (/^[A-Za-z0-9]{4,12}$/.test(c) ? '?t=' + c : '');
@@ -850,6 +865,7 @@
       avgLine(d) +
       '<div id="wishBox"></div>' +
       '<div class="cta-box"><p>' + (me.tree ? t('cta.own') : you.score >= 8 ? t('cta.hi', { n: esc(d.tree.ownerName) }) : you.score <= 3 ? t('cta.lo', { n: esc(d.tree.ownerName) }) : t('cta.own')) + '</p><button class="btn" id="own">' + (me.tree ? t('cta.mine') : t('cta.make')) + '</button></div>' +
+      tgConnectHtml('friend') +
       '<div class="challenge"><p>' + t('challenge.sub', { n: n }) + '</p><button class="btn green" id="chal">' + t('challenge.btn') + '</button></div>' +
       revealHtml(d) +
       '<div class="board-title">' + t('owner.board') + '</div>' + boardHtml(d) +
@@ -857,6 +873,7 @@
     bindBoard(p, d);
     $('#own').onclick = function () { S.tap(); haptic(); if (me.tree) { ownerView(me.tree); } else { createName(); } };
     $('#chal').onclick = function () { S.tap(); haptic(); shareChallenge(d); };
+    bindTgConnect('friend', d.tree.code);
     if ($('#seeAns')) {
       $('#seeAns').onclick = function () {
         S.tap(); haptic(); this.disabled = true;

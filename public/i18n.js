@@ -4,7 +4,7 @@
     uz: {
       'home.title': 'Yangi yil archangda<br><b>kim eng tepada?</b>',
       'home.sub': 'Archangni bezaysan, do\'stlaringga tashlaysan. Kim seni yaxshiroq bilsa, o\'sha tepaga chiqadi.',
-      'home.cta': 'Archamni bezash 🎄', 'home.time': '1 daqiqa · o\'zing haqingda 10 ta savol', 'home.tg': 'Telegramda o\'ynash', 'home.count': '{n} kishi allaqachon o\'ynadi', 'home.by': 'Nurbek Alisherov yasadi',
+      'home.cta': 'Archamni bezash 🎄', 'home.time': '1 daqiqa · o\'zing haqingda 10 ta savol', 'home.tg': 'Telegramda o\'ynash', 'tgc.owner': 'Do\'stlaring archangga chiqqanda Telegramda xabar ol', 'tgc.ownerN': '{n} do\'sting archangga chiqdi. Har yangisi haqida Telegramda xabar ol', 'tgc.friend': 'Natijang va archang Telegramda ham saqlansin', 'tgc.btn': 'Ulash', 'home.count': '{n} kishi allaqachon o\'ynadi', 'home.by': 'Nurbek Alisherov yasadi',
       's1': 'Archangni bezat', 's1d': '10 ta savol. Har bir javob bitta bezak bo\'lib osiladi.',
       's2': 'Do\'stlarga tashla', 's2d': 'Guruh, kanal, story. Qayerga xohlasang.',
       's3': 'Kim tepada?', 's3d': 'Nechta to\'g\'ri topsa, o\'yinchog\'i shuncha balandda. 10/10 yulduzning tagida turadi.',
@@ -48,7 +48,7 @@
     ru: {
       'home.title': 'Кто на верхушке<br><b>твоей новогодней ёлки?</b>',
       'home.sub': 'Наряжаешь ёлку, кидаешь друзьям. Кто знает тебя лучше всех, тот и наверху.',
-      'home.cta': 'Нарядить ёлку 🎄', 'home.time': '1 минута · 10 вопросов о тебе', 'home.tg': 'Играть в Telegram', 'home.count': 'уже сыграли {n} человек', 'home.by': 'сделал Нурбек Алишеров',
+      'home.cta': 'Нарядить ёлку 🎄', 'home.time': '1 минута · 10 вопросов о тебе', 'home.tg': 'Играть в Telegram', 'tgc.owner': 'Получай в Telegram сообщение, когда друзья приходят на твою ёлку', 'tgc.ownerN': 'На твою ёлку пришло друзей: {n}. Узнавай о каждом новом в Telegram', 'tgc.friend': 'Сохрани результат и ёлку в Telegram', 'tgc.btn': 'Подключить', 'home.count': 'уже сыграли {n} человек', 'home.by': 'сделал Нурбек Алишеров',
       's1': 'Наряди ёлку', 's1d': '10 вопросов. Каждый ответ становится игрушкой.',
       's2': 'Кинь друзьям', 's2d': 'Группа, канал, сторис. Куда хочешь.',
       's3': 'Кто наверху?', 's3d': 'Сколько угадал, на такой ветке и шарик. 10/10 висит под звездой.',
@@ -92,7 +92,7 @@
     en: {
       'home.title': 'who\'s at the top of<br><b>your New Year tree?</b>',
       'home.sub': 'you decorate your tree and send it to friends. whoever knows you best ends up on top.',
-      'home.cta': 'Decorate my tree 🎄', 'home.time': '1 minute · 10 questions about you', 'home.tg': 'Play in Telegram', 'home.count': '{n} people played already', 'home.by': 'made by Nurbek Alisherov',
+      'home.cta': 'Decorate my tree 🎄', 'home.time': '1 minute · 10 questions about you', 'home.tg': 'Play in Telegram', 'tgc.owner': 'get a Telegram message when friends land on your tree', 'tgc.ownerN': '{n} friends are on your tree. get a Telegram message for each new one', 'tgc.friend': 'keep your result and tree in Telegram too', 'tgc.btn': 'Connect', 'home.count': '{n} people played already', 'home.by': 'made by Nurbek Alisherov',
       's1': 'decorate your tree', 's1d': '10 questions. each answer hangs a decoration.',
       's2': 'send it to friends', 's2d': 'a group, a channel, your story. wherever.',
       's3': 'who\'s on top?', 's3d': 'each right answer is one branch higher. 10/10 hangs under the star.',
