@@ -4,7 +4,7 @@
   var tg = TG && TG.initData ? TG : null;
   var t = I18N.t, S = ArchaSound;
   var app = document.getElementById('app');
-  var me = null, current = null, tree = null, cardCache = {};
+  var me = null, current = null, tree = null, cardCache = {}, viewCode = ''; // viewCode: the tree on screen
 
   // ── API ────────────────────────────────────────────────────────────────────
   function http(method, url, body) {
@@ -41,6 +41,7 @@
     create: function (b) { return http('POST', '/api/trees', b); },
     join: function () { return http('GET', '/api/join'); },
     tree: function (c) { return http('GET', '/api/trees/' + c); },
+    peek: function (c) { return http('GET', '/api/peek/' + c); },
     start: function (c) { return http('POST', '/api/trees/' + c + '/start'); },
     reveal: function (c) { return http('POST', '/api/trees/' + c + '/reveal'); },
     retry: function (c) { return http('POST', '/api/trees/' + c + '/retry'); },
@@ -82,10 +83,17 @@
     document.body.className = 'mode-' + mode;
     app.innerHTML =
       '<div class="top"><div class="chips">' + (!tg && back._web ? '<button class="chip round" id="wback">‹</button>' : '') + '<button class="chip" id="lang">🌐 ' + I18N.get().toUpperCase() + '</button></div>' +
-      '<div class="chips"><button class="chip round" id="snd">' + (S.isMuted() ? '🔇' : '🔊') + '</button></div></div>' +
+      '<div class="chips">' + (!tg && !window.ARCHA_DEMO && !new URLSearchParams(location.search).get('dev') ? '<button class="chip" id="totg">✈️ Telegram</button>' : '') + '<button class="chip round" id="snd">' + (S.isMuted() ? '🔇' : '🔊') + '</button></div></div>' +
       '<div class="stage" id="stage">' + (opts.title ? '<div class="tree-title">' + opts.title + '</div>' : '') + (opts.hero ? '<div class="hero-title">' + opts.hero + '</div>' : '') + '<div class="verdict" id="verdict"></div></div>' +
       '<div class="panel"><div class="inner fade-in" id="panel"></div></div>';
     $('#lang').onclick = function () { haptic(); langSheet(); };
+    if ($('#totg')) {
+      $('#totg').onclick = function () {
+        S.tap();
+        var c = viewCode || new URLSearchParams(location.search).get('t') || '';
+        location.href = '/go' + (/^[A-Za-z0-9]{4,12}$/.test(c) ? '?t=' + c : '');
+      };
+    }
     if ($('#wback')) { var bf = back._web; $('#wback').onclick = function () { S.tap(); bf(); }; }
     $('#snd').onclick = function () { this.textContent = S.toggle() ? '🔇' : '🔊'; };
     tree = ArchaTree.create($('#stage'), opts.tree || {});
@@ -184,6 +192,8 @@
     var go = function () {
       var name = $('#nm').value.trim().slice(0, 24);
       if (!name) { $('#nm').focus(); return; }
+      // a new web visitor: the tree's name is their name too, so there's no extra step
+      if (me.user.anon) { var b = $('#next'); b.disabled = true; return webJoin(name).then(go).catch(function (e) { b.disabled = false; fail(e); }); }
       var ids = shuffle(QUESTIONS.active.map(function (q) { return q.id; }));
       draft = { name: name, ids: ids.slice(0, 10), pool: ids.slice(10), answers: [] };
       S.tap(); haptic(); createAsk(0);
@@ -351,7 +361,7 @@
 
   // ── owner ─────────────────────────────────────────────────────────────────
   function ownerView(code, data, fresh) {
-    back(null);
+    viewCode = code; back(null);
     var load = data ? Promise.resolve(data) : api.tree(code);
     return load.then(function (d) {
       current = function () { ownerView(code, d); };
@@ -359,7 +369,8 @@
       fullTree(d);
       p.innerHTML = '<button class="btn" id="share">' + t('owner.share') + '</button>' +
         '<button class="btn insta" id="insta">' + t('insta.btn') + '</button>' +
-        '<div class="minor">' + (tg ? '<button id="story">' + t('owner.story') + '</button><span>·</span>' : '') + '<button id="copy">' + t('owner.copy') + '</button></div>' +
+        '<div class="minor">' + (tg ? '<button id="story">' + t('owner.story') + '</button><span>·</span>' : '') + '<button id="copy">' + t('owner.copy') + '</button>' +
+        (tg ? '<span>·</span><button id="onweb">' + t('owner.web') + '</button>' : '') + '</div>' +
         '<div class="board-title">' + t('owner.board') + '</div>' + boardHtml(d) +
         '<button class="link" id="edit">' + t('owner.edit') + '</button>' +
         '<button class="link" id="down" style="margin-top:8px">' + t('owner.down') + '</button>';
@@ -367,6 +378,8 @@
       $('#edit').onclick = function () { S.tap(); editAnswers(d); };
       $('#share').onclick = function () { S.tap(); haptic(); shareTree(d); };
       if ($('#story')) { $('#story').onclick = function () { S.tap(); haptic(); storyTree(d); }; }
+      // the same account, opened in the phone's browser on archa.site
+      if ($('#onweb')) { $('#onweb').onclick = function () { S.tap(); http('POST', '/api/web/link').then(function (r) { tg.openLink(r.url); }).catch(fail); }; }
       $('#insta').onclick = function () { S.tap(); haptic(); instaShare(d, this); };
       $('#copy').onclick = function () { copyLink(d.link); };
       $('#down').onclick = function () { confirmDown(code); };
@@ -598,7 +611,15 @@
   }
 
   // ── friend ────────────────────────────────────────────────────────────────
+  /** Web visitor's first real action: the name they typed becomes their account (cookie), then carry on. */
+  function webJoin(name) {
+    return http('POST', '/api/web/hello', { name: name, lang: I18N.get(), langSet: true }).then(function () {
+      return api.me(null);
+    }).then(function (m) { me = m; I18N.set(me.user.lang); });
+  }
+
   function friendInvite(d) {
+    viewCode = d.tree.code;
     current = function () { friendInvite(d); }; back(null);
     var p = frame('full', { title: esc(t('owner.title', { n: d.tree.ownerName })) });
     fullTree(d, { stagger: 80 });
@@ -606,9 +627,17 @@
     p.innerHTML = '<h2>' + t('friend.invite', { n: esc(d.tree.ownerName) }) + '</h2>' +
       '<p class="sub">' + t('friend.sub', { n: esc(d.tree.ownerName) }) + '</p>' +
       '<p class="top-holder">' + (top ? t('friend.top', { p: esc(top.name) }) : t('friend.nobody')) + '</p>' +
+      (me.user.anon ? '<input class="input" id="fn" maxlength="24" autocomplete="given-name" enterkeyhint="go" placeholder="' + esc(t('web.name')) + '"><div style="height:12px"></div>' : '') +
       '<button class="btn" id="go">' + t('friend.start') + '</button><p class="small">' + t('trust') + '</p>';
+    if ($('#fn')) { $('#fn').onkeydown = function (e) { if (e.key === 'Enter') { $('#go').onclick(); } }; }
     $('#go').onclick = function () {
       S.unlock(); S.tap(); haptic();
+      if (me.user.anon) {
+        var nm = $('#fn').value.trim().slice(0, 24);
+        if (!nm) { $('#fn').focus(); $('#fn').classList.add('shake'); setTimeout(function () { var f = $('#fn'); if (f) { f.classList.remove('shake'); } }, 500); return; }
+        var b = $('#go'); b.disabled = true;
+        return webJoin(nm).then(function () { $('#go').onclick(); }).catch(function (e) { b.disabled = false; fail(e); });
+      }
       api.start(d.tree.code).then(function (s) {
         if (s.finished) { return openTree(d.tree.code); }
         friendQuiz(d, s.questions, s.progress, s.score);
@@ -656,6 +685,7 @@
   }
 
   function friendResult(d, animate) {
+    viewCode = d.tree.code;
     current = function () { friendResult(d, false); }; back(null);
     var you = d.you, n = esc(d.tree.ownerName);
     var p = frame('full', { title: esc(t('owner.title', { n: d.tree.ownerName })) });
@@ -848,25 +878,17 @@
       I18N.set('uz');
       app.innerHTML = '<div class="loading">' + (e.status === 401 ? 'Telegram ichida oching 🎄 · Open in Telegram' : t('error')) + '</div>';
     });
-    // a first visit in a normal browser: pick a language, say your name once, then straight into the game
+    // A first visit in a normal browser (e.g. from an Instagram story): no questions up front.
+    // The tree shows at once in its own language; the name is asked on the same screen as the start button.
     function webHello() {
-      me = { user: { name: '', lang: 'uz' } };
-      langPicker(function () {
-        back(null);
-        var p = frame('quiz', { hero: t('web.hi') });
-        p.innerHTML = '<label class="lbl" for="wn">' + t('web.name') + '</label>' +
-          '<input class="input" id="wn" maxlength="24" autocomplete="given-name" enterkeyhint="go">' +
-          '<div style="height:16px"></div><button class="btn" id="wgo">' + t('name.next') + '</button>';
-        var go = function () {
-          var name = $('#wn').value.trim().slice(0, 24);
-          if (!name) { $('#wn').focus(); return; }
-          var b = $('#wgo'); b.disabled = true; S.tap();
-          http('POST', '/api/web/hello', { name: name, lang: I18N.get(), langSet: true }).then(boot2).catch(function (e) { b.disabled = false; fail(e); });
-        };
-        $('#wgo').onclick = go;
-        $('#wn').onkeydown = function (e) { if (e.key === 'Enter') { go(); } };
-        setTimeout(function () { try { $('#wn').focus(); } catch (e) {} }, 300);
-      });
+      var nav = String(navigator.language || '').toLowerCase();
+      I18N.set(nav.indexOf('ru') === 0 ? 'ru' : 'uz'); // most visitors are from Uzbekistan; phones often say English anyway
+      me = { user: { name: '', lang: I18N.get(), langSet: true, web: true, anon: true }, tree: null, bot: 'archa_ai', link: location.origin };
+      if (param && /^[A-Za-z0-9]{4,12}$/.test(param)) {
+        app.innerHTML = '<div class="loading">' + t('loading') + '</div>';
+        return api.peek(param).then(function (d) { I18N.set(d.tree.lang); me.user.lang = d.tree.lang; friendInvite(d); }).catch(function () { home(); });
+      }
+      home();
     }
   }
   boot();

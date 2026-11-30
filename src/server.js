@@ -145,8 +145,19 @@ const WEB_COOKIE = 'archa_web';
 const WEB_KEY = crypto.createHash('sha256').update('archa-web|' + (process.env.BOT_TOKEN || 'dev')).digest();
 const webSig = (id) => crypto.createHmac('sha256', WEB_KEY).update(String(id)).digest('hex').slice(0, 32);
 const webNames = new Map(); // id → { name, lang }
+const webCookie = (id) => `${WEB_COOKIE}=${id}.${webSig(id)}; Path=/; Max-Age=${365 * 86400}; HttpOnly; Secure; SameSite=Lax`;
+// short-lived signed tokens for moving between Telegram and the web
+const hopSig = (s) => crypto.createHmac('sha256', WEB_KEY).update('hop|' + s).digest('hex').slice(0, 12);
+function hopToken(id) { const ts = Math.floor(Date.now() / 1000).toString(36); return `${Math.abs(id)}_${ts}_${hopSig(id + '|' + ts)}`; }
+function hopCheck(tok, negative) {
+  const m = /^(\d{3,18})_([0-9a-z]{4,8})_([0-9a-f]{12})$/.exec(String(tok || ''));
+  if (!m) { return null; }
+  const id = negative ? -Number(m[1]) : Number(m[1]);
+  if (hopSig(id + '|' + m[2]) !== m[3] || Date.now() / 1000 - parseInt(m[2], 36) > 3600) { return null; }
+  return id;
+}
 async function webUser(req) {
-  const m = /(?:^|;\s*)archa_web=(-\d{6,18})\.([0-9a-f]{32})/.exec(String(req.headers.cookie || ''));
+  const m = /(?:^|;\s*)archa_web=(-?\d{3,18})\.([0-9a-f]{32})/.exec(String(req.headers.cookie || ''));
   if (!m || webSig(m[1]) !== m[2]) { return null; }
   const id = Number(m[1]);
   let u = webNames.get(id);
@@ -315,13 +326,40 @@ route('POST', '/api/web/hello', async (req) => {
   const id = -(Date.now() * 1000 + crypto.randomInt(1000));
   await q("INSERT INTO users (id, first_name, lang, lang_set, source) VALUES ($1,$2,$3,$4,'web')", [id, name, lang, !!body.langSet]);
   webNames.set(id, { name, lang });
-  return { ok: true, __cookie: `${WEB_COOKIE}=${id}.${webSig(id)}; Path=/; Max-Age=${365 * 86400}; HttpOnly; Secure; SameSite=Lax` };
+  return { ok: true, __cookie: webCookie(id) };
 });
+
+route('GET', '/api/peek/:code', async (req, p) => {
+  if (!/^[A-Za-z0-9]{4,12}$/.test(p.code)) { throw new HttpError(404, 'tree not found'); }
+  return treeView({ id: 0, web: true }, p.code);
+});
+
+// a Telegram user opens their own account on the web (link made inside the mini app, valid for an hour)
+route('POST', '/api/web/link', async (req) => {
+  const me = await auth(req);
+  if (me.web) { return { url: SHARE_URL }; }
+  return { url: `${SHARE_URL}/w/${hopToken(me.id)}` };
+});
+
+/** A web visitor who opens the bot brings their tree and games along into their Telegram account. */
+async function adoptWeb(me, webId) {
+  if (!webId || webId >= 0 || me.id <= 0) { return null; }
+  const has = (await q('SELECT 1 FROM trees WHERE owner_id=$1 AND deleted_at IS NULL LIMIT 1', [me.id])).rows[0];
+  const moved = has ? [] : (await q('UPDATE trees SET owner_id=$1 WHERE owner_id=$2 RETURNING id, code', [me.id, webId])).rows;
+  const plays = (await q(`UPDATE plays SET user_id=$1 WHERE user_id=$2 AND tree_id NOT IN (SELECT tree_id FROM plays WHERE user_id=$1) RETURNING tree_id`, [me.id, webId])).rows;
+  for (const t of moved) { treeCache.delete(t.code); dropBoard(t.id); }
+  for (const p of plays) { dropBoard(p.tree_id); }
+  log(me, 'web_to_tg', moved[0] ? moved[0].code : null, { trees: moved.length, games: plays.length });
+  return moved[0] ? moved[0].code : null;
+}
 
 route('POST', '/api/me', async (req) => {
   const me = await auth(req);
   const body = await readBody(req);
-  const start = /^[A-Za-z0-9]{4,12}$/.test(String(body.start || me.start || '')) ? String(body.start || me.start) : null;
+  const raw = String(body.start || me.start || '');
+  // "w<token>": a web visitor came over to Telegram; their tree and games move with them
+  if (raw[0] === 'w') { await adoptWeb(me, hopCheck(raw.slice(1), true)).catch((e) => console.warn('[adopt]', e.message)); }
+  const start = /^[A-Za-z0-9]{4,12}$/.test(raw) ? raw : null;
   const [u, t] = await Promise.all([
     q('UPDATE users SET source=COALESCE(source, $2) WHERE id=$1 RETURNING (created_at > now() - interval \'10 seconds\') AS fresh, can_notify, lang, lang_set', [me.id, start || 'direct']).then((r) => r.rows[0]),
     q('SELECT code FROM trees WHERE owner_id=$1 AND deleted_at IS NULL ORDER BY id DESC LIMIT 1', [me.id]).then((r) => r.rows[0])
@@ -412,7 +450,7 @@ async function treeView(me, code) {
   const mine = (await q('SELECT answers, score, finished_at, wish, reply, qorder, retried, revealed FROM plays WHERE tree_id=$1 AND user_id=$2', [t.id, me.id])).rows[0];
   const rescored = !!(mine && mine.finished_at && t.edited_at && t.edited_at > mine.finished_at);
   const meRow = rows.find((r) => Number(r.user_id) === me.id);
-  if (!isOwner) { log(me, 'tree_view', t.code, { owner: t.owner_name, players: rows.length }); }
+  if (!isOwner && me.id) { log(me, 'tree_view', t.code, { owner: t.owner_name, players: rows.length }); }
   return {
     tree: { code: t.code, short: t.short_code, ownerName: t.owner_name, lang: t.lang, questions: t.questions.map((x) => x.q), mine: isOwner ? t.questions.map((x) => x.a) : undefined },
     isOwner,
@@ -643,7 +681,11 @@ async function adminStats() {
       (SELECT round(avg(score)::numeric, 1) FROM plays WHERE finished_at IS NOT NULL) AS avg_score,
       (SELECT count(DISTINCT user_id) FROM events WHERE type='share')::int AS shares,
       (SELECT count(DISTINCT user_id) FROM events WHERE type='story')::int AS stories,
-      (SELECT count(*) FROM users WHERE can_notify)::int AS can_notify`);
+      (SELECT count(*) FROM users WHERE can_notify)::int AS can_notify,
+      (SELECT count(*) FROM users WHERE id < 0)::int AS web_users,
+      (SELECT count(*) FROM users WHERE id < 0 AND created_at > now() - interval '24 hours')::int AS web_today,
+      (SELECT count(*) FROM trees WHERE owner_id < 0 AND deleted_at IS NULL)::int AS web_trees,
+      (SELECT count(*) FROM plays WHERE user_id < 0 AND finished_at IS NOT NULL)::int AS web_plays`);
   const today = await one(`SELECT
       (SELECT count(*) FROM users WHERE ${DAY('created_at')} = ${TODAY})::int AS new_users,
       (SELECT count(*) FROM users WHERE last_seen IS NOT NULL AND ${DAY('last_seen')} = ${TODAY})::int AS active,
@@ -1113,7 +1155,17 @@ a{display:block;width:100%;max-width:340px;padding:16px;border-radius:16px;color
     // the app opened in a normal browser forwards here: straight into the bot (on a tree if one was given)
     if (req.method === 'GET' && url.pathname === '/go') {
       const t = url.searchParams.get('t');
-      res.writeHead(302, { location: deepLink(t && /^[A-Za-z0-9]{4,12}$/.test(t) ? t : ''), 'cache-control': 'no-store' }); return res.end();
+      let target = deepLink(t && /^[A-Za-z0-9]{4,12}$/.test(t) ? t : '');
+      const w = await webUser(req).catch(() => null);
+      if (w && w.id < 0) { target = deepLink('w' + hopToken(w.id)); }
+      res.writeHead(302, { location: target, 'cache-control': 'no-store' }); return res.end();
+    }
+    const wl = req.method === 'GET' && /^\/w\/([0-9a-z_]{10,40})$/.exec(url.pathname);
+    if (wl) {
+      const id = hopCheck(wl[1], false);
+      if (!id) { res.writeHead(302, { location: '/' }); return res.end(); }
+      const t = (await q('SELECT code FROM trees WHERE owner_id=$1 AND deleted_at IS NULL ORDER BY id DESC LIMIT 1', [id]).catch(() => ({ rows: [] }))).rows[0];
+      res.writeHead(302, { location: t ? `/?t=${t.code}` : '/', 'set-cookie': webCookie(id), 'cache-control': 'no-store' }); return res.end();
     }
     const tl = req.method === 'GET' && /^\/t\/([A-Za-z0-9]{4,12})$/.exec(url.pathname);
     // a story link: the game opens right here in the browser (Instagram's own browser included)
