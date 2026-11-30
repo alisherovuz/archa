@@ -575,7 +575,7 @@
       (you.rescored ? '<p class="small" style="margin:-8px 0 14px">' + t('rescored', { n: n }) + '</p>' : '') +
       avgLine(d) +
       '<div id="wishBox"></div>' +
-      '<div class="cta-box"><p>' + t('cta.own') + '</p><button class="btn" id="own">' + (me.tree ? t('cta.mine') : t('cta.make')) + '</button></div>' +
+      '<div class="cta-box"><p>' + (me.tree ? t('cta.own') : you.score >= 8 ? t('cta.hi', { n: esc(d.tree.ownerName) }) : you.score <= 3 ? t('cta.lo', { n: esc(d.tree.ownerName) }) : t('cta.own')) + '</p><button class="btn" id="own">' + (me.tree ? t('cta.mine') : t('cta.make')) + '</button></div>' +
       '<div class="challenge"><p>' + t('challenge.sub', { n: n }) + '</p><button class="btn green" id="chal">' + t('challenge.btn') + '</button></div>' +
       revealHtml(d) +
       '<div class="board-title">' + t('owner.board') + '</div>' + boardHtml(d) +
