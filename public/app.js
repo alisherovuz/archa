@@ -794,6 +794,15 @@
     }
     if (window.ARCHA_DEMO) { var dt = document.createElement('div'); dt.className = 'demo-tag'; dt.textContent = I18N.t('demo'); document.body.appendChild(dt); }
     var param = (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || new URLSearchParams(location.search).get('t');
+    // opened in a normal browser (not inside Telegram): go straight to the bot, with a big button in case the phone holds the jump
+    var qs = new URLSearchParams(location.search);
+    if (!tg && !qs.get('dev') && !window.ARCHA_DEMO) {
+      var go = '/go' + (param && /^[A-Za-z0-9]{4,12}$/.test(param) ? '?t=' + param : '');
+      app.innerHTML = '<div class="open-tg"><div class="big-ball">🎄</div><h2>Archa</h2>' +
+        '<a class="btn" href="' + go + '">Telegramda ochish · Open in Telegram</a></div>';
+      location.replace(go);
+      return;
+    }
     // report errors with enough context to find them: where the person was, which file and line, which Telegram app
     var errCount = 0;
     function report(msg, extra) {

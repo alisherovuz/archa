@@ -1060,6 +1060,11 @@ const server = http.createServer(async (req, res) => {
   try {
     if (req.method === 'GET' && ASSETS.files.has(url.pathname)) { return assets.serve(req, res, ASSETS.files.get(url.pathname)); }
     // short web link for Instagram's Link sticker (shows our name instead of T.ME), forwards to the tree in Telegram
+    // the app opened in a normal browser forwards here: straight into the bot (on a tree if one was given)
+    if (req.method === 'GET' && url.pathname === '/go') {
+      const t = url.searchParams.get('t');
+      res.writeHead(302, { location: deepLink(t && /^[A-Za-z0-9]{4,12}$/.test(t) ? t : ''), 'cache-control': 'no-store' }); return res.end();
+    }
     const tl = req.method === 'GET' && /^\/t\/([A-Za-z0-9]{4,12})$/.exec(url.pathname);
     if (tl) { res.writeHead(302, { location: deepLink(tl[1]), 'cache-control': 'public, max-age=3600' }); return res.end(); }
     if (req.method === 'GET' && url.pathname === '/health') { return send(res, 200, { ok: true }); }
