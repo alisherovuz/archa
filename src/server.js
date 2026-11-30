@@ -482,13 +482,23 @@ const TODAY = "(now() AT TIME ZONE 'Asia/Tashkent')::date";
 const DAY = (col) => `(${col} AT TIME ZONE 'Asia/Tashkent')::date`;
 
 // the overview is heavy; compute it at most once a minute however often it's opened
-let statsCache = null, statsAt = 0, statsBusy = null;
-route('GET', '/api/admin/stats', async (req) => {
-  await admin(req);
-  if (statsCache && Date.now() - statsAt < 60000) { return statsCache; }
+// The overview never makes the admin wait: the server keeps a fresh copy ready (recounted every
+// 30 seconds while someone has looked at it in the last 15 minutes) and answers from that copy at once.
+let statsCache = null, statsAt = 0, statsBusy = null, statsWanted = 0;
+function refreshStats() {
   if (!statsBusy) { statsBusy = adminStats().then((r) => { statsCache = r; statsAt = Date.now(); return r; }).finally(() => { statsBusy = null; }); }
   return statsBusy;
+}
+route('GET', '/api/admin/stats', async (req) => {
+  await admin(req);
+  statsWanted = Date.now();
+  if (statsCache) {
+    if (Date.now() - statsAt > 30000) { refreshStats().catch(() => {}); }
+    return { ...statsCache, asOf: statsAt };
+  }
+  return { ...(await refreshStats()), asOf: statsAt };
 });
+setInterval(() => { if (Date.now() - statsWanted < 15 * 60000) { refreshStats().catch((e) => console.warn('[stats]', e.message)); } }, 30000);
 async function adminStats() {
   const one = async (sql, p) => (await q(sql, p)).rows[0];
   const totals = await one(`SELECT

@@ -100,8 +100,10 @@
   function overview() {
     get('/api/admin/stats').then(function (s) {
       var T = s.totals, D = s.today, F = s.funnel;
+      var asOf = s.asOf ? Math.max(0, Math.round((Date.now() - s.asOf) / 1000)) : 0;
       var max = Math.max.apply(null, s.days.map(function (d) { return Math.max(d.users, d.plays, 1); }));
       el.innerHTML =
+        '<p class="adm-note" style="margin:0 0 8px">Updated ' + (asOf < 5 ? 'just now' : asOf + 's ago') + ' · refreshes every 30s</p>' +
         '<div class="kpis">' + [
           ['Users', T.users, '+' + D.new_users + ' today'], ['Online now', D.online, D.active + ' active today'],
           ['Trees', T.trees, '+' + D.trees + ' today · ' + (T.trees_all - T.trees) + ' taken down'], ['Games finished', T.plays_finished, '+' + D.plays + ' today'],
