@@ -74,6 +74,9 @@ CREATE TABLE IF NOT EXISTS images (
   data BYTEA NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+CREATE INDEX IF NOT EXISTS plays_user ON plays (user_id);
+CREATE INDEX IF NOT EXISTS events_type_at ON events (type, at DESC);
+CREATE INDEX IF NOT EXISTS users_source ON users (source);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS broadcasts (
   id SERIAL PRIMARY KEY,
