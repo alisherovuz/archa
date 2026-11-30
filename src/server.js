@@ -157,20 +157,45 @@ async function auth(req) {
 }
 
 /** Records one action for the admin feed. Never blocks or breaks the request. */
+// Events are collected in memory and written once a second as one insert, not one insert per action.
+let eventBuf = [];
 function log(user, type, tree, data) {
-  q('INSERT INTO events (user_id, name, type, tree, data) VALUES ($1,$2,$3,$4,$5)',
-    [user ? user.id : null, user ? user.name : null, type, tree || null, data ? JSON.stringify(data) : null]).catch((e) => console.warn('[log]', e.message));
+  eventBuf.push([user ? user.id : null, user ? user.name : null, type, tree || null, data ? JSON.stringify(data) : null]);
+  if (eventBuf.length > 5000) { eventBuf.splice(0, eventBuf.length - 5000); }
+}
+async function flushEvents() {
+  if (!eventBuf.length) { return; }
+  const batch = eventBuf.splice(0, 500), vals = [], params = [];
+  batch.forEach((e, i) => { vals.push(`($${i * 5 + 1},$${i * 5 + 2},$${i * 5 + 3},$${i * 5 + 4},$${i * 5 + 5})`); params.push(...e); });
+  await q(`INSERT INTO events (user_id, name, type, tree, data) VALUES ${vals.join(',')}`, params);
 }
 
+// Trees barely change, and the same few hundred are opened thousands of times: keep them in memory.
+const treeCache = new Map(); // code → { row, at }
 async function getTree(code) {
+  const c = treeCache.get(code);
+  if (c && Date.now() - c.at < 30000) { return c.row; }
   const r = await q('SELECT * FROM trees WHERE code=$1 AND deleted_at IS NULL', [code]);
-  if (!r.rows[0]) { throw new HttpError(404, 'tree not found'); }
+  if (!r.rows[0]) { treeCache.delete(code); throw new HttpError(404, 'tree not found'); }
+  if (treeCache.size > 20000) { treeCache.clear(); }
+  treeCache.set(code, { row: r.rows[0], at: Date.now() });
   return r.rows[0];
 }
 
 
 /** The ranked board: score desc, then whoever finished first. */
+// Leaderboards are read on every tree open; reuse one for a few seconds, and drop it the moment the tree changes.
+const boardCache = new Map(); // treeId → { rows, at }
+function dropBoard(treeId) { boardCache.delete(String(treeId)); }
 async function board(treeId) {
+  const c = boardCache.get(String(treeId));
+  if (c && Date.now() - c.at < 4000) { return c.rows; }
+  const rows = await boardFresh(treeId);
+  if (boardCache.size > 20000) { boardCache.clear(); }
+  boardCache.set(String(treeId), { rows, at: Date.now() });
+  return rows;
+}
+async function boardFresh(treeId) {
   const r = await q(`SELECT p.id, p.user_id, p.name, p.score, p.wish, p.reply, p.finished_at FROM plays p
                      WHERE p.tree_id=$1 AND p.finished_at IS NOT NULL ORDER BY p.score DESC, p.finished_at ASC`, [treeId]);
   return r.rows.map((p, i) => ({ ...p, rank: i + 1 }));
@@ -206,7 +231,7 @@ async function notifyWish(treeId, name, wish, playId) {
 const REPLY_MAX = 300;
 /** The owner answers a wish: saved on the play, sent to the friend if the bot may message them. Returns whether it was delivered. */
 async function saveReply(playId, ownerId, text) {
-  const p = (await q(`SELECT p.id, p.user_id, p.name, p.wish, t.code, t.owner_name, t.owner_id, u.lang, u.can_notify
+  const p = (await q(`SELECT p.id, p.tree_id, p.user_id, p.name, p.wish, t.code, t.owner_name, t.owner_id, u.lang, u.can_notify
                       FROM plays p JOIN trees t ON t.id=p.tree_id JOIN users u ON u.id=p.user_id
                       WHERE p.id=$1 AND t.deleted_at IS NULL`, [playId])).rows[0];
   if (!p || Number(p.owner_id) !== Number(ownerId)) { throw new HttpError(403, 'not your tree'); }
@@ -214,6 +239,7 @@ async function saveReply(playId, ownerId, text) {
   const reply = clean(text, REPLY_MAX);
   if (!reply) { throw new HttpError(400, 'empty reply'); }
   await q('UPDATE plays SET reply=$2, replied_at=now() WHERE id=$1', [p.id, reply]);
+  if (p.tree_id) { dropBoard(p.tree_id); }
   log({ id: Number(ownerId), name: p.owner_name }, 'wish_reply', p.code, { to: p.name, text: reply });
   if (!p.can_notify) { return false; }
   const tx = L(p.lang);
@@ -340,6 +366,7 @@ route('POST', '/api/trees/:code/retry', async (req, m) => {
   const p = (await q(`UPDATE plays SET answers='[]', score=0, finished_at=NULL, retried=TRUE, qorder=$3
                       WHERE tree_id=$1 AND user_id=$2 AND finished_at IS NOT NULL AND NOT retried AND NOT revealed RETURNING score`, [t.id, me.id, JSON.stringify(order)])).rows[0];
   if (!p) { throw new HttpError(409, 'no retry left'); }
+  dropBoard(t.id);
   log(me, 'retry', t.code, { owner: t.owner_name });
   return { questions: order.map((i) => t.questions[i].q), progress: 0, score: 0 };
 });
@@ -364,6 +391,7 @@ route('POST', '/api/trees/:code/answer', async (req, m) => {
   // single answers aren't logged anymore (10 rows per game); the play row already holds every answer
   if (r.rows[0].n === ROUNDS) {
     await q('UPDATE plays SET finished_at=now() WHERE id=$1', [r.rows[0].id]);
+    dropBoard(t.id);
     const rows = await board(t.id);
     const meRow = rows.find((x) => Number(x.user_id) === me.id);
     out.result = { score: meRow.score, rank: meRow.rank, total: rows.length };
@@ -380,7 +408,7 @@ route('POST', '/api/trees/:code/wish', async (req, m) => {
   const wish = clean(body.text, WISH_MAX) || null;
   if (!wish) { return { ok: true }; }
   const r = await q(`UPDATE plays SET wish=$3 WHERE tree_id=$1 AND user_id=$2 AND finished_at IS NOT NULL AND wish IS NULL RETURNING id, name`, [t.id, me.id, wish]);
-  if (r.rows[0]) { log(me, 'wish', t.code, { owner: t.owner_name, text: wish }); notifyWish(t.id, r.rows[0].name, wish, r.rows[0].id).catch((e) => console.warn('[notify]', e.message)); }
+  if (r.rows[0]) { dropBoard(t.id); log(me, 'wish', t.code, { owner: t.owner_name, text: wish }); notifyWish(t.id, r.rows[0].name, wish, r.rows[0].id).catch((e) => console.warn('[notify]', e.message)); }
   return { ok: !!r.rows[0] };
 });
 
@@ -414,6 +442,7 @@ route('POST', '/api/trees/:code/answers', async (req, m) => {
     const score = p.answers.reduce((n, o, k) => n + (qs[ord[k]] && qs[ord[k]].a === o ? 1 : 0), 0);
     await q('UPDATE plays SET score=$2 WHERE id=$1', [p.id, score]);
   }
+  treeCache.delete(t.code); dropBoard(t.id);
   log(me, 'answers_edit', t.code, { rescored: plays.length });
   return { ok: true, rescored: plays.length };
 });
@@ -423,6 +452,7 @@ route('DELETE', '/api/trees/:code', async (req, m) => {
   const t = await getTree(m.code);
   if (Number(t.owner_id) !== me.id) { throw new HttpError(403, 'not yours'); }
   await q('UPDATE trees SET deleted_at=now() WHERE id=$1', [t.id]);
+  treeCache.delete(t.code); dropBoard(t.id);
   log(me, 'tree_delete', t.code);
   return { ok: true };
 });
@@ -965,6 +995,7 @@ migrate().then(() => backfillShortCodes()).then(() => q("SELECT value FROM setti
   server.listen(PORT, () => console.log(`archa listening on :${PORT} (${APP_URL})`));
   setInterval(() => nudgeSweep().catch((e) => console.warn('[nudge]', e.message)), 60 * 1000);
   setInterval(imageSweep, 5 * 60 * 1000);
+  setInterval(() => flushEvents().catch((e) => console.warn('[log]', e.message)), 1000);
   // a restart mid-broadcast picks up where it stopped; nobody gets it twice
   q("SELECT id FROM broadcasts WHERE status='sending'").then((r) => r.rows.forEach((b) => runBroadcast(b.id).catch((e) => console.warn('[broadcast]', e.message))));
   setupBot().catch((e) => console.warn('[bot] setup', e.message));
