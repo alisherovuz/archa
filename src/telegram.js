@@ -26,7 +26,8 @@ async function call(method, body) {
   if (!TOKEN) { return { ok: false, description: 'BOT_TOKEN not set' }; }
   try {
     const res = await fetch(`https://api.telegram.org/bot${TOKEN}/${method}`, {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body)
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+      signal: AbortSignal.timeout(10000) // never leave a person waiting on a slow Telegram
     });
     const json = await res.json();
     if (!json.ok) { console.warn(`[bot] ${method} failed:`, json.description); }
@@ -46,7 +47,7 @@ async function uploadPhoto(chatId, buf, caption) {
     form.append('disable_notification', 'true');
     if (caption) { form.append('caption', String(caption).slice(0, 1000)); }
     form.append('photo', new Blob([buf], { type: 'image/jpeg' }), 'archa.jpg');
-    const res = await fetch(`https://api.telegram.org/bot${TOKEN}/sendPhoto`, { method: 'POST', body: form });
+    const res = await fetch(`https://api.telegram.org/bot${TOKEN}/sendPhoto`, { method: 'POST', body: form, signal: AbortSignal.timeout(6000) });
     const json = await res.json();
     if (!json.ok) { console.warn('[bot] sendPhoto failed:', json.description); }
     return json;

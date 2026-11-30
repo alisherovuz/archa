@@ -17,6 +17,10 @@ const DEV_AUTH = process.env.DEV_AUTH === '1';
 // where share pictures are uploaded (and deleted right away) to get Telegram's own copy.
 // A private channel set by adding the bot to it as admin; the env var is only the fallback.
 let STORAGE_CHAT_ID = process.env.STORAGE_CHAT_ID || '';
+// Several private channels can share the load: Telegram lets a bot post only ~20 a minute into one chat.
+let STORAGE = [];               // channel ids, in the order they were added
+const storageBusy = new Map();  // channel id → time it can take posts again
+let storageTurn = 0;
 // Telegram ids allowed into the admin panel (comma separated)
 const ADMIN_IDS = new Set(String(process.env.ADMIN_IDS || '').split(',').map((x) => x.trim()).filter(Boolean));
 const PUBLIC = path.join(__dirname, '..', 'public');
@@ -598,13 +602,22 @@ async function telegramPhoto(imageId, note) {
   const row = (await q('SELECT data, tg_file_id FROM images WHERE id=$1', [imageId])).rows[0];
   if (!row) { return null; }
   if (row.tg_file_id) { return row.tg_file_id; }
-  if (!STORAGE_CHAT_ID) { return null; }
-  const r = await tg.uploadPhoto(STORAGE_CHAT_ID, row.data, note);
-  if (!r.ok) { return null; }
+  const pool = STORAGE.length ? STORAGE : (STORAGE_CHAT_ID ? [STORAGE_CHAT_ID] : []);
+  // try the channels in turn, skipping any Telegram asked us to slow down on; if all are busy, the share uses the picture link instead
+  let r = null, chat = null;
+  for (let k = 0; k < pool.length && k < 3; k++) {
+    const c = pool[(storageTurn++) % pool.length];
+    if ((storageBusy.get(c) || 0) > Date.now()) { continue; }
+    r = await tg.uploadPhoto(c, row.data, note); chat = c;
+    if (r.ok) { break; }
+    if (r.error_code === 429) { storageBusy.set(c, Date.now() + (((r.parameters && r.parameters.retry_after) || 10) * 1000)); }
+    else { break; }
+  }
+  if (!r || !r.ok) { return null; }
   const sizes = r.result.photo || [];
   const fileId = sizes.length ? sizes[sizes.length - 1].file_id : null;
   // a private channel keeps every card as a gallery; only a personal chat gets cleaned up
-  if (!String(STORAGE_CHAT_ID).startsWith('-')) { dropStored(STORAGE_CHAT_ID, r.result.message_id); }
+  if (!String(chat).startsWith('-')) { dropStored(chat, r.result.message_id); }
   if (fileId) { await q('UPDATE images SET tg_file_id=$2 WHERE id=$1', [imageId, fileId]); }
   return fileId;
 }
@@ -744,13 +757,18 @@ async function onMyChatMember(c) {
   const st = c.new_chat_member && c.new_chat_member.status;
   const id = String(c.chat.id);
   if (st === 'administrator') {
-    await q("INSERT INTO settings (key, value) VALUES ('storage_chat', $1) ON CONFLICT (key) DO UPDATE SET value=$1", [id]);
-    STORAGE_CHAT_ID = id;
-    tg.call('sendMessage', { chat_id: c.from.id, text: `Done ✅ Share pictures now go to «${c.chat.title || id}», not here. No more Photo notifications.` });
-  } else if ((st === 'left' || st === 'kicked' || st === 'member') && STORAGE_CHAT_ID === id) {
-    await q("DELETE FROM settings WHERE key='storage_chat'");
-    STORAGE_CHAT_ID = process.env.STORAGE_CHAT_ID || '';
-    tg.call('sendMessage', { chat_id: c.from.id, text: 'The bot is no longer admin there, so share pictures went back to the old place. Add it as admin to a channel again to move them.' });
+    if (!STORAGE.includes(id)) { STORAGE.push(id); }
+    await q("INSERT INTO settings (key, value) VALUES ('storage_chat', $1) ON CONFLICT (key) DO UPDATE SET value=$1", [STORAGE.join(',')]);
+    tg.call('sendMessage', { chat_id: c.from.id, text: STORAGE.length === 1
+      ? `Done ✅ Share pictures now go to «${c.chat.title || id}», not here. No more Photo notifications.`
+      : `Done ✅ «${c.chat.title || id}» added. Share pictures now spread over ${STORAGE.length} channels.` });
+  } else if ((st === 'left' || st === 'kicked' || st === 'member') && STORAGE.includes(id)) {
+    STORAGE = STORAGE.filter((x) => x !== id);
+    if (STORAGE.length) { await q("UPDATE settings SET value=$1 WHERE key='storage_chat'", [STORAGE.join(',')]); }
+    else { await q("DELETE FROM settings WHERE key='storage_chat'"); }
+    tg.call('sendMessage', { chat_id: c.from.id, text: STORAGE.length
+      ? `«${c.chat.title || id}» removed. ${STORAGE.length} storage channel(s) left.`
+      : 'The bot is no longer admin in any storage channel, so share pictures went back to the old place. Add it as admin to a channel again to move them.' });
   }
 }
 
@@ -907,7 +925,7 @@ async function setupBot() {
 }
 
 migrate().then(() => backfillShortCodes()).then(() => q("SELECT value FROM settings WHERE key='storage_chat'")).then((r) => {
-  if (r.rows[0]) { STORAGE_CHAT_ID = r.rows[0].value; }
+  if (r.rows[0]) { STORAGE = r.rows[0].value.split(',').filter(Boolean); }
   server.listen(PORT, () => console.log(`archa listening on :${PORT} (${APP_URL})`));
   setInterval(() => nudgeSweep().catch((e) => console.warn('[nudge]', e.message)), 60 * 1000);
   // a restart mid-broadcast picks up where it stopped; nobody gets it twice
