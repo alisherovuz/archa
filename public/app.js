@@ -449,38 +449,41 @@
     var a = document.createElement('textarea'); a.value = text; a.setAttribute('readonly', ''); a.style.position = 'fixed'; a.style.opacity = '0';
     document.body.appendChild(a); a.select(); var ok = false; try { ok = document.execCommand('copy'); } catch (e) {} a.remove(); return ok;
   }
+  /** Instagram Story: the picture always opens full screen first. From there: a screenshot (works on every
+   *  phone and browser), or one button that hands the picture to the phone (Android: Instagram → Stories;
+   *  iPhone: Save Image). No share menu pops up by itself, so nobody gets stuck in it. */
   function instaShare(d, btn) {
-    var link = d.webLink || d.link;
-    var copied = silentCopy(link);
+    var copied = silentCopy(d.webLink || d.link);
     if (btn) { btn.disabled = true; }
     api.event('insta', d.tree.code);
-    var done = function () { if (btn) { btn.disabled = false; } };
     storyFile(d).then(function (got) {
-      done();
-      var file = got.file;
-      if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
-        // the phone's own share list (an empty title is what makes Instagram offer Stories)
-        return navigator.share({ files: [file], title: '' }).then(function () { instaSteps(d, copied, file); }, function () { noShare(d, got, copied); });
-      }
-      noShare(d, got, copied);
-    }).catch(function (e) { done(); fail(e); });
+      if (btn) { btn.disabled = false; }
+      shotView(d, { path: got.dataUrl }, copied, got.file);
+    }).catch(function (e) { if (btn) { btn.disabled = false; } fail(e); });
   }
-  /** No share list, or it was closed: in a browser show the picture for a screenshot; in Telegram save it. */
-  function noShare(d, got, copied) {
-    if (!tg) { return shotView(d, { path: got.dataUrl }, copied); }
-    cardFor(d, 'ig').then(function (img) { saveImage(img.url); instaSteps(d, copied, null); }).catch(function () { shotView(d, { path: got.dataUrl }, copied); });
-  }
-  /** Story picture full screen, made for a screenshot: the hints fade away so the screenshot is clean,
-   *  a tap brings them back. Works in every browser, including Instagram's own (which can't save pictures). */
-  function shotView(d, img, copied) {
+  function shotView(d, img, copied, file) {
+    var ios = (tg && tg.platform === 'ios') || /iPhone|iPad|iPod/.test(navigator.userAgent);
+    var canShare = !!(file && navigator.canShare && navigator.share && navigator.canShare({ files: [file] }));
     var v = document.createElement('div'); v.className = 'shot';
     v.innerHTML = '<img src="' + esc(img.path || img.url) + '" alt="">' +
       '<div class="shot-hint">' + t('insta.shotHint') + '</div>' +
-      '<div class="shot-bar"><button class="btn insta" id="shd">' + t('insta.shotDone') + '</button><button class="link" id="shx">' + t('insta.done') + '</button></div>';
+      '<div class="shot-bar">' +
+        (canShare ? '<button class="btn insta" id="shs">' + t(ios ? 'insta.saveBtn' : 'insta.shareBtn') + '</button><div style="height:10px"></div>' : '') +
+        '<button class="btn ' + (canShare ? 'green' : 'insta') + '" id="shd">' + t('insta.shotDone') + '</button>' +
+        '<button class="link" id="shx">' + t('insta.close') + '</button></div>';
     document.body.appendChild(v);
+    // the buttons step aside after a few seconds so a screenshot is clean; a tap brings them back
     var hide = function () { v.classList.add('clean'); };
-    var tmr = setTimeout(hide, 2600);
-    v.onclick = function (e) { if (e.target.closest('button')) { return; } clearTimeout(tmr); v.classList.remove('clean'); tmr = setTimeout(hide, 2600); };
+    var tmr = setTimeout(hide, 3500);
+    v.onclick = function (e) { if (e.target.closest('button')) { return; } clearTimeout(tmr); v.classList.remove('clean'); tmr = setTimeout(hide, 3500); };
+    if ($('#shs', v)) {
+      $('#shs', v).onclick = function () {
+        S.tap(); clearTimeout(tmr);
+        navigator.share({ files: [file], title: '' }).then(function () {
+          v.remove(); instaSteps(d, copied, file);
+        }, function () { v.classList.remove('clean'); }); // menu closed: still on the picture, a screenshot still works
+      };
+    }
     $('#shd', v).onclick = function () { S.tap(); v.remove(); instaSteps(d, copied, null, true); };
     $('#shx', v).onclick = function () { v.remove(); };
     api.event('insta_shot', d.tree.code);
@@ -514,7 +517,7 @@
     copied.then(function (ok) {
       var m = document.createElement('div'); m.className = 'modal';
       m.innerHTML = '<div class="sheet"><h2>' + t('insta.title') + '</h2>' +
-        '<ol class="insta-steps">' + (shot ? '<li>' + t('insta.shot1') + '</li>' : viaSheet && ios ? '<li>' + t('insta.ios1') + '</li><li>' + t('insta.ios2') + '</li>' : viaSheet ? '<li>' + t('insta.sheet') + '</li>' : '<li>' + t('insta.s2') + '</li>') + '<li>' + t('insta.s3') + '</li></ol>' +
+        '<ol class="insta-steps">' + (shot ? '<li>' + t('insta.shot1') + '</li>' : viaSheet && ios ? '<li>' + t('insta.ios2') + '</li>' : viaSheet ? '' : '<li>' + t('insta.s2') + '</li>') + '<li>' + t('insta.s3') + '</li></ol>' +
         '<div class="adm-link" id="il">' + esc(d.webLink || d.link) + '</div>' +
         '<button class="btn green" id="ic">' + (ok ? t('insta.copied') : t('insta.copy')) + '</button><div style="height:12px"></div>' +
         '<button class="btn insta" id="io">' + t('insta.open') + '</button>' +
