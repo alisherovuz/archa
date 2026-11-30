@@ -63,6 +63,11 @@
       case 'bot_start': return ['🤖', '/start' + (e.tree ? ' ' + esc(e.tree) : '')];
       case 'bot_message': return ['💬', 'wrote to the bot: «' + esc(d.text) + '»'];
       case 'error': return ['⚠️', 'app error: ' + esc(d.message) + (d.screen ? ' · on «' + esc(d.screen) + '»' : '') + (d.tg ? ' · ' + esc(d.tg) : '') + (d.file ? ' · ' + esc(d.file) + ':' + esc(d.line) : '')];
+      case 'card_open_bot': return ['🎁', 'opened the card maker'];
+      case 'card_bot': return ['🎁', 'made a card · ' + esc(d.design) + ' · ' + esc(d.font)];
+      case 'card_send': return ['📤', 'sent a card'];
+      case 'card_make': return ['🎁', 'made a card on the website'];
+      case 'card_share': return ['📤', 'shared a card from the website'];
       default: return ['•', esc(e.type)];
     }
   }
@@ -100,6 +105,26 @@
   function get(path) { return ctx.http('GET', path); }
 
   // ── overview ──────────────────────────────────────────────────────────────
+    // 🎁 Tabriknoma: made in the bot, sent with 📤, invites that open the premium designs
+  var DESIGN_NAMES = { night: '🌙 Night', red: '❤️ Red', snow: '❄️ Snow', gold: '⭐ Oltin', atlas: '⭐ Atlas', archa: '⭐ Kristall archa' };
+  function cardsHtml(c) {
+    if (!c) { return ''; }
+    var topD = c.designs.length ? c.designs[0].people : 1;
+    return '<h3>🎁 Tabriknoma</h3><div class="kpis">' + [
+      ['Made a card', c.makers, '+' + c.makers_today + ' today · ' + pct(c.makers, c.opened) + ' of ' + num(c.opened) + ' who opened it'],
+      ['Sent with 📤', c.senders, num(c.sends) + ' cards sent'],
+      ['Came by invite', c.invited, '+' + c.invited_today + ' today'],
+      ['Premium unlocked', c.unlocked, c.unlock + ' invites each'],
+      ['Drawings', c.drawings, 'every design, font and wish change'],
+      ['On the website', c.web_makers, num(c.web_shares) + ' shares']
+    ].map(function (k) { return '<div class="kpi"><span>' + k[0] + '</span><b>' + num(k[1]) + '</b><i>' + k[2] + '</i></div>'; }).join('') + '</div>' +
+      '<div class="funnel" style="margin-top:10px">' + c.designs.map(function (d) {
+        return '<div class="fr"><div class="fr-l">' + esc(DESIGN_NAMES[d.design] || d.design) + '</div><div class="fr-bar"><i style="width:' + Math.max(3, d.people / topD * 100) + '%"></i></div><b>' + num(d.people) + '</b></div>';
+      }).join('') + '<p class="adm-note">People per design</p></div>' +
+      (c.inviters.length ? '<div class="funnel" style="margin-top:10px">' + c.inviters.map(function (u) {
+        return '<div class="fr"><div class="fr-l"><button class="link" data-u="' + u.id + '">' + esc(u.first_name || ('id ' + u.id)) + (u.username ? ' @' + esc(u.username) : '') + '</button></div><b>' + num(u.n) + (u.n >= c.unlock ? ' ⭐' : '') + '</b></div>';
+      }).join('') + '<p class="adm-note">Top inviters (⭐ = premium open)</p></div>' : '');
+  }
   function overview() {
     get('/api/admin/stats').then(function (s) {
       if (s.warming) {
@@ -131,8 +156,9 @@
           return '<div class="day" title="' + d.d + '"><div class="day-bars"><i class="u" style="height:' + (d.users / max * 100) + '%"></i><i class="p" style="height:' + (d.plays / max * 100) + '%"></i></div><span>' + lbl + '</span></div>';
         }).join('') + '</div><div class="legend"><span><i class="u"></i>new users</span><span><i class="p"></i>games finished</span></div>' +
         '<h3>Languages</h3><div class="langs">' + s.langs.map(function (l) { return '<span>' + esc(l.lang).toUpperCase() + ' <b>' + l.n + '</b></span>'; }).join('') + '</div>' +
+        cardsHtml(s.cards) +
         '<h3>Top trees</h3>' + treeList(s.top);
-      bindTrees();
+      bindTrees(); bindUsers(el);
     }).catch(err);
   }
 

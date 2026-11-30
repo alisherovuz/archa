@@ -807,7 +807,25 @@ async function adminStats() {
                                    GROUP BY tree_id ORDER BY players DESC LIMIT 10)
     SELECT t.code, t.owner_name, t.owner_id, t.created_at, t.deleted_at IS NOT NULL AS deleted, b.players, b.wishes
     FROM b JOIN trees t ON t.id=b.tree_id ORDER BY b.players DESC`)).rows;
-  return { totals, today, funnel, langs, days, top };
+  // tabriknoma (greeting cards): bot cards are 'card_bot' events (one per drawing, so people count with DISTINCT),
+  // invites are users whose source is 'i<inviter id>' (card links and invite buttons), premium opens at Art.UNLOCK
+  const cards = await one(`SELECT
+      (SELECT count(DISTINCT user_id) FROM events WHERE type='card_open_bot')::int AS opened,
+      (SELECT count(DISTINCT user_id) FROM events WHERE type='card_bot')::int AS makers,
+      (SELECT count(*) FROM events WHERE type='card_bot')::int AS drawings,
+      (SELECT count(DISTINCT user_id) FROM events WHERE type='card_bot' AND ${DAY('at')} = ${TODAY})::int AS makers_today,
+      (SELECT count(*) FROM events WHERE type='card_send')::int AS sends,
+      (SELECT count(DISTINCT user_id) FROM events WHERE type='card_send')::int AS senders,
+      (SELECT count(*) FROM users WHERE source ~ '^i[0-9]+$')::int AS invited,
+      (SELECT count(*) FROM users WHERE source ~ '^i[0-9]+$' AND ${DAY('created_at')} = ${TODAY})::int AS invited_today,
+      (SELECT count(*) FROM (SELECT source FROM users WHERE source ~ '^i[0-9]+$' GROUP BY source HAVING count(*) >= ${Cards.Art.UNLOCK}) x)::int AS unlocked,
+      (SELECT count(DISTINCT user_id) FROM events WHERE type='card_make')::int AS web_makers,
+      (SELECT count(*) FROM events WHERE type='card_share')::int AS web_shares`);
+  cards.unlock = Cards.Art.UNLOCK;
+  cards.designs = (await q(`SELECT data->>'design' AS design, count(DISTINCT user_id)::int AS people FROM events WHERE type='card_bot' GROUP BY 1 ORDER BY 2 DESC`)).rows;
+  cards.inviters = (await q(`WITH i AS (SELECT substr(source, 2)::bigint AS id, count(*)::int AS n FROM users WHERE source ~ '^i[0-9]{3,15}$' GROUP BY 1 ORDER BY 2 DESC LIMIT 5)
+    SELECT i.id, i.n, u.first_name, u.username FROM i LEFT JOIN users u ON u.id=i.id ORDER BY i.n DESC`)).rows;
+  return { totals, today, funnel, langs, days, top, cards };
 }
 
 route('GET', '/api/admin/events', async (req) => {
