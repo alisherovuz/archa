@@ -493,12 +493,13 @@ route('GET', '/api/admin/stats', async (req) => {
   await admin(req);
   statsWanted = Date.now();
   if (statsCache) {
-    if (Date.now() - statsAt > 30000) { refreshStats().catch(() => {}); }
+    if (Date.now() - statsAt > 120000) { refreshStats().catch(() => {}); }
     return { ...statsCache, asOf: statsAt };
   }
   return { ...(await refreshStats()), asOf: statsAt };
 });
-setInterval(() => { if (Date.now() - statsWanted < 15 * 60000) { refreshStats().catch((e) => console.warn('[stats]', e.message)); } }, 30000);
+// recount at most every 2 minutes, and only while the admin panel was opened in the last 5 minutes
+setInterval(() => { if (Date.now() - statsWanted < 5 * 60000 && Date.now() - statsAt > 115000) { refreshStats().catch((e) => console.warn('[stats]', e.message)); } }, 30000);
 async function adminStats() {
   const one = async (sql, p) => (await q(sql, p)).rows[0];
   const totals = await one(`SELECT
@@ -821,7 +822,34 @@ route('GET', '/api/admin/broadcasts', async (req) => {
 
 // ── bot webhook ──────────────────────────────────────────────────────────────
 /** "💬 Javob yozish" under a wish: the bot opens a reply field addressed to that friend. */
+/** Public channels are never picture storage: drop any that slipped in. */
+async function cleanStorage() {
+  const keep = [];
+  for (const id of STORAGE) {
+    const c = await tg.call('getChat', { chat_id: id });
+    if (c.ok && c.result.username) { console.warn('[storage] dropped public channel', c.result.username); continue; }
+    keep.push(id);
+  }
+  if (keep.length !== STORAGE.length) {
+    STORAGE = keep;
+    if (keep.length) { await q("UPDATE settings SET value=$1 WHERE key='storage_chat'", [keep.join(',')]); } else { await q("DELETE FROM settings WHERE key='storage_chat'"); }
+  }
+}
+
+async function addStorage(id, adminId, title) {
+  if (!STORAGE.includes(id)) { STORAGE.push(id); }
+  await q("INSERT INTO settings (key, value) VALUES ('storage_chat', $1) ON CONFLICT (key) DO UPDATE SET value=$1", [STORAGE.join(',')]);
+  tg.call('sendMessage', { chat_id: adminId, text: `Done ✅ «${title}» stores share pictures now (${STORAGE.length} channel${STORAGE.length > 1 ? 's' : ''}).` });
+}
+
 async function onCallback(cb) {
+  const st = /^st:(y|n):(-?\d+)$/.exec(cb.data || '');
+  if (st && cb.from && ADMIN_IDS.has(String(cb.from.id))) {
+    await tg.call('answerCallbackQuery', { callback_query_id: cb.id });
+    const chat = await tg.call('getChat', { chat_id: st[2] });
+    if (st[1] === 'y' && chat.ok && !chat.result.username) { return addStorage(st[2], cb.from.id, chat.result.title || st[2]); }
+    return tg.call('sendMessage', { chat_id: cb.from.id, text: st[1] === 'y' ? 'That channel is public, so it can\'t store pictures.' : 'OK, the bot won\'t post there.' });
+  }
   const m = /^r:(\d+)$/.exec(cb.data || '');
   await tg.call('answerCallbackQuery', { callback_query_id: cb.id });
   if (!m || !cb.from) { return; }
@@ -851,11 +879,10 @@ async function onMyChatMember(c) {
   const st = c.new_chat_member && c.new_chat_member.status;
   const id = String(c.chat.id);
   if (st === 'administrator') {
-    if (!STORAGE.includes(id)) { STORAGE.push(id); }
-    await q("INSERT INTO settings (key, value) VALUES ('storage_chat', $1) ON CONFLICT (key) DO UPDATE SET value=$1", [STORAGE.join(',')]);
-    tg.call('sendMessage', { chat_id: c.from.id, text: STORAGE.length === 1
-      ? `Done ✅ Share pictures now go to «${c.chat.title || id}», not here. No more Photo notifications.`
-      : `Done ✅ «${c.chat.title || id}» added. Share pictures now spread over ${STORAGE.length} channels.` });
+    // never post into a public channel, and never use a private one without the admin saying yes
+    if (c.chat.username || STORAGE.includes(id)) { return; }
+    tg.call('sendMessage', { chat_id: c.from.id, text: `The bot is now admin in «${c.chat.title || id}». Use this private channel to store share pictures? (The bot posts a picture there for every share.)`,
+      reply_markup: { inline_keyboard: [[{ text: '✅ Yes, store pictures there', callback_data: `st:y:${id}` }, { text: 'No', callback_data: `st:n:${id}` }]] } });
   } else if ((st === 'left' || st === 'kicked' || st === 'member') && STORAGE.includes(id)) {
     STORAGE = STORAGE.filter((x) => x !== id);
     if (STORAGE.length) { await q("UPDATE settings SET value=$1 WHERE key='storage_chat'", [STORAGE.join(',')]); }
@@ -1021,8 +1048,9 @@ async function setupBot() {
   }
 }
 
-migrate().then(() => backfillShortCodes()).then(() => q("SELECT value FROM settings WHERE key='storage_chat'")).then((r) => {
-  if (r.rows[0]) { STORAGE = r.rows[0].value.split(',').filter(Boolean); }
+migrate().then(() => backfillShortCodes()).then(() => q("SELECT value FROM settings WHERE key='storage_chat'")).then(async (r) => {
+  // check the storage list before taking any traffic, so nothing is ever posted into a public channel
+  if (r.rows[0]) { STORAGE = r.rows[0].value.split(',').filter(Boolean); await cleanStorage().catch((e) => console.warn('[storage]', e.message)); }
   server.listen(PORT, () => console.log(`archa listening on :${PORT} (${APP_URL})`));
   setInterval(() => nudgeSweep().catch((e) => console.warn('[nudge]', e.message)), 60 * 1000);
   setInterval(imageSweep, 5 * 60 * 1000);
