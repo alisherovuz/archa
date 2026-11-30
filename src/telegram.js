@@ -38,12 +38,13 @@ async function call(method, body) {
 }
 
 /** Uploads a JPEG to Telegram (multipart) and returns the API reply. */
-async function uploadPhoto(chatId, buf) {
+async function uploadPhoto(chatId, buf, caption) {
   if (!TOKEN) { return { ok: false, description: 'BOT_TOKEN not set' }; }
   try {
     const form = new FormData();
     form.append('chat_id', String(chatId));
     form.append('disable_notification', 'true');
+    if (caption) { form.append('caption', String(caption).slice(0, 1000)); }
     form.append('photo', new Blob([buf], { type: 'image/jpeg' }), 'archa.jpg');
     const res = await fetch(`https://api.telegram.org/bot${TOKEN}/sendPhoto`, { method: 'POST', body: form });
     const json = await res.json();

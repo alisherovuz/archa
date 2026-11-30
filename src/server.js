@@ -557,9 +557,10 @@ route('POST', '/api/share', async (req) => {
   const body = await readBody(req);
   const tx = L(['uz', 'ru', 'en'].includes(body.lang) ? body.lang : me.lang);
   let caption, url, btn;
-  let kind = body.code ? 'tree' : 'app';
+  let kind = body.code ? 'tree' : 'app', note = '🎄 Archa app';
   if (body.code) {
     const t = await getTree(String(body.code));
+    note = `🎄 ${t.owner_name} · ${t.code}`;
     if (Number(t.owner_id) === me.id) { caption = tx.shareCaption(t.owner_name); }
     else {
       // a friend who finished passes the owner's tree on as a challenge
@@ -572,7 +573,7 @@ route('POST', '/api/share', async (req) => {
   const imageId = /^[a-f0-9]{24}$/.test(String(body.imageId || '')) ? body.imageId : null;
   const reply_markup = { inline_keyboard: [[{ text: btn, url }]] };
   // Telegram's own copy of the picture: shared from Telegram's servers, never half-downloaded from ours
-  const fileId = imageId ? await telegramPhoto(imageId).catch((e) => { console.warn('[share]', e.message); return null; }) : null;
+  const fileId = imageId ? await telegramPhoto(imageId, `${note}\nshared by ${me.name || ''}${me.username ? ' @' + me.username : ''}${kind === 'challenge' ? ' (challenge)' : ''}`).catch((e) => { console.warn('[share]', e.message); return null; }) : null;
   const result = fileId
     ? { type: 'photo', id: crypto.randomBytes(6).toString('hex'), photo_file_id: fileId, caption, reply_markup }
     : imageId
@@ -593,16 +594,17 @@ async function dropStored(chatId, messageId) {
   }
 }
 
-async function telegramPhoto(imageId) {
+async function telegramPhoto(imageId, note) {
   const row = (await q('SELECT data, tg_file_id FROM images WHERE id=$1', [imageId])).rows[0];
   if (!row) { return null; }
   if (row.tg_file_id) { return row.tg_file_id; }
   if (!STORAGE_CHAT_ID) { return null; }
-  const r = await tg.uploadPhoto(STORAGE_CHAT_ID, row.data);
+  const r = await tg.uploadPhoto(STORAGE_CHAT_ID, row.data, note);
   if (!r.ok) { return null; }
   const sizes = r.result.photo || [];
   const fileId = sizes.length ? sizes[sizes.length - 1].file_id : null;
-  dropStored(STORAGE_CHAT_ID, r.result.message_id);
+  // a private channel keeps every card as a gallery; only a personal chat gets cleaned up
+  if (!String(STORAGE_CHAT_ID).startsWith('-')) { dropStored(STORAGE_CHAT_ID, r.result.message_id); }
   if (fileId) { await q('UPDATE images SET tg_file_id=$2 WHERE id=$1', [imageId, fileId]); }
   return fileId;
 }
