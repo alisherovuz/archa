@@ -210,8 +210,8 @@
   }
 
   // ── send: broadcast a message to a group of users ──────────────────────────
-  var AUD = [['all', 'Everyone'], ['owners', 'Tree owners'], ['no_tree', 'Played, no tree'], ['quiet', 'Quiet 24h+']];
-  var draftMsg = { audience: 'all', texts: { uz: '', ru: '', en: '' }, button: true };
+  var AUD = [['stuck', 'Trees with 0-2 friends'], ['owners', 'All tree owners'], ['no_tree', 'Played, no tree'], ['all', 'Everyone'], ['quiet', 'Quiet 24h+']];
+  var draftMsg = { audience: 'stuck', texts: { uz: '', ru: '', en: '' }, button: true };
   function post(path, body) { return ctx.http('POST', path, body); }
   function send() {
     el.innerHTML =

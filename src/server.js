@@ -727,7 +727,10 @@ const AUDIENCES = {
   all: 'TRUE',
   owners: 'EXISTS (SELECT 1 FROM trees t WHERE t.owner_id=u.id AND t.deleted_at IS NULL)',
   no_tree: 'NOT EXISTS (SELECT 1 FROM trees t WHERE t.owner_id=u.id) AND EXISTS (SELECT 1 FROM plays p WHERE p.user_id=u.id AND p.finished_at IS NOT NULL)',
-  quiet: "(u.last_seen IS NULL OR u.last_seen < now() - interval '24 hours')"
+  quiet: "(u.last_seen IS NULL OR u.last_seen < now() - interval '24 hours')",
+  // owners whose tree has been up for an hour and still has 0-2 friends: the ones a nudge actually helps
+  stuck: `EXISTS (SELECT 1 FROM trees t WHERE t.owner_id=u.id AND t.deleted_at IS NULL AND t.created_at < now() - interval '1 hour'
+          AND (SELECT count(*) FROM plays p WHERE p.tree_id=t.id AND p.finished_at IS NOT NULL) <= 2)`
 };
 const BCAST_BTN = { uz: '🎄 Archaga kirish', ru: '🎄 Открыть Archa', en: '🎄 Open Archa' };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
