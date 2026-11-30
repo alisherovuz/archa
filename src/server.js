@@ -362,6 +362,13 @@ route('POST', '/api/web/link', async (req) => {
   return { url: `${SHARE_URL}/w/${hopToken(me.id)}` };
 });
 
+function uaKind(req) {
+  const ua = String(req.headers['user-agent'] || '');
+  const os = /iPhone|iPad|iPod/.test(ua) ? 'ios' : /Android/.test(ua) ? 'android' : 'desktop';
+  const app = /Instagram/.test(ua) ? 'instagram' : /FBAN|FBAV|FB_IAB/.test(ua) ? 'facebook' : /TikTok|musical_ly|Bytedance/i.test(ua) ? 'tiktok'
+    : /Telegram/i.test(ua) ? 'telegram' : /CriOS|Chrome/.test(ua) ? 'chrome' : /Safari/.test(ua) ? 'safari' : 'other';
+  return app + '_' + os;
+}
 /** A web visitor who opens the bot brings their tree and games along into their Telegram account. */
 async function adoptWeb(me, webId) {
   if (!webId || webId >= 0 || me.id <= 0) { return null; }
@@ -386,7 +393,8 @@ route('POST', '/api/me', async (req) => {
     q('SELECT code FROM trees WHERE owner_id=$1 AND deleted_at IS NULL ORDER BY id DESC LIMIT 1', [me.id]).then((r) => r.rows[0])
   ]);
   // only first visits are logged; plain re-opens were the biggest share of database writes
-  if (u && u.fresh) { log(me, 'new_user', start, { username: me.username, premium: me.premium || undefined }); }
+  // web visitors: which browser they came through (Instagram's own on iPhone/Android, Safari, Chrome...)
+  if (u && u.fresh) { log(me, 'new_user', start, { username: me.username, premium: me.premium || undefined, via: me.web ? uaKind(req) : undefined }); }
   // a tree link: send the tree along, so the phone doesn't have to ask a second time
   const open = start ? await treeView(me, start).catch(() => null) : null;
   return { user: { id: me.id, name: me.name, lang: u.lang, langSet: u.lang_set, canNotify: u.can_notify, web: !!me.web }, tree: t ? t.code : null, bot: BOT_USERNAME, link: me.web ? SHARE_URL : deepLink(), open, joinGate: !!JOIN && !me.web };
@@ -822,7 +830,7 @@ route('GET', '/api/admin/tree/:code', async (req, m) => {
 
 // a card picture (JPEG drawn by the app) for the share message and Stories
 // actions only the app sees (Stories, copy link, language sheet …)
-const CLIENT_EVENTS = new Set(['insta', 'story', 'copy_link', 'share_sheet', 'error']);
+const CLIENT_EVENTS = new Set(['insta_shot', 'insta', 'story', 'copy_link', 'share_sheet', 'error']);
 route('POST', '/api/event', async (req) => {
   const me = await auth(req);
   const body = await readBody(req);

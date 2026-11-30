@@ -365,8 +365,8 @@
       current = function () { ownerView(code, d); };
       var p = frame('full', { title: esc(t('owner.title', { n: d.tree.ownerName })) });
       fullTree(d);
-      p.innerHTML = '<button class="btn" id="share">' + t('owner.share') + '</button>' +
-        '<button class="btn insta" id="insta">' + t('insta.btn') + '</button>' +
+      var shareBtn = '<button class="btn" id="share">' + (tg ? t('owner.share') : t('web.share')) + '</button>', instaBtn = '<button class="btn insta" id="insta">' + t('insta.btn') + '</button>';
+      p.innerHTML = (tg ? shareBtn + instaBtn : instaBtn + shareBtn) +
         '<div class="minor">' + (tg ? '<button id="story">' + t('owner.story') + '</button><span>·</span>' : '') + '<button id="copy">' + t('owner.copy') + '</button>' +
         (tg ? '<span>·</span><button id="onweb">' + t('owner.web') + '</button>' : '') + '</div>' +
         '<div class="board-title">' + t('owner.board') + '</div>' + boardHtml(d) +
@@ -417,8 +417,8 @@
   function freshShare(d) {
     var m = document.createElement('div'); m.className = 'modal';
     m.innerHTML = '<div class="sheet"><div class="big-ball">🎄</div><h2>' + t('fresh.title') + '</h2><p class="sub">' + t('fresh.sub') + '</p>' +
-      '<button class="btn" id="fs1">' + t('owner.share') + '</button><div style="height:12px"></div>' +
-      '<button class="btn insta" id="fs5">' + t('insta.btn') + '</button>' +
+      (tg ? '<button class="btn" id="fs1">' + t('owner.share') + '</button><div style="height:12px"></div><button class="btn insta" id="fs5">' + t('insta.btn') + '</button>'
+          : '<button class="btn insta" id="fs5">' + t('insta.btn') + '</button><div style="height:12px"></div><button class="btn" id="fs1">' + t('web.share') + '</button>') +
       '<div class="minor">' + (tg ? '<button id="fs2">' + t('owner.story') + '</button><span>·</span>' : '') + '<button id="fs3">' + t('owner.copy') + '</button></div>' +
       '<button class="link" id="fs4">' + t('fresh.later') + '</button></div>';
     document.body.appendChild(m);
@@ -461,9 +461,25 @@
         // an empty title is what makes Instagram offer Stories (with no title it only offers Reels)
         return navigator.share({ files: [file], title: '' }).then(function () { instaSteps(d, copied, file); }, function () { instaSteps(d, copied, file); });
       }
+      if (!tg) { return shotView(d, img, copied); } // a browser that can't share or save pictures: screenshot
       saveImage(img.path || img.url);
       instaSteps(d, copied, null);
     }).catch(fail).then(function () { if (btn) { btn.disabled = false; } });
+  }
+  /** Story picture full screen, made for a screenshot: the hints fade away so the screenshot is clean,
+   *  a tap brings them back. Works in every browser, including Instagram's own (which can't save pictures). */
+  function shotView(d, img, copied) {
+    var v = document.createElement('div'); v.className = 'shot';
+    v.innerHTML = '<img src="' + esc(img.path || img.url) + '" alt="">' +
+      '<div class="shot-hint">' + t('insta.shotHint') + '</div>' +
+      '<div class="shot-bar"><button class="btn insta" id="shd">' + t('insta.shotDone') + '</button><button class="link" id="shx">' + t('insta.done') + '</button></div>';
+    document.body.appendChild(v);
+    var hide = function () { v.classList.add('clean'); };
+    var tmr = setTimeout(hide, 2600);
+    v.onclick = function (e) { if (e.target.closest('button')) { return; } clearTimeout(tmr); v.classList.remove('clean'); tmr = setTimeout(hide, 2600); };
+    $('#shd', v).onclick = function () { S.tap(); v.remove(); instaSteps(d, copied, null, true); };
+    $('#shx', v).onclick = function () { v.remove(); };
+    api.event('insta_shot', d.tree.code);
   }
   /** The Story picture as a file, made once and kept, so the share list opens the moment the button is tapped. */
   function storyFile(d) {
@@ -485,7 +501,7 @@
   }
   // file: the story picture when the phone's share sheet works (the button sends it straight into
   // Instagram's story editor again); null when it was saved to the gallery instead.
-  function instaSteps(d, copied, file) {
+  function instaSteps(d, copied, file, shot) {
     var viaSheet = !!file;
     // iPhone: Telegram gives the share list a file, and iOS leaves Instagram out of it.
     // There the route is: Save Image → our button opens Instagram's story camera → newest photo.
@@ -493,7 +509,7 @@
     copied.then(function (ok) {
       var m = document.createElement('div'); m.className = 'modal';
       m.innerHTML = '<div class="sheet"><h2>' + t('insta.title') + '</h2>' +
-        '<ol class="insta-steps">' + (viaSheet && ios ? '<li>' + t('insta.ios1') + '</li><li>' + t('insta.ios2') + '</li>' : viaSheet ? '<li>' + t('insta.sheet') + '</li>' : '<li>' + t('insta.s1') + '</li><li>' + t('insta.s2') + '</li>') + '<li>' + t('insta.s3') + '</li></ol>' +
+        '<ol class="insta-steps">' + (shot ? '<li>' + t('insta.shot1') + '</li>' : viaSheet && ios ? '<li>' + t('insta.ios1') + '</li><li>' + t('insta.ios2') + '</li>' : viaSheet ? '<li>' + t('insta.sheet') + '</li>' : '<li>' + t('insta.s1') + '</li><li>' + t('insta.s2') + '</li>') + '<li>' + t('insta.s3') + '</li></ol>' +
         '<div class="adm-link" id="il">' + esc(d.webLink || d.link) + '</div>' +
         '<button class="btn green" id="ic">' + (ok ? t('insta.copied') : t('insta.copy')) + '</button><div style="height:12px"></div>' +
         '<button class="btn insta" id="io">' + t('insta.open') + '</button>' +
