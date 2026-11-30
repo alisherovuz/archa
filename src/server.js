@@ -1243,29 +1243,29 @@ const cardFlow = new Map(); // telegram id → { step, to, design, font, wish, o
 setInterval(() => { for (const [k, v] of cardFlow) { if (Date.now() - v.at > 6 * 3600000) { cardFlow.delete(k); } } }, 600000);
 const pickerIds = {}; // locked/open → Telegram file_id of the designs sheet (drawn once)
 const CT = {
-  uz: { ask: '✍️ Kimni tabriklaysiz? Ismini yozing, masalan: <i>Madina</i>', design: (n) => `<b>${n}</b> uchun fonni tanlang, raqamini bosing 👇`,
+  uz: { ask: '✍️ Kimni tabriklaysiz? Ismini yozing, masalan: <i>Madina</i>', design: (n) => `<b>${n}</b> uchun dizaynni tanlang 👇`,
     font: 'Yozuv shriftini tanlang 👇', fonts: ['1 · Klassik', '2 · Qo\'lyozma', '3 · Oddiy'],
     locked: (k, u, l) => `⭐ <b>Premium dizaynlar</b> (4, 5, 6)\n\nOchish uchun ${u} ta do'stingizni taklif qiling: ular shu havola orqali botga kirsa, hisoblanadi.\n\n👥 Taklif qilinganlar: <b>${k}/${u}</b>\n🔗 ${l}`, invite: '📤 Do\'stlarni taklif qilish', inviteText: 'Yaqinlaringizga chiroyli Yangi yil tabriknomasi yasang 🎁', lockBack: '⬅️ Bepul dizayn tanlash',
     joined: (n, k, u) => `🎉 <b>${n}</b> sizning havolangiz orqali qo'shildi! Taklif: <b>${k}/${u}</b>`, unlocked: '⭐ Tabriklaymiz! Premium dizaynlar ochildi. Endi oltin, atlas va kristall archa dizaynlari sizniki.', unlockedBtn: '🎁 Premium tabriknoma yasash',
     caption: (bot, id) => `🎄 Yangi yil tabrigi\n\nSiz ham yaqinlaringizga tabrik yasang 👉 https://t.me/${bot}?start=c${id}`,
-    done: '✅ Tayyor! Kartani bosib turing → «Uzatish» va yaqiningizga yuboring.',
-    b: { wish: '🔄 Boshqa matn', design: '🎨 Boshqa fon', font: '🔤 Boshqa shrift', sign: '✍️ Imzo qo\'shish', own: '✨ O\'z matnim bilan', again: '🎁 Yana tabrik yasash' },
+    done: '✅ Tayyor! Yuborish uchun kartani bosib turing → «Uzatish».',
+    b: { wish: '🔄 Boshqa tilak', edit: '✏️ O\'zgartirish', again: '🎁 Yangi tabrik', design: '🎨 Dizayn', font: '🔤 Shrift', sign: '✍️ Imzo', own: '📝 O\'z tilagim', back: '⬅️ Orqaga' }, title: 'Yangi yil tabrigi', makeYours: 'Siz ham tabriknoma yasang',
     askSign: '✍️ Imzo uchun ismingizni yozing, masalan: <i>Nurbek</i>', askOwn: '✨ Tilagingizni yozing (250 belgigacha):', busy: '⏳ Bir soniya, tayyorlayapman...', start: '🎁 Tabriknoma yasash', tooLong: 'Juda uzun. Qisqaroq yozing 🙂' },
-  ru: { ask: '✍️ Кого поздравляем? Напишите имя, например: <i>Мадина</i>', design: (n) => `Выберите фон для <b>${n}</b>, нажмите номер 👇`,
+  ru: { ask: '✍️ Кого поздравляем? Напишите имя, например: <i>Мадина</i>', design: (n) => `Выберите дизайн для <b>${n}</b> 👇`,
     font: 'Выберите шрифт 👇', fonts: ['1 · Классика', '2 · Рукописный', '3 · Простой'],
     locked: (k, u, l) => `⭐ <b>Премиум-дизайны</b> (4, 5, 6)\n\nЧтобы открыть, пригласите ${u} друзей: засчитывается, когда друг заходит в бота по вашей ссылке.\n\n👥 Приглашено: <b>${k}/${u}</b>\n🔗 ${l}`, invite: '📤 Пригласить друзей', inviteText: 'Сделайте красивую новогоднюю открытку близким 🎁', lockBack: '⬅️ Выбрать бесплатный',
     joined: (n, k, u) => `🎉 <b>${n}</b> пришёл по вашей ссылке! Приглашено: <b>${k}/${u}</b>`, unlocked: '⭐ Поздравляем! Премиум-дизайны открыты: золото, атлас и хрустальная ёлка теперь ваши.', unlockedBtn: '🎁 Сделать премиум-открытку',
     caption: (bot, id) => `🎄 Новогодняя открытка\n\nСделайте открытку своим близким 👉 https://t.me/${bot}?start=c${id}`,
-    done: '✅ Готово! Нажмите и удерживайте открытку → «Переслать» и отправьте близким.',
-    b: { wish: '🔄 Другой текст', design: '🎨 Другой фон', font: '🔤 Другой шрифт', sign: '✍️ Добавить подпись', own: '✨ Свой текст', again: '🎁 Ещё открытка' },
+    done: '✅ Готово! Чтобы отправить, нажмите на открытку и удерживайте → «Переслать».',
+    b: { wish: '🔄 Другое пожелание', edit: '✏️ Изменить', again: '🎁 Новая открытка', design: '🎨 Дизайн', font: '🔤 Шрифт', sign: '✍️ Подпись', own: '📝 Свой текст', back: '⬅️ Назад' }, title: 'Новогодняя открытка', makeYours: 'Сделайте свою открытку',
     askSign: '✍️ Напишите имя для подписи, например: <i>Нурбек</i>', askOwn: '✨ Напишите своё пожелание (до 250 символов):', busy: '⏳ Секунду, готовлю...', start: '🎁 Сделать открытку', tooLong: 'Слишком длинно. Напишите короче 🙂' },
-  en: { ask: '✍️ Who is the card for? Type their name, e.g. <i>Madina</i>', design: (n) => `Pick a background for <b>${n}</b>, tap its number 👇`,
+  en: { ask: '✍️ Who is the card for? Type their name, e.g. <i>Madina</i>', design: (n) => `Pick a design for <b>${n}</b> 👇`,
     font: 'Pick the lettering 👇', fonts: ['1 · Classic', '2 · Handwritten', '3 · Simple'],
     locked: (k, u, l) => `⭐ <b>Premium designs</b> (4, 5, 6)\n\nTo open them, invite ${u} friends: it counts when a friend joins the bot through your link.\n\n👥 Invited: <b>${k}/${u}</b>\n🔗 ${l}`, invite: '📤 Invite friends', inviteText: 'Make a beautiful New Year card for your people 🎁', lockBack: '⬅️ Pick a free design',
     joined: (n, k, u) => `🎉 <b>${n}</b> joined through your link! Invited: <b>${k}/${u}</b>`, unlocked: '⭐ Congrats! Premium designs are open: gold, atlas and the crystal tree are yours now.', unlockedBtn: '🎁 Make a premium card',
     caption: (bot, id) => `🎄 A New Year card\n\nMake one for your people too 👉 https://t.me/${bot}?start=c${id}`,
-    done: '✅ Done! Press and hold the card → «Forward» and send it to them.',
-    b: { wish: '🔄 Other text', design: '🎨 Other background', font: '🔤 Other font', sign: '✍️ Add a signature', own: '✨ My own text', again: '🎁 Make another' },
+    done: '✅ Done! To send it, press and hold the card → «Forward».',
+    b: { wish: '🔄 Other wish', edit: '✏️ Edit', again: '🎁 New card', design: '🎨 Design', font: '🔤 Font', sign: '✍️ Signature', own: '📝 My own wish', back: '⬅️ Back' }, title: 'A New Year card', makeYours: 'Make your own card',
     askSign: '✍️ Type your name for the signature, e.g. <i>Nurbek</i>', askOwn: '✨ Write your wish (up to 250 characters):', busy: '⏳ One second, making it...', start: '🎁 Make a greeting card', tooLong: 'Too long. Please make it shorter 🙂' }
 };
 const ct = (lang) => CT[lang] || CT.uz;
@@ -1284,35 +1284,52 @@ function cardAsk(chatId, userId, lang) {
   cardFlow.set(userId, { step: 'to', lang, design: 'night', font: 'classic', wish: 0, own: '', from: '', to: '', at: Date.now() });
   return tg.call('sendMessage', { chat_id: chatId, text: ct(lang).ask, parse_mode: 'HTML' });
 }
-async function cardPickDesign(chatId, userId, f) {
+const cardMainKb = (tx) => ({ inline_keyboard: [
+  [{ text: tx.b.wish, callback_data: 'cw' }, { text: tx.b.edit, callback_data: 'ce' }],
+  [{ text: tx.b.again, callback_data: 'cn' }]] });
+const cardEditKb = (tx) => ({ inline_keyboard: [
+  [{ text: tx.b.design, callback_data: 'cb' }, { text: tx.b.font, callback_data: 'cs' }],
+  [{ text: tx.b.sign, callback_data: 'cg' }, { text: tx.b.own, callback_data: 'co' }],
+  [{ text: tx.b.back, callback_data: 'cx' }]] });
+const cardCaption = (tx, userId) => `🎄 ${tx.title}\n\n🎁 <a href="https://t.me/${BOT_USERNAME}?start=c${userId}">${tx.makeYours}</a>`;
+
+/** The 6 designs to pick from. msgId: turn that message (the card) back into the picker instead of sending a new one. */
+async function cardPickDesign(chatId, userId, f, msgId) {
   f.step = 'design'; f.at = Date.now();
   const locked = (await cardFriends(userId)) < Cards.Art.UNLOCK;
   const key = locked ? 'locked' : 'open';
-  const kb = { inline_keyboard: [[1, 2, 3].map((i) => ({ text: String(i), callback_data: 'cd:' + i })), [4, 5, 6].map((i) => ({ text: i + (locked ? ' 🔒' : ' ⭐'), callback_data: 'cd:' + i }))] };
-  const caption = ct(f.lang).design(escH(f.to));
-  let r = pickerIds[key] ? await tg.sendPhotoTo(chatId, pickerIds[key], { caption, parse_mode: 'HTML', reply_markup: kb }) : null;
-  if (!r || !r.ok) {
-    r = await tg.sendPhotoTo(chatId, await Cards.pickerJpeg(locked), { caption, parse_mode: 'HTML', reply_markup: kb });
-    if (r.ok) { const ph = r.result.photo; pickerIds[key] = ph[ph.length - 1].file_id; }
-  }
+  const rows = [[1, 2, 3].map((i) => ({ text: String(i), callback_data: 'cd:' + i })), [4, 5, 6].map((i) => ({ text: i + (locked ? ' 🔒' : ' ⭐'), callback_data: 'cd:' + i }))];
+  if (msgId && f.cardMsg) { rows.push([{ text: ct(f.lang).b.back, callback_data: 'cx' }]); }
+  const opts = { caption: ct(f.lang).design(escH(f.to)), parse_mode: 'HTML', reply_markup: { inline_keyboard: rows } };
+  const pic = pickerIds[key] || await Cards.pickerJpeg(locked);
+  const r = msgId ? await tg.editPhoto(chatId, msgId, pic, opts) : await tg.sendPhotoTo(chatId, pic, opts);
+  if (r.ok && !pickerIds[key] && r.result && r.result.photo) { const ph = r.result.photo; pickerIds[key] = ph[ph.length - 1].file_id; }
+  if (!r.ok && msgId) { return cardPickDesign(chatId, userId, f, null); }
   return r;
 }
-async function cardPickFont(chatId, f) {
+/** The same card in the 3 fonts to pick from; msgId turns that message (picker or card) into the font sheet. */
+async function cardPickFont(chatId, f, msgId) {
   f.step = 'font'; f.at = Date.now();
   const tx = ct(f.lang);
-  return tg.sendPhotoTo(chatId, await Cards.fontsJpeg(f, tx.fonts), { caption: tx.font, reply_markup: { inline_keyboard: [tx.fonts.map((n, i) => ({ text: n, callback_data: 'cf:' + (i + 1) }))] } });
+  const rows = [tx.fonts.map((n, i) => ({ text: n, callback_data: 'cf:' + (i + 1) }))];
+  if (msgId && f.cardMsg === msgId) { rows.push([{ text: tx.b.back, callback_data: 'cx' }]); }
+  const opts = { caption: tx.font, reply_markup: { inline_keyboard: rows } };
+  const buf = await Cards.fontsJpeg(f, tx.fonts);
+  const r = msgId ? await tg.editPhoto(chatId, msgId, buf, opts) : null;
+  return r && r.ok ? r : tg.sendPhotoTo(chatId, buf, opts);
 }
-async function cardSend(chatId, userId, f) {
+/** Shows the card: msgId updates that message in place (picker → card, or a change), otherwise a new message. */
+async function cardSend(chatId, userId, f, msgId) {
   f.step = 'done'; f.at = Date.now();
   const tx = ct(f.lang);
   const buf = await Cards.cardJpeg(f);
-  const kb = { inline_keyboard: [
-    [{ text: tx.b.wish, callback_data: 'cw' }, { text: tx.b.design, callback_data: 'cb' }],
-    [{ text: tx.b.font, callback_data: 'cs' }, { text: tx.b.sign, callback_data: 'cg' }],
-    [{ text: tx.b.own, callback_data: 'co' }],
-    [{ text: tx.b.again, callback_data: 'cn' }]
-  ] };
-  const r = await tg.sendPhotoTo(chatId, buf, { caption: tx.caption(BOT_USERNAME, userId), reply_markup: kb });
+  const opts = { caption: cardCaption(tx, userId), parse_mode: 'HTML', reply_markup: cardMainKb(tx) };
+  let r = msgId ? await tg.editPhoto(chatId, msgId, buf, opts) : null;
+  if (!r || !r.ok) {
+    if (f.cardMsg && f.cardMsg !== msgId) { tg.call('editMessageReplyMarkup', { chat_id: chatId, message_id: f.cardMsg, reply_markup: { inline_keyboard: [] } }).catch(() => {}); }
+    r = await tg.sendPhotoTo(chatId, buf, opts);
+  }
+  if (r.ok) { f.cardMsg = msgId && r.result && !r.result.chat ? msgId : (r.result && r.result.message_id) || msgId; }
   log({ id: userId }, 'card_bot', null, { design: f.design, font: f.font, wish: f.wish, lang: f.lang });
   if (!f.toldForward) { f.toldForward = true; await tg.call('sendMessage', { chat_id: chatId, text: tx.done }); }
   return r;
@@ -1324,11 +1341,11 @@ async function cardText(msg) {
   const tx = ct(f.lang), v = clean(msg.text, 400);
   if (f.step === 'own') {
     if (v.length > 250) { await tg.call('sendMessage', { chat_id: msg.chat.id, text: tx.tooLong }); return true; }
-    f.own = v; f.wish = -1; await cardSend(msg.chat.id, msg.from.id, f); return true;
+    f.own = v; f.wish = -1; await cardSend(msg.chat.id, msg.from.id, f, null); return true;
   }
   if (v.length > 28) { await tg.call('sendMessage', { chat_id: msg.chat.id, text: tx.tooLong }); return true; }
-  if (f.step === 'sign') { f.from = v; await cardSend(msg.chat.id, msg.from.id, f); return true; }
-  f.to = v; await cardPickDesign(msg.chat.id, msg.from.id, f); return true;
+  if (f.step === 'sign') { f.from = v; await cardSend(msg.chat.id, msg.from.id, f, null); return true; }
+  f.to = v; f.cardMsg = null; await cardPickDesign(msg.chat.id, msg.from.id, f, null); return true;
 }
 /** Tells the person who invited that a friend joined, and when premium opens. */
 async function inviteJoined(inviterId, name) {
@@ -1345,10 +1362,10 @@ async function inviteJoined(inviterId, name) {
 /** Buttons under the card messages. Returns true when handled. */
 async function cardCallback(cb) {
   const d = cb.data || '';
-  if (/^(card|cd:\d|cf:\d|cw|cb|cs|cg|co|cn)$/.test(d) && !cardReady && d !== 'card' && d !== 'cn' && d !== 'cg' && d !== 'co') { cardWorker(); }
-  if (!/^(card|cd:\d|cf:\d|cw|cb|cs|cg|co|cn)$/.test(d)) { return false; }
+  if (/^(card|cd:\d|cf:\d|cw|cb|cs|cg|co|cn|ce|cx)$/.test(d) && !cardReady && d !== 'card' && d !== 'cn' && d !== 'cg' && d !== 'co') { cardWorker(); }
+  if (!/^(card|cd:\d|cf:\d|cw|cb|cs|cg|co|cn|ce|cx)$/.test(d)) { return false; }
   await tg.call('answerCallbackQuery', { callback_query_id: cb.id });
-  const uid = cb.from.id, chat = cb.message ? cb.message.chat.id : uid;
+  const uid = cb.from.id, chat = cb.message ? cb.message.chat.id : uid, mid = cb.message ? cb.message.message_id : null;
   const lang = (await q('SELECT lang FROM users WHERE id=$1', [uid]).catch(() => ({ rows: [] }))).rows[0];
   const lg = lang ? lang.lang : 'uz';
   let f = cardFlow.get(uid);
@@ -1368,12 +1385,15 @@ async function cardCallback(cb) {
         return true;
       }
     }
-    f.design = dz.id; await cardPickFont(chat, f); return true;
+    f.design = dz.id; await cardPickFont(chat, f, mid); return true;
   }
-  if (d.startsWith('cf:')) { f.font = Cards.Art.FONTS[Number(d.slice(3)) - 1] || 'classic'; await cardSend(chat, uid, f); return true; }
-  if (d === 'cw') { f.wish = f.wish === -1 ? 0 : (f.wish + 1) % Cards.Art.WISHES.uz.length; await cardSend(chat, uid, f); return true; }
-  if (d === 'cb') { await cardPickDesign(chat, uid, f); return true; }
-  if (d === 'cs') { await cardPickFont(chat, f); return true; }
+  if (!f.to) { return cardAsk(chat, uid, f.lang).then(() => true); }
+  if (d.startsWith('cf:')) { f.font = Cards.Art.FONTS[Number(d.slice(3)) - 1] || 'classic'; await cardSend(chat, uid, f, mid); return true; }
+  if (d === 'cw') { f.wish = f.wish === -1 ? 0 : (f.wish + 1) % Cards.Art.WISHES.uz.length; await cardSend(chat, uid, f, mid); return true; }
+  if (d === 'cb') { await cardPickDesign(chat, uid, f, mid); return true; }
+  if (d === 'cs') { await cardPickFont(chat, f, mid); return true; }
+  if (d === 'ce') { await tg.call('editMessageReplyMarkup', { chat_id: chat, message_id: mid, reply_markup: cardEditKb(tx) }); return true; }
+  if (d === 'cx') { if ((f.step === 'design' || f.step === 'font') && f.cardMsg === mid) { await cardSend(chat, uid, f, mid); } else { f.step = 'done'; await tg.call('editMessageReplyMarkup', { chat_id: chat, message_id: mid, reply_markup: cardMainKb(tx) }); } return true; }
   if (d === 'cg') { f.step = 'sign'; await tg.call('sendMessage', { chat_id: chat, text: tx.askSign, parse_mode: 'HTML' }); return true; }
   if (d === 'co') { f.step = 'own'; await tg.call('sendMessage', { chat_id: chat, text: tx.askOwn }); return true; }
   return true;

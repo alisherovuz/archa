@@ -76,4 +76,28 @@ async function sendPhotoTo(chatId, photo, opts = {}) {
   }
 }
 
-module.exports = { validateInitData, call, uploadPhoto, sendPhotoTo };
+/** Replaces the picture (and caption, buttons) of a message the bot sent, so a card updates in place. */
+async function editPhoto(chatId, messageId, photo, opts = {}) {
+  if (!TOKEN) { return { ok: false, description: 'BOT_TOKEN not set' }; }
+  const media = { type: 'photo', media: typeof photo === 'string' ? photo : 'attach://pic' };
+  if (opts.caption !== undefined) { media.caption = opts.caption; }
+  if (opts.parse_mode) { media.parse_mode = opts.parse_mode; }
+  if (typeof photo === 'string') { return call('editMessageMedia', { chat_id: chatId, message_id: messageId, media, reply_markup: opts.reply_markup }); }
+  try {
+    const form = new FormData();
+    form.append('chat_id', String(chatId));
+    form.append('message_id', String(messageId));
+    form.append('media', JSON.stringify(media));
+    if (opts.reply_markup) { form.append('reply_markup', JSON.stringify(opts.reply_markup)); }
+    form.append('pic', new Blob([photo], { type: 'image/jpeg' }), 'tabriknoma.jpg');
+    const res = await fetch(`https://api.telegram.org/bot${TOKEN}/editMessageMedia`, { method: 'POST', body: form, signal: AbortSignal.timeout(15000) });
+    const json = await res.json();
+    if (!json.ok) { console.warn('[bot] editMessageMedia failed:', json.description); }
+    return json;
+  } catch (e) {
+    console.warn('[bot] editMessageMedia error:', e.message);
+    return { ok: false, description: e.message };
+  }
+}
+
+module.exports = { validateInitData, call, uploadPhoto, sendPhotoTo, editPhoto };
