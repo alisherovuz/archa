@@ -428,8 +428,15 @@ async function admin(req) {
 const TODAY = "(now() AT TIME ZONE 'Asia/Tashkent')::date";
 const DAY = (col) => `(${col} AT TIME ZONE 'Asia/Tashkent')::date`;
 
+// the overview is heavy; compute it at most once a minute however often it's opened
+let statsCache = null, statsAt = 0, statsBusy = null;
 route('GET', '/api/admin/stats', async (req) => {
   await admin(req);
+  if (statsCache && Date.now() - statsAt < 60000) { return statsCache; }
+  if (!statsBusy) { statsBusy = adminStats().then((r) => { statsCache = r; statsAt = Date.now(); return r; }).finally(() => { statsBusy = null; }); }
+  return statsBusy;
+});
+async function adminStats() {
   const one = async (sql, p) => (await q(sql, p)).rows[0];
   const totals = await one(`SELECT
       (SELECT count(*) FROM users)::int AS users,
@@ -447,7 +454,7 @@ route('GET', '/api/admin/stats', async (req) => {
       (SELECT count(*) FROM users WHERE last_seen IS NOT NULL AND ${DAY('last_seen')} = ${TODAY})::int AS active,
       (SELECT count(*) FROM trees WHERE ${DAY('created_at')} = ${TODAY})::int AS trees,
       (SELECT count(*) FROM plays WHERE finished_at IS NOT NULL AND ${DAY('finished_at')} = ${TODAY})::int AS plays,
-      (SELECT count(*) FROM events WHERE ${DAY('at')} = ${TODAY})::int AS events,
+      (SELECT count(*) FROM events WHERE at >= (${TODAY})::timestamp AT TIME ZONE 'Asia/Tashkent')::int AS events,
       (SELECT count(DISTINCT user_id) FROM events WHERE at > now() - interval '5 minutes')::int AS online`);
   const funnel = await one(`SELECT
       (SELECT count(*) FROM users)::int AS opened,
@@ -459,16 +466,18 @@ route('GET', '/api/admin/stats', async (req) => {
       (SELECT count(*) FROM users WHERE nudged_at IS NOT NULL)::int AS nudged,
       (SELECT count(*) FROM users u WHERE nudged_at IS NOT NULL AND EXISTS (SELECT 1 FROM trees t WHERE t.owner_id=u.id AND t.created_at > u.nudged_at))::int AS nudged_made_tree`);
   const langs = (await q('SELECT lang, count(*)::int AS n FROM users GROUP BY lang ORDER BY n DESC')).rows;
-  const days = (await q(`SELECT d::date AS d,
-      (SELECT count(*) FROM users WHERE ${DAY('created_at')} = d::date)::int AS users,
-      (SELECT count(*) FROM trees WHERE ${DAY('created_at')} = d::date)::int AS trees,
-      (SELECT count(*) FROM plays WHERE finished_at IS NOT NULL AND ${DAY('finished_at')} = d::date)::int AS plays
-    FROM generate_series(${TODAY} - 13, ${TODAY}, interval '1 day') AS d ORDER BY d`)).rows;
+  // one pass per table instead of fourteen
+  const days = (await q(`WITH d AS (SELECT generate_series(${TODAY} - 13, ${TODAY}, interval '1 day')::date AS d),
+      u AS (SELECT ${DAY('created_at')} AS d, count(*)::int n FROM users WHERE created_at > now() - interval '15 days' GROUP BY 1),
+      t AS (SELECT ${DAY('created_at')} AS d, count(*)::int n FROM trees WHERE created_at > now() - interval '15 days' GROUP BY 1),
+      p AS (SELECT ${DAY('finished_at')} AS d, count(*)::int n FROM plays WHERE finished_at > now() - interval '15 days' GROUP BY 1)
+    SELECT d.d, coalesce(u.n,0) AS users, coalesce(t.n,0) AS trees, coalesce(p.n,0) AS plays
+    FROM d LEFT JOIN u ON u.d=d.d LEFT JOIN t ON t.d=d.d LEFT JOIN p ON p.d=d.d ORDER BY d.d`)).rows;
   const top = (await q(`SELECT t.code, t.owner_name, t.owner_id, t.created_at, t.deleted_at IS NOT NULL AS deleted,
       count(p.id) FILTER (WHERE p.finished_at IS NOT NULL)::int AS players, count(p.wish)::int AS wishes
     FROM trees t LEFT JOIN plays p ON p.tree_id=t.id GROUP BY t.id ORDER BY players DESC, t.created_at DESC LIMIT 10`)).rows;
   return { totals, today, funnel, langs, days, top };
-});
+}
 
 route('GET', '/api/admin/events', async (req) => {
   await admin(req);
@@ -624,6 +633,10 @@ async function telegramPhoto(imageId, note) {
 
 // ── follow-up: friends who played but have no tree yet get one nudge to make their own ──
 const NUDGE_AFTER_MIN = Number(process.env.NUDGE_AFTER_MIN || 10);
+async function imageSweep() {
+  await q("UPDATE images SET data='\\x'::bytea WHERE id IN (SELECT id FROM images WHERE created_at < now() - interval '1 hour' AND octet_length(data) > 0 LIMIT 300)");
+}
+
 async function nudgeSweep() {
   const due = (await q(`SELECT DISTINCT ON (u.id) u.id, u.first_name, u.lang, p.score, t.owner_name, t.code
       FROM plays p JOIN users u ON u.id=p.user_id JOIN trees t ON t.id=p.tree_id
@@ -864,7 +877,7 @@ const server = http.createServer(async (req, res) => {
     const img = /^\/img\/([a-f0-9]{24})\.jpg$/.exec(url.pathname);
     if (req.method === 'GET' && img) {
       const r = await q('SELECT data FROM images WHERE id=$1', [img[1]]);
-      if (!r.rows[0]) { return send(res, 404, { error: 'not found' }); }
+      if (!r.rows[0] || !r.rows[0].data.length) { return send(res, 404, { error: 'not found' }); }
       const buf = r.rows[0].data;
       res.writeHead(200, { 'content-type': 'image/jpeg', 'content-length': buf.length, 'cache-control': 'public, max-age=86400' });
       return res.end(buf);
@@ -928,6 +941,7 @@ migrate().then(() => backfillShortCodes()).then(() => q("SELECT value FROM setti
   if (r.rows[0]) { STORAGE = r.rows[0].value.split(',').filter(Boolean); }
   server.listen(PORT, () => console.log(`archa listening on :${PORT} (${APP_URL})`));
   setInterval(() => nudgeSweep().catch((e) => console.warn('[nudge]', e.message)), 60 * 1000);
+  setInterval(() => imageSweep().catch((e) => console.warn('[images]', e.message)), 5 * 60 * 1000);
   // a restart mid-broadcast picks up where it stopped; nobody gets it twice
   q("SELECT id FROM broadcasts WHERE status='sending'").then((r) => r.rows.forEach((b) => runBroadcast(b.id).catch((e) => console.warn('[broadcast]', e.message))));
   setupBot().catch((e) => console.warn('[bot] setup', e.message));

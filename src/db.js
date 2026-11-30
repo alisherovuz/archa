@@ -4,8 +4,11 @@ const { Pool } = require('pg');
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   ssl: process.env.PGSSL === '1' ? { rejectUnauthorized: false } : undefined,
-  max: 10
+  max: 8, // the database allows 20 connections in total; leave room for admin tools
+  statement_timeout: 15000 // one slow query must never tie up the database for minutes
 });
+// a dropped connection (database restart) must not crash the app; the pool reconnects on its own
+pool.on('error', (e) => console.warn('[db] idle client error:', e.message));
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS users (
