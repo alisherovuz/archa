@@ -361,6 +361,7 @@ async function treeView(me, code) {
     tree: { code: t.code, short: t.short_code, ownerName: t.owner_name, lang: t.lang, questions: t.questions.map((x) => x.q), mine: isOwner ? t.questions.map((x) => x.a) : undefined },
     isOwner,
     link: deepLink(t.code),
+    webLink: `${APP_URL}/t/${t.code}`,
     you: mine ? { progress: mine.answers.length, answers: mine.answers, score: mine.score, finished: !!mine.finished_at, wish: mine.wish, reply: mine.reply, rank: meRow ? meRow.rank : null, rescored,
       // one retry, as long as they haven't looked at the owner's answers
       retried: mine.retried, canRetry: !!mine.finished_at && !mine.retried && !mine.revealed,
@@ -1038,6 +1039,9 @@ const server = http.createServer(async (req, res) => {
   res.gzipOk = /\bgzip\b/.test(String(req.headers['accept-encoding'] || ''));
   try {
     if (req.method === 'GET' && ASSETS.files.has(url.pathname)) { return assets.serve(req, res, ASSETS.files.get(url.pathname)); }
+    // short web link for Instagram's Link sticker (shows our name instead of T.ME), forwards to the tree in Telegram
+    const tl = req.method === 'GET' && /^\/t\/([A-Za-z0-9]{4,12})$/.exec(url.pathname);
+    if (tl) { res.writeHead(302, { location: deepLink(tl[1]), 'cache-control': 'public, max-age=3600' }); return res.end(); }
     if (req.method === 'GET' && url.pathname === '/health') { return send(res, 200, { ok: true }); }
     if (req.method === 'POST' && WEBHOOK_SECRET && url.pathname === `/bot/${WEBHOOK_SECRET}`) {
       if (req.headers['x-telegram-bot-api-secret-token'] !== WEBHOOK_SECRET) { return send(res, 403, { error: 'forbidden' }); }
