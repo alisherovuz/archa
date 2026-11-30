@@ -1032,9 +1032,10 @@ async function runBroadcast(id) {
     let lastId = -1, pauseUntil = 0;
     for (;;) {
       // the next 2,000 people, in id order, who haven't been sent this broadcast yet
-      const page = (await q(`SELECT u.id, u.lang FROM users u WHERE u.id > $2 AND u.can_notify AND ${AUDIENCES[b.audience] || 'FALSE'}
+      // only people who were already here when the broadcast started (it used to keep messaging every new arrival)
+      const page = (await q(`SELECT u.id, u.lang FROM users u WHERE u.id > $2 AND u.created_at <= $3 AND u.can_notify AND ${AUDIENCES[b.audience] || 'FALSE'}
                              AND NOT EXISTS (SELECT 1 FROM broadcast_sends s WHERE s.broadcast_id=$1 AND s.user_id=u.id)
-                             ORDER BY u.id LIMIT 2000`, [id, Math.max(lastId, 0)])).rows;
+                             ORDER BY u.id LIMIT 2000`, [id, Math.max(lastId, 0), b.created_at])).rows;
       if (!page.length) { break; }
       lastId = Number(page[page.length - 1].id);
       const queue = page.slice();
@@ -1149,7 +1150,7 @@ route('GET', '/api/admin/broadcast/:id/stats', async (req, m) => {
   bstatCache.set(id, c);
   const done = c.counts.sent + c.counts.failed, left = b.status === 'sending' ? Math.max(0, b.total - done) : 0;
   const perMin = c.counts.last_min;
-  return { ...b, ...c.counts, left, perMin, etaMin: left && perMin ? Math.ceil(left / perMin) : null, reasons: c.reasons, after: c.after, afterAgo: Math.round((Date.now() - c.afterAt) / 1000) };
+  return { ...b, ...c.counts, left: Math.max(0, left), perMin, etaMin: left && perMin ? Math.ceil(left / perMin) : null, reasons: c.reasons, after: c.after, afterAgo: Math.round((Date.now() - c.afterAt) / 1000) };
 });
 
 // ── bot webhook ──────────────────────────────────────────────────────────────
