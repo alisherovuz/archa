@@ -11,6 +11,8 @@ const QUESTIONS = require('../public/questions.js');
 
 const PORT = Number(process.env.PORT || 3000);
 const APP_URL = (process.env.APP_URL || `http://localhost:${PORT}`).replace(/\/$/, '');
+// short links people paste into Instagram's Link sticker (our own domain when set)
+const SHARE_URL = (process.env.SHARE_URL || APP_URL).replace(/\/+$/, '');
 let BOT_USERNAME = process.env.BOT_USERNAME || 'archa_bot';
 const APP_SHORT_NAME = process.env.APP_SHORT_NAME || 'archa';
 const WEBHOOK_SECRET = process.env.WEBHOOK_SECRET || '';
@@ -374,7 +376,7 @@ async function treeView(me, code) {
     tree: { code: t.code, short: t.short_code, ownerName: t.owner_name, lang: t.lang, questions: t.questions.map((x) => x.q), mine: isOwner ? t.questions.map((x) => x.a) : undefined },
     isOwner,
     link: deepLink(t.code),
-    webLink: `${APP_URL}/t/${t.code}`,
+    webLink: `${SHARE_URL}/t/${t.code}`,
     you: mine ? { progress: mine.answers.length, answers: mine.answers, score: mine.score, finished: !!mine.finished_at, wish: mine.wish, reply: mine.reply, rank: meRow ? meRow.rank : null, rescored,
       // one retry, as long as they haven't looked at the owner's answers
       retried: mine.retried, canRetry: !!mine.finished_at && !mine.retried && !mine.revealed,
