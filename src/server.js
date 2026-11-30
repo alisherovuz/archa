@@ -127,17 +127,23 @@ function shuffle(a) {
   return a;
 }
 
+// 5-digit codes (10000-99999) filled up around 90,000 trees; after a few misses a new tree gets a 6-digit one
+let fiveFull = false;
 async function newShortCode() {
-  for (let i = 0; i < 20; i++) {
-    const n = 10000 + crypto.randomInt(90000);
+  for (let i = 0; i < 8; i++) {
+    const six = fiveFull || i >= 2;
+    const n = six ? 100000 + crypto.randomInt(900000) : 10000 + crypto.randomInt(90000);
     const used = (await q('SELECT 1 FROM trees WHERE short_code=$1', [n])).rows[0];
     if (!used) { return n; }
+    if (!six && i === 1) { fiveFull = true; }
   }
   return null;
 }
+/** Gives codes to trees that missed one, a few hundred at a time, in the background (never before start-up). */
 async function backfillShortCodes() {
-  const rows = (await q('SELECT id FROM trees WHERE short_code IS NULL')).rows;
+  const rows = (await q('SELECT id FROM trees WHERE short_code IS NULL AND deleted_at IS NULL ORDER BY id DESC LIMIT 300')).rows;
   for (const r of rows) { const n = await newShortCode(); if (n) { await q('UPDATE trees SET short_code=$2 WHERE id=$1 AND short_code IS NULL', [r.id, n]).catch(() => {}); } }
+  if (rows.length) { console.log(`[codes] gave codes to ${rows.length} trees`); }
 }
 
 function newCode() {
@@ -1469,7 +1475,7 @@ async function onUpdate(u) {
     await tg.call('sendMessage', { chat_id: msg.chat.id, text: `Must-join is ON ✅ ${JOIN.title} (${JOIN.chat}).\nPeople must join it before making their own tree. Playing friends' trees stays open.\n/join off turns it off.` });
     return;
   }
-  const typed = /^\s*(\d{5})\s*$/.exec(msg.text) || /^\s*([A-Za-z0-9]{7})\s*$/.exec(msg.text);
+  const typed = /^\s*(\d{5,6})\s*$/.exec(msg.text) || /^\s*([A-Za-z0-9]{7})\s*$/.exec(msg.text);
   if (typed && !/^\//.test(msg.text)) {
     const tries = (codeTries.get(msg.from.id) || []).filter((x) => Date.now() - x < 3600000);
     tries.push(Date.now()); codeTries.set(msg.from.id, tries);
@@ -1478,8 +1484,8 @@ async function onUpdate(u) {
     const t = (await q(`SELECT code, owner_name FROM trees WHERE deleted_at IS NULL AND (short_code::text=$1 OR code=$1) LIMIT 1`, [typed[1]])).rows[0];
     log({ id: msg.from.id, name }, 'bot_code', t ? t.code : null, { typed: typed[1], found: !!t });
     if (t) { await tg.call('sendMessage', { chat_id: msg.chat.id, text: tx.startFriend(t.owner_name), reply_markup: { inline_keyboard: [[{ text: tx.play, web_app: { url: `${APP_URL}/?t=${t.code}` } }]] } }); }
-    else if (/^\d{5}$/.test(typed[1])) { await tg.call('sendMessage', { chat_id: msg.chat.id, text: tx.noCode }); }
-    if (t || /^\d{5}$/.test(typed[1])) { return; }
+    else if (/^\d{5,6}$/.test(typed[1])) { await tg.call('sendMessage', { chat_id: msg.chat.id, text: tx.noCode }); }
+    if (t || /^\d{5,6}$/.test(typed[1])) { return; }
   }
   const m = /^\/start(?:\s+([A-Za-z0-9]{4,12}))?/.exec(msg.text);
   log({ id: msg.from.id, name }, m ? 'bot_start' : 'bot_message', m && m[1] ? m[1] : null, m ? { username: msg.from.username || undefined } : { text: msg.text.slice(0, 200) });
@@ -1692,12 +1698,14 @@ async function setupBot() {
   }
 }
 
-migrate().then(() => backfillShortCodes()).then(() => q("SELECT value FROM settings WHERE key='storage_chat'")).then(async (r) => {
+migrate().then(() => q("SELECT value FROM settings WHERE key='storage_chat'")).then(async (r) => {
   // check the storage list before taking any traffic, so nothing is ever posted into a public channel
   if (r.rows[0]) { STORAGE = r.rows[0].value.split(',').filter(Boolean); await cleanStorage().catch((e) => console.warn('[storage]', e.message)); }
   const jr = (await q("SELECT value FROM settings WHERE key='join_channel'")).rows[0];
   if (jr) { try { JOIN = JSON.parse(jr.value); } catch (e) { JOIN = null; } }
   server.listen(PORT, () => console.log(`archa listening on :${PORT} (${APP_URL})`));
+  setTimeout(() => backfillShortCodes().catch((e) => console.warn('[codes]', e.message)), 60000);
+  setInterval(() => backfillShortCodes().catch((e) => console.warn('[codes]', e.message)), 15 * 60000);
   setInterval(() => nudgeSweep().catch((e) => console.warn('[nudge]', e.message)), 60 * 1000);
   setInterval(imageSweep, 5 * 60 * 1000);
   setInterval(() => flushEvents().catch((e) => console.warn('[log]', e.message)), 1000);
