@@ -101,7 +101,14 @@ function send(res, status, body, headers = {}) {
   let data = typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body);
   const h = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers };
   // big answers (a tree with its leaderboard) go compressed: a fraction of the bytes on mobile data
-  if (res.gzipOk && data.length > 1400) { data = zlib.gzipSync(data, { level: 4 }); h['content-encoding'] = 'gzip'; h.vary = 'accept-encoding'; }
+  // compression runs on a worker thread (gzipSync blocked every other request while it worked)
+  if (res.gzipOk && data.length > 1400) {
+    return zlib.gzip(data, { level: 4 }, (err, z) => {
+      if (!err) { h['content-encoding'] = 'gzip'; h.vary = 'accept-encoding'; }
+      if (res.headersSent) { return; }
+      res.writeHead(status, h); res.end(err ? data : z);
+    });
+  }
   res.writeHead(status, h);
   res.end(data);
 }
@@ -145,7 +152,8 @@ const WEB_COOKIE = 'archa_web';
 const WEB_KEY = crypto.createHash('sha256').update('archa-web|' + (process.env.BOT_TOKEN || 'dev')).digest();
 const webSig = (id) => crypto.createHmac('sha256', WEB_KEY).update(String(id)).digest('hex').slice(0, 32);
 const webNames = new Map(); // id → { name, lang }
-const webCookie = (id) => `${WEB_COOKIE}=${id}.${webSig(id)}; Path=/; Max-Age=${365 * 86400}; HttpOnly; Secure; SameSite=Lax`;
+const webCookie = (id) => [`${WEB_COOKIE}=${id}.${webSig(id)}; Path=/; Max-Age=${365 * 86400}; HttpOnly; Secure; SameSite=Lax`,
+  `archa_in=1; Path=/; Max-Age=${365 * 86400}; Secure; SameSite=Lax`]; // the page can read this one: skip the account check for new visitors
 // short-lived signed tokens for moving between Telegram and the web
 const hopSig = (s) => crypto.createHmac('sha256', WEB_KEY).update('hop|' + s).digest('hex').slice(0, 12);
 function hopToken(id) { const ts = Math.floor(Date.now() / 1000).toString(36); return `${Math.abs(id)}_${ts}_${hopSig(id + '|' + ts)}`; }
@@ -397,7 +405,8 @@ route('POST', '/api/me', async (req) => {
   if (u && u.fresh) { log(me, 'new_user', start, { username: me.username, premium: me.premium || undefined, via: me.web ? uaKind(req) : undefined }); }
   // a tree link: send the tree along, so the phone doesn't have to ask a second time
   const open = start ? await treeView(me, start).catch(() => null) : null;
-  return { user: { id: me.id, name: me.name, lang: u.lang, langSet: u.lang_set, canNotify: u.can_notify, web: !!me.web }, tree: t ? t.code : null, bot: BOT_USERNAME, link: me.web ? SHARE_URL : deepLink(), open, joinGate: !!JOIN && !me.web };
+  return { __cookie: me.web ? `archa_in=1; Path=/; Max-Age=${365 * 86400}; Secure; SameSite=Lax` : undefined,
+    user: { id: me.id, name: me.name, lang: u.lang, langSet: u.lang_set, canNotify: u.can_notify, web: !!me.web }, tree: t ? t.code : null, bot: BOT_USERNAME, link: me.web ? SHARE_URL : deepLink(), open, joinGate: !!JOIN && !me.web };
 });
 
 route('POST', '/api/lang', async (req) => {
@@ -497,6 +506,7 @@ async function treeView(me, code) {
   };
 }
 
+const webStarts = new Map(); // tree|ip|browser → times a new web player started there (last 24h)
 route('POST', '/api/trees/:code/start', async (req, m) => {
   const me = await auth(req);
   const t = await getTree(m.code);
@@ -506,6 +516,18 @@ route('POST', '/api/trees/:code/start', async (req, m) => {
     const g = (await q(`SELECT EXISTS (SELECT 1 FROM plays WHERE tree_id=$1 AND user_id=$2) AS here,
                                EXISTS (SELECT 1 FROM plays WHERE user_id=$2 AND finished_at IS NOT NULL) AS played`, [t.id, me.id])).rows[0];
     if (!g.here && g.played && !(await joinCheck(me)).ok) { throw new HttpError(428, 'join the channel first'); }
+  }
+  if (me.web) {
+    const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+    // connection + exact browser string (Instagram's includes phone model and app build): mobile networks share one
+    // address among many people, so the address alone would block real friends
+    const k = t.id + '|' + ip + '|' + crypto.createHash('md5').update(String(req.headers['user-agent'] || '')).digest('hex').slice(0, 12), list = (webStarts.get(k) || []).filter((x) => Date.now() - x < 86400000);
+    const has = (await q('SELECT 1 FROM plays WHERE tree_id=$1 AND user_id=$2', [t.id, me.id])).rows[0];
+    if (!has) {
+      if (list.length >= 6) { throw new HttpError(429, 'too many players from this device'); }
+      list.push(Date.now()); webStarts.set(k, list);
+      if (webStarts.size > 100000) { webStarts.clear(); }
+    }
   }
   // every friend gets the questions in their own order, so "press the 2nd button on question 3" can't be passed around
   const order = shuffle([...Array(t.questions.length).keys()]);
@@ -1118,6 +1140,7 @@ async function onMyChatMember(c) {
   }
 }
 
+const codeTries = new Map(); // telegram id → times a tree code was typed (last hour)
 async function onUpdate(u) {
   if (u.my_chat_member) { return onMyChatMember(u.my_chat_member); }
   if (u.callback_query) { return onCallback(u.callback_query); }
@@ -1165,6 +1188,10 @@ async function onUpdate(u) {
   }
   const typed = /^\s*(\d{5})\s*$/.exec(msg.text) || /^\s*([A-Za-z0-9]{7})\s*$/.exec(msg.text);
   if (typed && !/^\//.test(msg.text)) {
+    const tries = (codeTries.get(msg.from.id) || []).filter((x) => Date.now() - x < 3600000);
+    tries.push(Date.now()); codeTries.set(msg.from.id, tries);
+    if (codeTries.size > 50000) { codeTries.clear(); }
+    if (tries.length > 10) { await tg.call('sendMessage', { chat_id: msg.chat.id, text: tx.noCode }); return; }
     const t = (await q(`SELECT code, owner_name FROM trees WHERE deleted_at IS NULL AND (short_code::text=$1 OR code=$1) LIMIT 1`, [typed[1]])).rows[0];
     log({ id: msg.from.id, name }, 'bot_code', t ? t.code : null, { typed: typed[1], found: !!t });
     if (t) { await tg.call('sendMessage', { chat_id: msg.chat.id, text: tx.startFriend(t.owner_name), reply_markup: { inline_keyboard: [[{ text: tx.play, web_app: { url: `${APP_URL}/?t=${t.code}` } }]] } }); }
@@ -1197,8 +1224,24 @@ function serveStatic(req, res, pathname) {
 }
 
 const ASSETS = assets.build(PUBLIC);
+// ── health numbers in the log every minute: how long requests wait, and the slowest ones
+// (event-loop lag = everything waits behind one busy task; slow requests = which ones)
+const health = { lag: 0, slow: 0, worst: 0, worstPath: '', reqs: 0 };
+let lagAt = Date.now();
+setInterval(() => { const d = Date.now() - lagAt - 500; if (d > health.lag) { health.lag = d; } lagAt = Date.now(); }, 500).unref();
+setInterval(() => {
+  if (health.reqs) { console.log(`[health] ${health.reqs} req/min · max wait ${health.lag}ms · ${health.slow} slower than 2s · slowest ${health.worst}ms ${health.worstPath}`); }
+  Object.assign(health, { lag: 0, slow: 0, worst: 0, worstPath: '', reqs: 0 });
+}, 60000).unref();
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
+  const t0 = Date.now(); health.reqs++;
+  res.on('finish', () => {
+    const ms = Date.now() - t0;
+    if (ms > 2000) { health.slow++; }
+    if (ms > health.worst) { health.worst = ms; health.worstPath = req.method + ' ' + url.pathname.replace(/[A-Za-z0-9]{6,}/g, ':x'); }
+  });
   res.gzipOk = /\bgzip\b/.test(String(req.headers['accept-encoding'] || ''));
   try {
     if (req.method === 'GET' && ASSETS.files.has(url.pathname)) { return assets.serve(req, res, ASSETS.files.get(url.pathname)); }
@@ -1208,9 +1251,22 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=3600' });
       return res.end(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Instagram Story</title>
 <style>body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#0b1a33;color:#fff;font:700 17px system-ui;text-align:center;padding:24px}
-a{display:block;width:100%;max-width:340px;padding:16px;border-radius:16px;color:#fff;text-decoration:none;background:linear-gradient(90deg,#feda75,#fa7e1e,#d62976)}</style>
-<div style="font-size:54px">📸</div><a href="instagram://story-camera">Instagram Story ochish</a>
-<script>location.href='instagram://story-camera'</script>`);
+a{display:block;width:100%;max-width:340px;padding:16px;border-radius:16px;color:#fff;text-decoration:none;background:linear-gradient(90deg,#feda75,#fa7e1e,#d62976)}
+#alt{display:none;opacity:.85;max-width:340px;line-height:1.4}#alt a{background:none;padding:6px;text-decoration:underline}</style>
+<div style="font-size:54px">📸</div><a id="go" href="instagram://story-camera"></a><p id="alt"></p>
+<script>
+var l=(navigator.language||'').toLowerCase(),T=l.indexOf('ru')===0?['Открыть сторис Instagram','Instagram не открылся? Открой его сам: + → История.','Открыть сайт Instagram']
+ :l.indexOf('uz')===0||!/^en/.test(l)?['Instagram Story ochish',"Instagram ochilmadimi? O'zingiz oching: + → Story.",'Instagram saytini ochish']
+ :['Open Instagram Story','Instagram did not open? Open it yourself: + → Story.','Open the Instagram website'];
+document.getElementById('go').textContent=T[0];
+var a=document.getElementById('alt');a.innerHTML=T[1]+'<br><a href="https://www.instagram.com/">'+T[2]+'</a>';
+setTimeout(function(){a.style.display='block'},1500);
+location.href='instagram://story-camera';
+</script>`);
+    }
+    if (req.method === 'GET' && url.pathname === '/robots.txt') {
+      res.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'public, max-age=86400' });
+      return res.end('User-agent: *\nDisallow: /admin\nDisallow: /api/\nAllow: /\n');
     }
     // the app opened in a normal browser forwards here: straight into the bot (on a tree if one was given)
     if (req.method === 'GET' && url.pathname === '/go') {
@@ -1228,8 +1284,20 @@ a{display:block;width:100%;max-width:340px;padding:16px;border-radius:16px;color
       res.writeHead(302, { location: t ? `/?t=${t.code}` : '/', 'set-cookie': webCookie(id), 'cache-control': 'no-store' }); return res.end();
     }
     const tl = req.method === 'GET' && /^\/t\/([A-Za-z0-9]{4,12})$/.exec(url.pathname);
-    // a story link: the game opens right here in the browser (Instagram's own browser included)
-    if (tl) { res.writeHead(302, { location: `/?t=${tl[1]}`, 'cache-control': 'public, max-age=3600' }); return res.end(); }
+    // a story link: the game opens right here in the browser (Instagram's own browser included);
+    // link-preview robots (Telegram, WhatsApp, Instagram DMs) get a page with the tree owner's name
+    if (tl) {
+      const bot = /bot|facebookexternalhit|WhatsApp|TelegramBot|Twitterbot|Slackbot|Discordbot|preview|crawler|spider/i.test(String(req.headers['user-agent'] || ''));
+      if (!bot) { res.writeHead(302, { location: `/?t=${tl[1]}`, 'cache-control': 'public, max-age=3600' }); return res.end(); }
+      const tr = await getTree(tl[1]).catch(() => null);
+      const name = tr ? String(tr.owner_name).replace(/[<>&"]/g, '') : '';
+      const title = tr ? `${name}ning archasi 🎄` : 'Archa 🎄';
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=600' });
+      return res.end(`<!doctype html><meta charset="utf-8"><title>${title}</title>
+<meta property="og:title" content="${title}"><meta property="og:description" content="Mening archamda sening joying qayerda? 10 ta savol, kim meni yaxshiroq bilsa, o'sha tepada.">
+<meta property="og:url" content="${SHARE_URL}/t/${tl[1]}"><meta property="og:site_name" content="Archa"><meta name="twitter:card" content="summary">
+<meta http-equiv="refresh" content="0;url=/?t=${tl[1]}">`);
+    }
     if (req.method === 'GET' && url.pathname === '/health') { return send(res, 200, { ok: true }); }
     if (req.method === 'POST' && WEBHOOK_SECRET && url.pathname === `/bot/${WEBHOOK_SECRET}`) {
       if (req.headers['x-telegram-bot-api-secret-token'] !== WEBHOOK_SECRET) { return send(res, 403, { error: 'forbidden' }); }

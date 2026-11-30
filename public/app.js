@@ -140,7 +140,7 @@
     var p = frame('home', { hero: t('home.title') });
     tree.lightAll(140); setTimeout(function () { tree.star(true); }, 1500);
     p.innerHTML = '<p class="sub">' + t('home.sub') + '</p>' +
-      '<button class="btn" id="go">' + t('home.cta') + '</button><p class="small">' + t('home.time') + '<br>' + t('trust') + '</p>' +
+      '<button class="btn" id="go">' + t('home.cta') + '</button><p class="small">' + t('home.time') + '<br>' + t(me && me.joinGate ? 'trust.gate' : 'trust') + '</p>' +
       '<div class="steps">' + [1, 2, 3].map(function (i) { return '<div class="step"><i>' + i + '</i><div><b>' + t('s' + i) + '</b><span>' + t('s' + i + 'd') + '</span></div></div>'; }).join('') + '</div>' +
       (window.ARCHA_DEMO ? '<button class="link" id="demoFriend">' + ({ uz: 'Do\'st sifatida o\'ynab ko\'rish →', ru: 'Попробовать как друг →', en: 'Try it as a friend →' })[I18N.get()] + '</button>' : '');
     $('#go').onclick = function () { S.unlock(); S.tap(); haptic(); createName(); };
@@ -380,7 +380,7 @@
       if ($('#onweb')) { $('#onweb').onclick = function () { S.tap(); http('POST', '/api/web/link').then(function (r) { tg.openLink(r.url); }).catch(fail); }; }
       $('#insta').onclick = function () { S.tap(); haptic(); instaShare(d, this); };
       // in a browser the share list only opens if it follows the tap right away: get the picture ready now
-      if (!tg) { setTimeout(function () { storyFile(d).catch(function () {}); }, 1200); }
+      setTimeout(function () { storyFile(d).catch(function () {}); }, 300);
       $('#copy').onclick = function () { copyLink(d.link); };
       $('#down').onclick = function () { confirmDown(code); };
       if (fresh) { setTimeout(function () { freshShare(d); }, 900); }
@@ -454,17 +454,21 @@
     var copied = silentCopy(link);
     if (btn) { btn.disabled = true; }
     api.event('insta', d.tree.code);
+    var done = function () { if (btn) { btn.disabled = false; } };
     storyFile(d).then(function (got) {
-      var img = got.img, file = got.file;
+      done();
+      var file = got.file;
       if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
-        // the phone's own share sheet: Instagram → Stories opens the story editor with the picture
-        // an empty title is what makes Instagram offer Stories (with no title it only offers Reels)
-        return navigator.share({ files: [file], title: '' }).then(function () { instaSteps(d, copied, file); }, function () { instaSteps(d, copied, file); });
+        // the phone's own share list (an empty title is what makes Instagram offer Stories)
+        return navigator.share({ files: [file], title: '' }).then(function () { instaSteps(d, copied, file); }, function () { noShare(d, got, copied); });
       }
-      if (!tg) { return shotView(d, img, copied); } // a browser that can't share or save pictures: screenshot
-      saveImage(img.path || img.url);
-      instaSteps(d, copied, null);
-    }).catch(fail).then(function () { if (btn) { btn.disabled = false; } });
+      noShare(d, got, copied);
+    }).catch(function (e) { done(); fail(e); });
+  }
+  /** No share list, or it was closed: in a browser show the picture for a screenshot; in Telegram save it. */
+  function noShare(d, got, copied) {
+    if (!tg) { return shotView(d, { path: got.dataUrl }, copied); }
+    cardFor(d, 'ig').then(function (img) { saveImage(img.url); instaSteps(d, copied, null); }).catch(function () { shotView(d, { path: got.dataUrl }, copied); });
   }
   /** Story picture full screen, made for a screenshot: the hints fade away so the screenshot is clean,
    *  a tap brings them back. Works in every browser, including Instagram's own (which can't save pictures). */
@@ -481,15 +485,16 @@
     $('#shx', v).onclick = function () { v.remove(); };
     api.event('insta_shot', d.tree.code);
   }
-  /** The Story picture as a file, made once and kept, so the share list opens the moment the button is tapped. */
+  /** The Instagram Story picture, made on the phone (no upload) once per tree state and kept,
+   *  so the share list opens the moment the button is tapped (iOS refuses a share that comes late). */
   function storyFile(d) {
-    var key = 'file' + d.tree.code + ':' + d.board.length;
+    var key = 'ig' + d.tree.code + ':' + d.board.length;
     if (!cardCache[key]) {
-      cardCache[key] = cardFor(d, true).then(function (img) {
-        // same-site address: a page on archa.site can't download from the Telegram address
-        return fetch(img.path || img.url).then(function (r) { return r.blob(); }).then(function (blob) {
-          return { img: img, file: typeof File === 'function' ? new File([blob], 'archa-story.jpg', { type: 'image/jpeg' }) : null };
-        }, function () { return { img: img, file: null }; });
+      cardCache[key] = renderCard(d, 'ig').then(function (dataUrl) {
+        var bin = atob(dataUrl.split(',')[1]), arr = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) { arr[i] = bin.charCodeAt(i); }
+        var file = typeof File === 'function' ? new File([arr], 'archa-story.jpg', { type: 'image/jpeg' }) : null;
+        return { dataUrl: dataUrl, file: file };
       });
       cardCache[key].catch(function () { delete cardCache[key]; });
     }
@@ -543,18 +548,20 @@
 
   // ── sharing: a picture card → Telegram's share sheet / Stories ─────────────
   function cardFor(d, story) {
-    var key = 'v3' + (story ? 's' : 'p') + d.tree.code + ':' + d.board.length;
+    var key = 'v3' + (story === 'ig' ? 'i' : story ? 's' : 'p') + d.tree.code + ':' + d.board.length;
     if (cardCache[key]) { return Promise.resolve(cardCache[key]); }
     return renderCard(d, story).then(function (data) { return api.image(data); }).then(function (img) { cardCache[key] = img; return img; });
   }
 
   /** The share / Story picture. No friends' names: it can be seen by anyone, so baubles stay plain glass. */
   function renderCard(d, story) {
+    var ig = story === 'ig';
     var Wc = 1080, Hc = story ? 1920 : 1350, F = 'Nunito, system-ui, sans-serif';
     var svg = tree.svg.cloneNode(true);
     svg.querySelectorAll('.xfx, .xname, .xball-ring').forEach(function (n) { n.remove(); });
     svg.setAttribute('viewBox', '0 0 ' + ArchaTree.W + ' ' + ArchaTree.H);
-    var L = story ? { pill: 150, title: 290, sub: 370, top: 430, th: 1080, stat: 1610, cta: 1700, foot: 1872 }
+    var L = ig ? { pill: 300, title: 425, sub: 497, top: 540, th: 800, stat: 1398, cta: 0, link: 1476, foot: 1578 }
+          : story ? { pill: 150, title: 290, sub: 370, top: 430, th: 1080, stat: 1610, cta: 1700, foot: 1872 }
                   : { pill: 0, title: 118, sub: 190, top: 232, th: 900, stat: 1218, cta: 0, foot: 1306 };
     var th = L.th, tw = th * ArchaTree.W / ArchaTree.H;
     svg.setAttribute('width', tw); svg.setAttribute('height', th);
@@ -590,7 +597,14 @@
         x.drawImage(img, (Wc - tw) / 2, L.top, tw, th);
         x.fillStyle = '#fff'; x.font = '900 ' + (story ? 50 : 44) + 'px ' + F;
         x.fillText(n ? t('story.count', { c: n }) : t('story.empty'), Wc / 2, L.stat, Wc - 90);
-        var web = me.user && me.user.web, bot = web ? 'archa.site' : '@' + (me.bot || 'archa_ai');
+        var web = me.user && me.user.web, bot = web || ig ? 'archa.site' : '@' + (me.bot || 'archa_ai');
+        if (L.link) {
+          // the spot for Instagram's Link sticker (the sticker covers it)
+          pill(Wc / 2, L.link, 660, 116, 'rgba(255,255,255,.07)', 'rgba(255,201,60,.8)', [16, 12]);
+          x.fillStyle = '#ffc93c'; x.font = '900 42px ' + F; x.fillText(t('story.linkHere'), Wc / 2, L.link + 15);
+          x.fillStyle = 'rgba(255,255,255,.6)'; x.font = '800 32px ' + F; x.fillText('archa.site', Wc / 2, L.foot);
+          return resolve(c.toDataURL('image/jpeg', .82));
+        }
         if (L.cta && d.tree.short && !web) {
           pill(Wc / 2, L.cta + 60, 700, 150, 'rgba(255,255,255,.08)', 'rgba(255,201,60,.7)', [14, 12]);
           x.fillStyle = 'rgba(255,255,255,.85)'; x.font = '800 36px ' + F; x.fillText(t('story.codeHow', { bot: bot }), Wc / 2, L.cta + 40);
@@ -698,7 +712,7 @@
       '<p class="sub">' + t('friend.sub', { n: esc(d.tree.ownerName) }) + '</p>' +
       '<p class="top-holder">' + (top ? t('friend.top', { p: esc(top.name) }) : t('friend.nobody')) + '</p>' +
       (me.user.anon ? '<input class="input" id="fn" maxlength="24" autocomplete="given-name" enterkeyhint="go" placeholder="' + esc(t('web.name')) + '"><div style="height:12px"></div>' : '') +
-      '<button class="btn" id="go">' + t('friend.start') + '</button><p class="small">' + t('trust') + '</p>';
+      '<button class="btn" id="go">' + t('friend.start') + '</button><p class="small">' + t(me && me.joinGate ? 'trust.gate' : 'trust') + '</p>';
     // begin is kept as a function (not looked up through the button), so it can run again after joining
     // the channel even if the screen has changed in the meantime (that lookup used to fail and freeze the app)
     var begin = function () {
@@ -712,7 +726,7 @@
       api.start(d.tree.code).then(function (s) {
         if (s.finished) { return openTree(d.tree.code); }
         friendQuiz(d, s.questions, s.progress, s.score);
-      }).catch(function (e) { if (e.status === 403) { return ownerView(d.tree.code); } if (needJoin(e, begin)) { return; } fail(e); });
+      }).catch(function (e) { if (e.status === 403) { return ownerView(d.tree.code); } if (e.status === 429) { return toast(t('web.limit')); } if (needJoin(e, begin)) { return; } fail(e); });
     };
     $('#go').onclick = begin;
     if ($('#fn')) { $('#fn').onkeydown = function (e) { if (e.key === 'Enter') { begin(); } }; }
@@ -948,6 +962,12 @@
       if (!m.user.langSet) { return langPicker(go); }
       go();
     }
+    var known = /(?:^|;\s*)archa_in=1/.test(document.cookie);
+    if (!tg && !known && !window.ARCHA_DEMO && !new URLSearchParams(location.search).get('dev')) {
+      webHello();
+      api.me(param).then(function (m) { me = m; I18N.set(m.user.lang); start(m); }).catch(function () {});
+      return;
+    }
     boot2().catch(function (e) {
       if (e.status === 401 && !tg) { return webHello(); }
       I18N.set('uz');
@@ -961,7 +981,7 @@
       me = { user: { name: '', lang: I18N.get(), langSet: true, web: true, anon: true }, tree: null, bot: 'archa_ai', link: location.origin };
       if (param && /^[A-Za-z0-9]{4,12}$/.test(param)) {
         app.innerHTML = '<div class="loading">' + t('loading') + '</div>';
-        return api.peek(param).then(function (d) { I18N.set(d.tree.lang); me.user.lang = d.tree.lang; friendInvite(d); }).catch(function () { home(); });
+        return api.peek(param).then(function (d) { I18N.set(d.tree.lang); me.user.lang = d.tree.lang; friendInvite(d); }).catch(function (e) { if (e && e.status === 404) { return notFound(); } home(); });
       }
       home();
     }

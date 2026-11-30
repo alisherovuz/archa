@@ -286,3 +286,10 @@ body.web-admin .adm { max-width: 1100px; margin: 0 auto; }
 .shot-bar { position: absolute; left: 16px; right: 16px; bottom: max(18px, env(safe-area-inset-bottom)); transition: opacity .35s; }
 .shot-bar .link { color: #fff; }
 .shot.clean .shot-hint, .shot.clean .shot-bar { opacity: 0; pointer-events: none; }
+
+/* a button that is waiting for the server shows a small spinner instead of just turning grey */
+.btn:disabled { position: relative; color: transparent !important; }
+.btn:disabled::after { content: ''; position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%;
+  border: 3px solid rgba(0,0,0,.18); border-top-color: rgba(0,0,0,.55); animation: btnspin .7s linear infinite; }
+.btn.insta:disabled::after, .btn.green:disabled::after { border-color: rgba(255,255,255,.35); border-top-color: #fff; }
+@keyframes btnspin { to { transform: rotate(360deg); } }

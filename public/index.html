@@ -7,7 +7,14 @@
   <title>Archa 🎄 — Mening archamda sening joying qayerda?</title>
   <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
-  <script src="https://telegram.org/js/telegram-web-app.js?59"></script>
+  <script>
+    // Telegram's helper script only inside Telegram: on archa.site it isn't needed and made the page wait for telegram.org
+    (function () {
+      var inTg = /tgWebApp/.test(location.hash) || !!window.TelegramWebviewProxy || !!window.external && 'notify' in window.external;
+      try { inTg = inTg || !!sessionStorage.getItem('__telegram__initParams'); } catch (e) {}
+      if (inTg) { document.write('<script src="https://telegram.org/js/telegram-web-app.js?59"><\/script>'); }
+    })();
+  </script>
   <link rel="icon" href="logo.svg" type="image/svg+xml">
   <link rel="stylesheet" href="app.css">
 </head>
@@ -19,7 +26,6 @@
   <script src="i18n.js"></script>
   <script src="sound.js"></script>
   <script src="tree.js"></script>
-  <script src="admin.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

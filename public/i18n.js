@@ -8,7 +8,7 @@
       's1': 'Archangni bezat', 's1d': '10 ta savol. Har bir javob bitta bezak bo\'lib osiladi.',
       's2': 'Do\'stlarga tashla', 's2d': 'Guruh, kanal, story. Qayerga xohlasang.',
       's3': 'Kim tepada?', 's3d': 'Nechta to\'g\'ri topsa, o\'yinchog\'i shuncha balandda. 10/10 yulduzning tagida turadi.',
-      'tgl.title': 'Telegram', 'tgl.sub': 'Telegramda archang bo\'lsa, kir: o\'sha archa shu yerda ochiladi. Bu yerda qilganlaring ham saqlanadi.', 'tgl.login': 'Telegram bilan kirish', 'tgl.open': 'Telegramda ochish', 'tgl.have': 'Telegramda archang bormi? Kirish →', 'tgl.done': '✅ Kirdingiz', 'insta.shotHint': '📸 Skrinshot qiling', 'insta.shotDone': 'Skrinshot qildim ✓', 'insta.shot1': 'Instagram → yangi Story → skrinshotni tanla (eng birinchisi)', 'web.share': 'Boshqa joylarga yuborish', 'web.hi': 'Salom! 🎄', 'web.name': 'Ismingiz', 'name.label': 'Archangda qanday ism tursin?', 'name.next': 'Davom',
+      'tgl.title': 'Telegram', 'tgl.sub': 'Telegramda archang bo\'lsa, kir: o\'sha archa shu yerda ochiladi. Bu yerda qilganlaring ham saqlanadi.', 'tgl.login': 'Telegram bilan kirish', 'tgl.open': 'Telegramda ochish', 'tgl.have': 'Telegramda archang bormi? Kirish →', 'tgl.done': '✅ Kirdingiz', 'insta.shotHint': '📸 Skrinshot qiling', 'insta.shotDone': 'Skrinshot qildim ✓', 'insta.shot1': 'Instagram → yangi Story → skrinshotni tanla (eng birinchisi)', 'web.share': 'Boshqa joylarga yuborish', 'story.linkHere': '🔗 Havola shu yerda', 'web.hi': 'Salom! 🎄', 'web.name': 'Ismingiz', 'name.label': 'Archangda qanday ism tursin?', 'name.next': 'Davom',
       'create.badge': 'BEZAK {i}/10', 'create.hint': 'Rostini ayt. Do\'stlaring topishi kerak ;)', 'create.swap': 'Boshqa savol',
       'create.done': 'Archa tayyor.', 'create.done2': 'Faqat do\'stlar yetishmayapti ;)',
       'owner.title': '{n}ning archasi', 'owner.empty': 'Hozircha bo\'sh. Havolani tashla, archang to\'lsin.',
@@ -42,7 +42,7 @@
       'retry.btn': '🔁 Yana bir urinish', 'retry.sub': 'Bitta imkoniyat. Yangi natija eskisining o\'rniga yoziladi.',
       'challenge.btn': 'Do\'stlarimni sinash', 'challenge.sub': 'Do\'stlaring {n}ni sendan yaxshiroq biladimi? ;)', 'challenge.text': '{n}ning archasida {s}/10 topdim. Sen uni mendan yaxshiroq bilasanmi? ;)',
       'reply.ph': '{n}ga javob yoz…', 'reply.again': 'Yana yozish mumkin, eskisi almashadi', 'reply.send': 'Javob yuborish', 'reply.sent': 'Javobing yuborildi', 'reply.stored': 'Saqlandi. Archani ochganda ko\'radi', 'reply.from': '{n} javobi:',
-      'trust': '🔒 Bepul. Obuna ham, ro\'yxatdan o\'tish ham shart emas.',
+      'trust': '🔒 Bepul. Obuna ham, ro\'yxatdan o\'tish ham shart emas.', 'trust.gate': '🔒 Bepul. Ro\'yxatdan o\'tish shart emas.', 'web.limit': 'Bu archada shu qurilmadan juda ko\'p o\'ynaldi. Telegram orqali kiring ✈️',
       'demo': 'Demo rejim, Telegram\'dan tashqarida', 'shareFallback': 'Havola nusxalandi. Do\'stlaringga tashla.'
     },
     ru: {
@@ -52,7 +52,7 @@
       's1': 'Наряди ёлку', 's1d': '10 вопросов. Каждый ответ становится игрушкой.',
       's2': 'Кинь друзьям', 's2d': 'Группа, канал, сторис. Куда хочешь.',
       's3': 'Кто наверху?', 's3d': 'Сколько угадал, на такой ветке и шарик. 10/10 висит под звездой.',
-      'tgl.title': 'Telegram', 'tgl.sub': 'Если у тебя есть ёлка в Telegram, войди: она откроется здесь. Всё, что ты сделал здесь, тоже сохранится.', 'tgl.login': 'Войти через Telegram', 'tgl.open': 'Открыть в Telegram', 'tgl.have': 'Есть ёлка в Telegram? Войти →', 'tgl.done': '✅ Готово', 'insta.shotHint': '📸 Сделай скриншот', 'insta.shotDone': 'Скриншот готов ✓', 'insta.shot1': 'Instagram → новая история → выбери скриншот (он первый)', 'web.share': 'Отправить в другие места', 'web.hi': 'Привет! 🎄', 'web.name': 'Твоё имя', 'name.label': 'Какое имя будет на ёлке?', 'name.next': 'Дальше',
+      'tgl.title': 'Telegram', 'tgl.sub': 'Если у тебя есть ёлка в Telegram, войди: она откроется здесь. Всё, что ты сделал здесь, тоже сохранится.', 'tgl.login': 'Войти через Telegram', 'tgl.open': 'Открыть в Telegram', 'tgl.have': 'Есть ёлка в Telegram? Войти →', 'tgl.done': '✅ Готово', 'insta.shotHint': '📸 Сделай скриншот', 'insta.shotDone': 'Скриншот готов ✓', 'insta.shot1': 'Instagram → новая история → выбери скриншот (он первый)', 'web.share': 'Отправить в другие места', 'story.linkHere': '🔗 Ссылка здесь', 'web.hi': 'Привет! 🎄', 'web.name': 'Твоё имя', 'name.label': 'Какое имя будет на ёлке?', 'name.next': 'Дальше',
       'create.badge': 'ИГРУШКА {i}/10', 'create.hint': 'Отвечай честно. Друзьям же угадывать ;)', 'create.swap': 'Другой вопрос',
       'create.done': 'Ёлка готова.', 'create.done2': 'Не хватает только друзей ;)',
       'owner.title': 'Ёлка {n}', 'owner.empty': 'Пока пусто. Кинь ссылку, и ёлка заполнится.',
@@ -86,7 +86,7 @@
       'retry.btn': '🔁 Ещё одна попытка', 'retry.sub': 'Всего одна. Новый результат заменит старый.',
       'challenge.btn': 'Проверить друзей', 'challenge.sub': 'А твои друзья знают {n} лучше тебя? ;)', 'challenge.text': 'Я угадал(а) {s}/10 на ёлке {n}. А ты знаешь {n} лучше меня? ;)',
       'reply.ph': 'Ответь {n}…', 'reply.again': 'Можно написать заново, старый ответ заменится', 'reply.send': 'Ответить', 'reply.sent': 'Ответ отправлен', 'reply.stored': 'Сохранено. Увидит, когда откроет ёлку', 'reply.from': 'Ответ {n}:',
-      'trust': '🔒 Бесплатно. Без подписок и регистрации.',
+      'trust': '🔒 Бесплатно. Без подписок и регистрации.', 'trust.gate': '🔒 Бесплатно. Без регистрации.', 'web.limit': 'С этого устройства на этой ёлке играли слишком много раз. Войди через Telegram ✈️',
       'demo': 'Демо-режим, вне Telegram', 'shareFallback': 'Ссылка скопирована. Кинь друзьям.'
     },
     en: {
@@ -96,7 +96,7 @@
       's1': 'decorate your tree', 's1d': '10 questions. each answer hangs a decoration.',
       's2': 'send it to friends', 's2d': 'a group, a channel, your story. wherever.',
       's3': 'who\'s on top?', 's3d': 'each right answer is one branch higher. 10/10 hangs under the star.',
-      'tgl.title': 'Telegram', 'tgl.sub': 'have a tree in Telegram? log in and it opens right here. what you did here is kept too.', 'tgl.login': 'Log in with Telegram', 'tgl.open': 'Open in Telegram', 'tgl.have': 'have a tree in Telegram? log in →', 'tgl.done': '✅ logged in', 'insta.shotHint': '📸 take a screenshot', 'insta.shotDone': 'screenshot taken ✓', 'insta.shot1': 'Instagram → new story → pick the screenshot (it is the first one)', 'web.share': 'send it somewhere else', 'web.hi': 'hi! 🎄', 'web.name': 'your name', 'name.label': 'what name goes on your tree?', 'name.next': 'Next',
+      'tgl.title': 'Telegram', 'tgl.sub': 'have a tree in Telegram? log in and it opens right here. what you did here is kept too.', 'tgl.login': 'Log in with Telegram', 'tgl.open': 'Open in Telegram', 'tgl.have': 'have a tree in Telegram? log in →', 'tgl.done': '✅ logged in', 'insta.shotHint': '📸 take a screenshot', 'insta.shotDone': 'screenshot taken ✓', 'insta.shot1': 'Instagram → new story → pick the screenshot (it is the first one)', 'web.share': 'send it somewhere else', 'story.linkHere': '🔗 link goes here', 'web.hi': 'hi! 🎄', 'web.name': 'your name', 'name.label': 'what name goes on your tree?', 'name.next': 'Next',
       'create.badge': 'DECORATION {i}/10', 'create.hint': 'be honest. your friends have to guess ;)', 'create.swap': 'Another question',
       'create.done': 'tree\'s ready.', 'create.done2': 'it just needs friends ;)',
       'owner.title': '{n}\'s tree', 'owner.empty': 'empty for now. send the link and watch it fill up.',
@@ -130,7 +130,7 @@
       'retry.btn': '🔁 One more try', 'retry.sub': 'just one. your new score replaces the old one.',
       'challenge.btn': 'Challenge my friends', 'challenge.sub': 'do your friends know {n} better than you? ;)', 'challenge.text': 'i got {s}/10 on {n}\'s tree. think you know them better? ;)',
       'reply.ph': 'reply to {n}…', 'reply.again': 'write again to replace your reply', 'reply.send': 'Send reply', 'reply.sent': 'reply sent', 'reply.stored': 'saved. they\'ll see it when they open the tree', 'reply.from': '{n} replied:',
-      'trust': '🔒 free. no subscription, no sign-up.',
+      'trust': '🔒 free. no subscription, no sign-up.', 'trust.gate': '🔒 free. no sign-up.', 'web.limit': 'too many games on this tree from this device. log in with Telegram ✈️',
       'demo': 'demo mode, outside Telegram', 'shareFallback': 'link copied. send it to your friends.'
     }
   };
