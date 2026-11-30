@@ -1201,7 +1201,38 @@ async function addStorage(id, adminId, title) {
 
 
 // ── tabriknoma in the bot chat: name → design → font → the card as a photo, with buttons to change it ──
-const Cards = require('./cards');
+// card pictures are drawn in a worker thread; the canvas library never runs on the main server thread
+const Art = require('../public/cardart.js');
+const { Worker } = require('worker_threads');
+let cardW = null, cardJobs = new Map(), cardSeq = 0, cardReady = false;
+function cardWorker() {
+  if (cardW) { return cardW; }
+  cardW = new Worker(require('path').join(__dirname, 'cardworker.js'));
+  cardW.on('message', (m) => {
+    if ('ready' in m) { cardReady = m.ready; if (!m.ready) { console.warn('[card] worker not ready:', m.error); } else { console.log('[card] worker ready'); } return; }
+    const j = cardJobs.get(m.id); if (!j) { return; }
+    cardJobs.delete(m.id); clearTimeout(j.timer);
+    if (m.error) { j.reject(new Error(m.error)); } else { j.resolve(Buffer.from(m.buf)); }
+  });
+  cardW.on('error', (e) => { console.warn('[card] worker error:', e.message); });
+  cardW.on('exit', () => { cardW = null; cardReady = false; for (const j of cardJobs.values()) { clearTimeout(j.timer); j.reject(new Error('worker stopped')); } cardJobs.clear(); });
+  return cardW;
+}
+function cardDraw(job) {
+  return new Promise((resolve, reject) => {
+    const id = ++cardSeq, w = cardWorker();
+    const timer = setTimeout(() => { cardJobs.delete(id); reject(new Error('card timeout')); }, 20000);
+    cardJobs.set(id, { resolve, reject, timer });
+    w.postMessage(Object.assign({ id }, job));
+  });
+}
+setTimeout(() => { try { cardWorker(); } catch (e) { console.warn('[card] worker start failed:', e.message); } }, 3000);
+const Cards = {
+  Art,
+  pickerJpeg: (locked) => cardDraw({ kind: 'picker', locked }),
+  fontsJpeg: (st, labels) => cardDraw({ kind: 'fonts', st: { design: st.design, to: st.to, from: st.from, wish: st.wish, own: st.own, lang: st.lang }, labels }),
+  cardJpeg: (st) => cardDraw({ kind: 'card', st: { design: st.design, font: st.font, to: st.to, from: st.from, wish: st.wish, own: st.own, lang: st.lang } })
+};
 const cardFlow = new Map(); // telegram id → { step, to, design, font, wish, own, from, lang, at }
 setInterval(() => { for (const [k, v] of cardFlow) { if (Date.now() - v.at > 6 * 3600000) { cardFlow.delete(k); } } }, 600000);
 const pickerIds = {}; // locked/open → Telegram file_id of the designs sheet (drawn once)
@@ -1231,6 +1262,9 @@ const CT = {
 const ct = (lang) => CT[lang] || CT.uz;
 const escH = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 
+function cardSorry(chatId) {
+  return tg.call('sendMessage', { chat_id: chatId, text: '⏳ Rasm chizishda xatolik bo\'ldi. Bir daqiqadan keyin qayta urinib ko\'ring 🙏' }).catch(() => {});
+}
 async function cardFriends(userId) {
   const r = await q(`SELECT count(*)::int AS n FROM plays p JOIN trees t ON t.id=p.tree_id
                      WHERE t.owner_id=$1 AND t.deleted_at IS NULL AND p.finished_at IS NOT NULL AND p.user_id<>$1`, [userId]).catch(() => ({ rows: [{ n: 0 }] }));
@@ -1289,6 +1323,7 @@ async function cardText(msg) {
 /** Buttons under the card messages. Returns true when handled. */
 async function cardCallback(cb) {
   const d = cb.data || '';
+  if (/^(card|cd:\d|cf:\d|cw|cb|cs|cg|co|cn)$/.test(d) && !cardReady && d !== 'card' && d !== 'cn' && d !== 'cg' && d !== 'co') { cardWorker(); }
   if (!/^(card|cd:\d|cf:\d|cw|cb|cs|cg|co|cn)$/.test(d)) { return false; }
   await tg.call('answerCallbackQuery', { callback_query_id: cb.id });
   const uid = cb.from.id, chat = cb.message ? cb.message.chat.id : uid;
@@ -1322,7 +1357,7 @@ async function cardCallback(cb) {
 }
 
 async function onCallback(cb) {
-  if (cb.from && await cardCallback(cb).catch((e) => { console.warn('[card]', e.message); return true; })) { return; }
+  if (cb.from && await cardCallback(cb).catch((e) => { console.warn('[card]', e.message); cardSorry(cb.from.id); return true; })) { return; }
   const st = /^st:(y|n):(-?\d+)$/.exec(cb.data || '');
   if (st && cb.from && ADMIN_IDS.has(String(cb.from.id))) {
     await tg.call('answerCallbackQuery', { callback_query_id: cb.id });
@@ -1407,7 +1442,7 @@ async function onUpdate(u) {
     }
     return tg.call('sendMessage', { chat_id: msg.chat.id, text: say[1] });
   }
-  if (!msg.reply_to_message && await cardText(msg).catch((e) => { console.warn('[card]', e.message); return false; })) { return; }
+  if (!msg.reply_to_message && await cardText(msg).catch((e) => { console.warn('[card]', e.message); cardSorry(msg.chat.id); return true; })) { return; }
   if (msg.reply_to_message && !/^\//.test(msg.text) && msg.reply_to_message.from && msg.reply_to_message.from.is_bot) {
     const playId = await wishFor(msg.from.id, msg.reply_to_message);
     if (playId) {
