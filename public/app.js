@@ -460,10 +460,13 @@
   // Instagram's story editor again); null when it was saved to the gallery instead.
   function instaSteps(d, copied, file) {
     var viaSheet = !!file;
+    // iPhone: Telegram gives the share list a file, and iOS leaves Instagram out of it.
+    // There the route is: Save Image → our button opens Instagram's story camera → newest photo.
+    var ios = (tg && tg.platform === 'ios') || /iPhone|iPad|iPod/.test(navigator.userAgent);
     copied.then(function (ok) {
       var m = document.createElement('div'); m.className = 'modal';
       m.innerHTML = '<div class="sheet"><h2>' + t('insta.title') + '</h2>' +
-        '<ol class="insta-steps">' + (viaSheet ? '<li>' + t('insta.sheet') + '</li>' : '<li>' + t('insta.s1') + '</li><li>' + t('insta.s2') + '</li>') + '<li>' + t('insta.s3') + '</li></ol>' +
+        '<ol class="insta-steps">' + (viaSheet && ios ? '<li>' + t('insta.ios1') + '</li><li>' + t('insta.ios2') + '</li>' : viaSheet ? '<li>' + t('insta.sheet') + '</li>' : '<li>' + t('insta.s1') + '</li><li>' + t('insta.s2') + '</li>') + '<li>' + t('insta.s3') + '</li></ol>' +
         '<div class="adm-link" id="il">' + esc(d.webLink || d.link) + '</div>' +
         '<button class="btn green" id="ic">' + (ok ? t('insta.copied') : t('insta.copy')) + '</button><div style="height:12px"></div>' +
         '<button class="btn insta" id="io">' + t('insta.open') + '</button>' +
@@ -474,7 +477,7 @@
         haptic();
         silentCopy(d.webLink || d.link);
         // best: the picture goes straight into Instagram's story editor through the share sheet
-        if (file && navigator.share) { navigator.share({ files: [file], title: '' }).catch(function () {}); return; }
+        if (file && navigator.share && !ios) { navigator.share({ files: [file], title: '' }).catch(function () {}); return; }
         // otherwise: open Instagram's story camera (the picture is already in the gallery)
         var ig = location.origin + '/ig';
         if (tg) { tg.openLink(ig); } else { location.href = ig; }
