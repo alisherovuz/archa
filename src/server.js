@@ -1009,24 +1009,62 @@ async function bcastSend(userId, lang, b) {
   return { ok: false, description: 'rate limited' };
 }
 const bcastRunning = new Set();
+// Sending to 100k people: about 20 messages a second (Telegram allows ~30/s for the whole bot, and owner notifications
+// need room too), in waves of parallel sends; Telegram's "slow down" pauses everything for the time it asks and the
+// same people are tried again (before, they were marked failed and lost); results are written once per wave, the
+// stop button is checked once a second, and only people the bot can actually reach are in the list.
+const BCAST_RATE = Number(process.env.BCAST_RATE || 20);
 async function runBroadcast(id) {
   if (bcastRunning.has(id)) { return; }
   bcastRunning.add(id);
   try {
     const b = (await q('SELECT * FROM broadcasts WHERE id=$1', [id])).rows[0];
     if (!b || b.status !== 'sending') { return; }
-    const who = (await q(`SELECT u.id, u.lang FROM users u WHERE u.id > 0 AND ${AUDIENCES[b.audience] || 'FALSE'}
-                          AND NOT EXISTS (SELECT 1 FROM broadcast_sends s WHERE s.broadcast_id=$1 AND s.user_id=u.id) ORDER BY u.id`, [id])).rows;
-    for (const u of who) {
-      const cur = (await q('SELECT status FROM broadcasts WHERE id=$1', [id])).rows[0];
-      if (!cur || cur.status !== 'sending') { return; } // stopped from the panel
-      const r = await bcastSend(u.id, u.lang, b);
-      await q('INSERT INTO broadcast_sends (broadcast_id, user_id, ok, error) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING', [id, u.id, !!r.ok, r.ok ? null : r.description]);
-      if (!r.ok && /blocked|deactivated|chat not found/i.test(r.description || '')) { await q('UPDATE users SET can_notify=FALSE WHERE id=$1', [u.id]); }
-      await sleep(60); // ~16 messages a second, under Telegram's 30/s
+    let lastId = -1, pauseUntil = 0;
+    for (;;) {
+      // the next 2,000 people, in id order, who haven't been sent this broadcast yet
+      const page = (await q(`SELECT u.id, u.lang FROM users u WHERE u.id > $2 AND u.can_notify AND ${AUDIENCES[b.audience] || 'FALSE'}
+                             AND NOT EXISTS (SELECT 1 FROM broadcast_sends s WHERE s.broadcast_id=$1 AND s.user_id=u.id)
+                             ORDER BY u.id LIMIT 2000`, [id, Math.max(lastId, 0)])).rows;
+      if (!page.length) { break; }
+      lastId = Number(page[page.length - 1].id);
+      const queue = page.slice();
+      while (queue.length) {
+        const cur = (await q('SELECT status FROM broadcasts WHERE id=$1', [id])).rows[0];
+        if (!cur || cur.status !== 'sending') { return; } // stopped from the panel
+        if (pauseUntil > Date.now()) { await sleep(pauseUntil - Date.now()); }
+        const wave = queue.splice(0, BCAST_RATE), t0 = Date.now();
+        const res = await Promise.all(wave.map((u) => {
+          const body = { chat_id: u.id, text: bcastText(b.texts, u.lang), disable_web_page_preview: true };
+          if (b.button) { body.reply_markup = { inline_keyboard: [[{ text: BCAST_BTN[u.lang] || BCAST_BTN.uz, web_app: { url: APP_URL } }]] } }
+          return tg.call('sendMessage', body).catch((e) => ({ ok: false, description: e.message }));
+        }));
+        const done = [], gone = [];
+        res.forEach((r, k) => {
+          const u = wave[k];
+          if (r.error_code === 429) { // try this person again after the pause
+            queue.push(u);
+            pauseUntil = Math.max(pauseUntil, Date.now() + (((r.parameters && r.parameters.retry_after) || 5) * 1000) + 500);
+            return;
+          }
+          done.push([u.id, !!r.ok, r.ok ? null : String(r.description || '').slice(0, 200)]);
+          if (!r.ok && /blocked|deactivated|chat not found|user is deactivated/i.test(r.description || '')) { gone.push(u.id); }
+        });
+        if (done.length) {
+          const vals = done.map((_, k) => `($1,$${k * 3 + 2},$${k * 3 + 3},$${k * 3 + 4})`).join(',');
+          await q(`INSERT INTO broadcast_sends (broadcast_id, user_id, ok, error) VALUES ${vals} ON CONFLICT DO NOTHING`, [id, ...done.flat()]).catch((e) => console.warn('[bcast]', e.message));
+        }
+        if (gone.length) { await q('UPDATE users SET can_notify=FALSE WHERE id = ANY($1::bigint[])', [gone]).catch(() => {}); }
+        const wait = 1000 - (Date.now() - t0); // one wave a second
+        if (wait > 0) { await sleep(wait); }
+      }
     }
     await q("UPDATE broadcasts SET status='done', finished_at=now() WHERE id=$1 AND status='sending'", [id]);
-  } finally { bcastRunning.delete(id); }
+  } catch (e) {
+    console.warn('[bcast] stopped by an error, resumes in 1 min:', e.message);
+    setTimeout(() => { bcastRunning.delete(id); runBroadcast(id).catch(() => {}); }, 60000);
+    return;
+  } finally { if (bcastRunning.has(id)) { bcastRunning.delete(id); } }
 }
 
 route('POST', '/api/admin/broadcast/count', async (req) => {
@@ -1035,7 +1073,7 @@ route('POST', '/api/admin/broadcast/count', async (req) => {
   if (!AUDIENCES[b.audience]) { throw new HttpError(400, 'bad audience'); }
   return (await q(`SELECT count(*)::int AS total, count(*) FILTER (WHERE u.can_notify)::int AS reachable,
                    count(*) FILTER (WHERE u.lang='uz')::int AS uz, count(*) FILTER (WHERE u.lang='ru')::int AS ru, count(*) FILTER (WHERE u.lang='en')::int AS en
-                   FROM users u WHERE ${AUDIENCES[b.audience]}`)).rows[0];
+                   FROM users u WHERE u.id > 0 AND ${AUDIENCES[b.audience]}`)).rows[0];
 });
 
 route('POST', '/api/admin/broadcast', async (req) => {
@@ -1052,7 +1090,7 @@ route('POST', '/api/admin/broadcast', async (req) => {
     for (const l of Object.keys(texts)) { const r = await bcastSend(me.id, l, { texts, button }); out.push(r.ok ? l : l + ': ' + r.description); }
     return { test: out };
   }
-  const total = (await q(`SELECT count(*)::int AS n FROM users u WHERE ${AUDIENCES[b.audience]}`)).rows[0].n;
+  const total = (await q(`SELECT count(*)::int AS n FROM users u WHERE u.id > 0 AND u.can_notify AND ${AUDIENCES[b.audience]}`)).rows[0].n;
   const row = (await q('INSERT INTO broadcasts (admin_id, audience, texts, button, total) VALUES ($1,$2,$3,$4,$5) RETURNING id', [me.id, b.audience, JSON.stringify(texts), button, total])).rows[0];
   log(me, 'broadcast', null, { id: row.id, audience: b.audience, total });
   runBroadcast(row.id).catch((e) => console.warn('[broadcast]', e.message));

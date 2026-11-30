@@ -237,9 +237,10 @@
       '<div class="board-title" style="margin-top:22px">Sent before</div><div id="bc-list"></div>';
     function count() {
       post('/api/admin/broadcast/count', { audience: draftMsg.audience }).then(function (c) {
-        draftMsg.reach = c.total;
-        document.getElementById('bc-count').innerHTML = '<b>' + num(c.total) + '</b> people · ' + num(c.reachable) + ' have allowed bot messages · uz ' + c.uz + ' · ru ' + c.ru + ' · en ' + c.en;
-        document.getElementById('bc-go').textContent = 'Send to ' + num(c.total);
+        // only people who allowed the bot to write can get it; ~20 messages a second
+        draftMsg.reach = c.reachable;
+        document.getElementById('bc-count').innerHTML = '<b>' + num(c.reachable) + '</b> will get it (of ' + num(c.total) + ' in this group; the rest never allowed bot messages) · takes about ' + Math.max(1, Math.round(c.reachable / 20 / 60)) + ' min · uz ' + c.uz + ' · ru ' + c.ru + ' · en ' + c.en;
+        document.getElementById('bc-go').textContent = 'Send to ' + num(c.reachable);
       }).catch(function () {});
     }
     [].forEach.call(el.querySelectorAll('[data-a]'), function (b) {
