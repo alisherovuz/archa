@@ -551,6 +551,21 @@ route('POST', '/api/event', async (req) => {
   return { ok: true };
 });
 
+// Share cards live in memory for 30 minutes: they're only needed while being shared, and writing
+// hundreds of 130 KB pictures an hour into Postgres is what kept knocking the database over.
+const IMAGES = new Map(); // id → { buf, at, fileId }
+const IMG_TTL = 30 * 60 * 1000, IMG_MAX = 700;
+function putImage(id, buf) {
+  IMAGES.set(id, { buf, at: Date.now(), fileId: null });
+  while (IMAGES.size > IMG_MAX) { IMAGES.delete(IMAGES.keys().next().value); }
+}
+function getImage(id) {
+  const x = IMAGES.get(id);
+  if (!x) { return null; }
+  if (Date.now() - x.at > IMG_TTL) { IMAGES.delete(id); return null; }
+  return x;
+}
+
 route('POST', '/api/image', async (req) => {
   const me = await auth(req);
   const body = await readBody(req, 1.6e6);
@@ -559,8 +574,7 @@ route('POST', '/api/image', async (req) => {
   const buf = Buffer.from(m[1], 'base64');
   if (buf.length > 900 * 1024 || buf[0] !== 0xff || buf[1] !== 0xd8) { throw new HttpError(400, 'bad image'); }
   const id = crypto.randomBytes(12).toString('hex');
-  await q('INSERT INTO images (id, owner_id, data) VALUES ($1,$2,$3)', [id, me.id, buf]);
-  await q(`DELETE FROM images WHERE owner_id=$1 AND id NOT IN (SELECT id FROM images WHERE owner_id=$1 ORDER BY created_at DESC LIMIT 6)`, [me.id]);
+  putImage(id, buf);
   return { id, url: `${APP_URL}/img/${id}.jpg` };
 });
 
@@ -608,16 +622,16 @@ async function dropStored(chatId, messageId) {
 }
 
 async function telegramPhoto(imageId, note) {
-  const row = (await q('SELECT data, tg_file_id FROM images WHERE id=$1', [imageId])).rows[0];
+  const row = getImage(imageId);
   if (!row) { return null; }
-  if (row.tg_file_id) { return row.tg_file_id; }
+  if (row.fileId) { return row.fileId; }
   const pool = STORAGE.length ? STORAGE : (STORAGE_CHAT_ID ? [STORAGE_CHAT_ID] : []);
   // try the channels in turn, skipping any Telegram asked us to slow down on; if all are busy, the share uses the picture link instead
   let r = null, chat = null;
   for (let k = 0; k < pool.length && k < 3; k++) {
     const c = pool[(storageTurn++) % pool.length];
     if ((storageBusy.get(c) || 0) > Date.now()) { continue; }
-    r = await tg.uploadPhoto(c, row.data, note); chat = c;
+    r = await tg.uploadPhoto(c, row.buf, note); chat = c;
     if (r.ok) { break; }
     if (r.error_code === 429) { storageBusy.set(c, Date.now() + (((r.parameters && r.parameters.retry_after) || 10) * 1000)); }
     else { break; }
@@ -627,14 +641,15 @@ async function telegramPhoto(imageId, note) {
   const fileId = sizes.length ? sizes[sizes.length - 1].file_id : null;
   // a private channel keeps every card as a gallery; only a personal chat gets cleaned up
   if (!String(chat).startsWith('-')) { dropStored(chat, r.result.message_id); }
-  if (fileId) { await q('UPDATE images SET tg_file_id=$2 WHERE id=$1', [imageId, fileId]); }
+  if (fileId) { row.fileId = fileId; }
   return fileId;
 }
 
 // ── follow-up: friends who played but have no tree yet get one nudge to make their own ──
 const NUDGE_AFTER_MIN = Number(process.env.NUDGE_AFTER_MIN || 10);
-async function imageSweep() {
-  await q("UPDATE images SET data='\\x'::bytea WHERE id IN (SELECT id FROM images WHERE created_at < now() - interval '1 hour' AND octet_length(data) > 0 LIMIT 300)");
+function imageSweep() {
+  const now = Date.now();
+  for (const [id, x] of IMAGES) { if (now - x.at > IMG_TTL) { IMAGES.delete(id); } }
 }
 
 async function nudgeSweep() {
@@ -858,9 +873,9 @@ const server = http.createServer(async (req, res) => {
     }
     const dbg = WEBHOOK_SECRET && new RegExp(`^/debug/${WEBHOOK_SECRET}/img/([a-f0-9]{24})$`).exec(url.pathname);
     if (req.method === 'GET' && dbg) {
-      const r = await q('SELECT data FROM images WHERE id=$1', [dbg[1]]);
-      if (!r.rows[0]) { return send(res, 404, { error: 'not found' }); }
-      const buf = r.rows[0].data, out = { bytes: buf.length, soi: buf[0] === 0xff && buf[1] === 0xd8, eoi: buf[buf.length - 2] === 0xff && buf[buf.length - 1] === 0xd9, progressive: buf.includes(Buffer.from([0xff, 0xc2])) };
+      const x = getImage(dbg[1]);
+      if (!x) { return send(res, 404, { error: 'not found' }); }
+      const buf = x.buf, out = { bytes: buf.length, soi: buf[0] === 0xff && buf[1] === 0xd8, eoi: buf[buf.length - 2] === 0xff && buf[buf.length - 1] === 0xd9, progressive: buf.includes(Buffer.from([0xff, 0xc2])) };
       try {
         const img = require('jpeg-js').decode(buf, { useTArray: true, tolerantDecoding: true });
         out.size = [img.width, img.height]; out.bands = [];
@@ -876,9 +891,9 @@ const server = http.createServer(async (req, res) => {
     }
     const img = /^\/img\/([a-f0-9]{24})\.jpg$/.exec(url.pathname);
     if (req.method === 'GET' && img) {
-      const r = await q('SELECT data FROM images WHERE id=$1', [img[1]]);
-      if (!r.rows[0] || !r.rows[0].data.length) { return send(res, 404, { error: 'not found' }); }
-      const buf = r.rows[0].data;
+      const x = getImage(img[1]);
+      if (!x) { return send(res, 404, { error: 'not found' }); }
+      const buf = x.buf;
       res.writeHead(200, { 'content-type': 'image/jpeg', 'content-length': buf.length, 'cache-control': 'public, max-age=86400' });
       return res.end(buf);
     }
@@ -941,7 +956,7 @@ migrate().then(() => backfillShortCodes()).then(() => q("SELECT value FROM setti
   if (r.rows[0]) { STORAGE = r.rows[0].value.split(',').filter(Boolean); }
   server.listen(PORT, () => console.log(`archa listening on :${PORT} (${APP_URL})`));
   setInterval(() => nudgeSweep().catch((e) => console.warn('[nudge]', e.message)), 60 * 1000);
-  setInterval(() => imageSweep().catch((e) => console.warn('[images]', e.message)), 5 * 60 * 1000);
+  setInterval(imageSweep, 5 * 60 * 1000);
   // a restart mid-broadcast picks up where it stopped; nobody gets it twice
   q("SELECT id FROM broadcasts WHERE status='sending'").then((r) => r.rows.forEach((b) => runBroadcast(b.id).catch((e) => console.warn('[broadcast]', e.message))));
   setupBot().catch((e) => console.warn('[bot] setup', e.message));
