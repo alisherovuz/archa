@@ -367,6 +367,18 @@ route('POST', '/api/web/login-poll', async (req) => {
   return { done: true, __cookie: webCookie(n.id) };
 });
 
+// the landing page's "N people played" line: two plain counts, cached 10 min, never blocks the page
+let pubStats = null, pubAt = 0, pubBusy = null;
+route('GET', '/api/public/stats', async () => {
+  if (!pubBusy && Date.now() - pubAt > 10 * 60 * 1000) {
+    pubBusy = q(`SELECT (SELECT count(*) FROM users)::int AS users, (SELECT count(*) FROM trees WHERE deleted_at IS NULL)::int AS trees`)
+      .then((r) => { pubStats = r.rows[0]; pubAt = Date.now(); }, () => { pubAt = Date.now() - 7 * 60 * 1000; })
+      .finally(() => { pubBusy = null; });
+  }
+  if (!pubStats && pubBusy) { await pubBusy; }
+  return pubStats || { users: 0, trees: 0 };
+});
+
 route('GET', '/api/peek/:code', async (req, p) => {
   if (!/^[A-Za-z0-9]{4,12}$/.test(p.code)) { throw new HttpError(404, 'tree not found'); }
   return treeView({ id: 0, web: true }, p.code);

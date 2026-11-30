@@ -57,6 +57,16 @@ p.sub { text-align: center; color: var(--muted); margin: 0 0 18px; font-size: 15
 .btn.green:active { box-shadow: 0 1px 0 var(--green2); }
 .btn.red { color: #fff; background: linear-gradient(180deg, #f2545d, var(--red)); box-shadow: 0 5px 0 var(--red2); }
 .btn:disabled { opacity: .55; }
+a.btn { text-align: center; text-decoration: none; box-sizing: border-box; }
+.btn.tg { margin-top: 12px; color: #fff; display: flex; align-items: center; justify-content: center; gap: 9px;
+  background: linear-gradient(180deg, #3cb4ec, #229ed9); box-shadow: 0 5px 0 #1a7fb0, 0 10px 20px rgba(34,158,217,.28); }
+.btn.tg:active { box-shadow: 0 1px 0 #1a7fb0; }
+.live-count { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0 0 12px; color: var(--green2, #16825f); font-size: 14px; font-weight: 800; }
+.live-count b { font-weight: 900; }
+.live-count i { width: 8px; height: 8px; border-radius: 50%; background: #2fbf86; box-shadow: 0 0 0 0 rgba(47,191,134,.6); animation: livepulse 1.8s infinite; }
+@keyframes livepulse { 70% { box-shadow: 0 0 0 8px rgba(47,191,134,0); } 100% { box-shadow: 0 0 0 0 rgba(47,191,134,0); } }
+.made-by { text-align: center; color: var(--muted); font-size: 12px; font-weight: 700; margin: 18px 0 0; opacity: .8; }
+.made-by a { color: inherit; }
 .row { display: flex; gap: 10px; margin-top: 12px; }
 .row .btn { font-size: 15px; padding: 13px 10px; }
 .link { display: block; margin: 16px auto 0; background: none; color: var(--muted); font-weight: 800; font-size: 14px; text-decoration: underline; text-underline-offset: 3px; }

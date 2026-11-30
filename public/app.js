@@ -145,8 +145,22 @@
       (window.ARCHA_DEMO ? '<button class="link" id="demoFriend">' + ({ uz: 'Do\'st sifatida o\'ynab ko\'rish →', ru: 'Попробовать как друг →', en: 'Try it as a friend →' })[I18N.get()] + '</button>' : '');
     $('#go').onclick = function () { S.unlock(); S.tap(); haptic(); createName(); };
     if (!tg && me.user && me.user.id <= 0 || !tg && me.user && me.user.anon) {
+      // the website is also the landing page (people come from LinkedIn, Instagram, Telegram posts):
+      // what it is, how many already played, play here or open the bot
+      var cnt = document.createElement('p'); cnt.className = 'live-count'; cnt.hidden = true;
+      p.insertBefore(cnt, p.firstChild);
+      fetch('/api/public/stats').then(function (r) { return r.json(); }).then(function (s) {
+        if (s && s.users > 1000) { cnt.innerHTML = '<i></i>' + t('home.count', { n: '<b>' + Number(s.users).toLocaleString('en-US') + '</b>' }); cnt.hidden = false; }
+      }).catch(function () {});
+      var tb = document.createElement('a'); tb.className = 'btn tg'; tb.href = '/go'; tb.target = '_blank'; tb.rel = 'noopener';
+      tb.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M21.9 4.3 18.7 19.5c-.2 1-.9 1.3-1.8.8l-4.9-3.6-2.4 2.3c-.3.3-.5.5-1 .5l.3-5 9.1-8.2c.4-.4-.1-.6-.6-.2L6.2 13.2l-4.8-1.5c-1-.3-1-1 .2-1.5L20.5 3c.9-.3 1.6.2 1.4 1.3z"/></svg>' + t('home.tg');
+      tb.onclick = function () { S.tap(); };
+      $('#go').insertAdjacentElement('afterend', tb);
       var hl = document.createElement('button'); hl.className = 'link'; hl.textContent = t('tgl.have'); hl.onclick = function () { S.tap(); tgLogin(); };
       p.appendChild(hl);
+      var by = document.createElement('p'); by.className = 'made-by';
+      by.innerHTML = '@archa_ai · <a href="https://alisherov.com" target="_blank" rel="noopener">' + t('home.by') + '</a>';
+      p.appendChild(by);
     }
     if ($('#demoFriend')) { $('#demoFriend').onclick = function () { S.unlock(); openTree(window.ArchaMock.friendCode); }; }
   }
@@ -1012,7 +1026,11 @@
     // The tree shows at once in its own language; the name is asked on the same screen as the start button.
     function webHello() {
       var nav = String(navigator.language || '').toLowerCase();
-      I18N.set(nav.indexOf('ru') === 0 ? 'ru' : 'uz'); // most visitors are from Uzbekistan; phones often say English anyway
+      // most visitors are from Uzbekistan and phones often say English anyway, so Uzbek by default;
+      // LinkedIn visitors (and ?lang=en) get English, ?lang=ru Russian
+      var ql = new URLSearchParams(location.search).get('lang');
+      var li = /linkedin|lnkd\.in/i.test(document.referrer + ' ' + navigator.userAgent);
+      I18N.set(ql === 'en' || ql === 'ru' || ql === 'uz' ? ql : li ? 'en' : nav.indexOf('ru') === 0 ? 'ru' : 'uz');
       me = { user: { name: '', lang: I18N.get(), langSet: true, web: true, anon: true }, tree: null, bot: 'archa_ai', link: location.origin };
       if (param && /^[A-Za-z0-9]{4,12}$/.test(param)) {
         app.innerHTML = '<div class="loading">' + t('loading') + '</div>';
