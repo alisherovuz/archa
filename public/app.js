@@ -737,7 +737,7 @@
     loginWatch.busy = true;
     http('POST', '/api/web/login-poll', { nonce: v[0] }).then(function (r) {
       loginWatch.busy = false;
-      if (r.done) { store(LOGIN_KEY, null); toast(t('tgl.done')); setTimeout(function () { location.replace('/'); }, 600); return; }
+      if (r.done) { store(LOGIN_KEY, null); toast(t('tgl.done')); setTimeout(function () { location.replace('/play'); }, 600); return; }
       if (r.expired) { store(LOGIN_KEY, null); return; }
       setTimeout(loginWatch, document.hidden ? 4000 : 2000);
     }, function () { loginWatch.busy = false; setTimeout(loginWatch, 4000); });

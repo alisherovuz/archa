@@ -52,6 +52,9 @@ function build(publicDir) {
   const page = entry(Buffer.from(html), 'text/html; charset=utf-8', 'no-cache');
   files.set('/', page);
   files.set('/index.html', page);
+  files.set('/play', page); // the game's own address on archa.site (the root there is the landing page)
+  // archa.site's front page: a plain product page; the game itself lives at /play
+  const landing = entry(fs.readFileSync(path.join(publicDir, 'landing.html')), 'text/html; charset=utf-8', 'no-cache');
 
   const ajs = Buffer.from(ADMIN_SCRIPTS.map((f) => fs.readFileSync(path.join(publicDir, f), 'utf8')).join('\n;\n'));
   const ajsPath = `/b/${hash(ajs)}.js`;
@@ -64,7 +67,7 @@ function build(publicDir) {
   const adminPage = entry(Buffer.from(adminHtml), 'text/html; charset=utf-8', 'no-store');
   files.set('/admin', adminPage);
   files.set('/admin/', adminPage);
-  return { files, jsPath, cssPath };
+  return { files, jsPath, cssPath, landing };
 }
 
 /** Sends a built asset, compressed if the phone accepts it, or 304 when it already has it. */

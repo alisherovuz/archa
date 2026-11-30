@@ -371,12 +371,13 @@ route('POST', '/api/web/login-poll', async (req) => {
 let pubStats = null, pubAt = 0, pubBusy = null;
 route('GET', '/api/public/stats', async () => {
   if (!pubBusy && Date.now() - pubAt > 10 * 60 * 1000) {
-    pubBusy = q(`SELECT (SELECT count(*) FROM users)::int AS users, (SELECT count(*) FROM trees WHERE deleted_at IS NULL)::int AS trees`)
+    pubBusy = q(`SELECT (SELECT count(*) FROM users)::int AS users, (SELECT count(*) FROM trees WHERE deleted_at IS NULL)::int AS trees,
+               (SELECT count(*) FROM plays WHERE finished_at IS NOT NULL)::int AS games`)
       .then((r) => { pubStats = r.rows[0]; pubAt = Date.now(); }, () => { pubAt = Date.now() - 7 * 60 * 1000; })
       .finally(() => { pubBusy = null; });
   }
   if (!pubStats && pubBusy) { await pubBusy; }
-  return pubStats || { users: 0, trees: 0 };
+  return pubStats || { users: 0, trees: 0, games: 0 };
 });
 
 route('GET', '/api/peek/:code', async (req, p) => {
@@ -1342,6 +1343,12 @@ const server = http.createServer(async (req, res) => {
   });
   res.gzipOk = /\bgzip\b/.test(String(req.headers['accept-encoding'] || ''));
   try {
+    // archa.site/ (not the Telegram mini app's address) is the landing page; links that carry a tree
+    // or other game parameters (?t=, ?make=, ?dev=) still open the game directly
+    if (req.method === 'GET' && url.pathname === '/' && /(^|\.)archa\.site$/i.test(String(req.headers.host || '').split(':')[0])
+        && [...url.searchParams.keys()].every((k) => k === 'lang' || /^(utm_|fbclid|gclid|igsh|li_)/.test(k))) {
+      return assets.serve(req, res, ASSETS.landing);
+    }
     if (req.method === 'GET' && ASSETS.files.has(url.pathname)) { return assets.serve(req, res, ASSETS.files.get(url.pathname)); }
     // short web link for Instagram's Link sticker (shows our name instead of T.ME), forwards to the tree in Telegram
     // straight to Instagram's story camera (Telegram only opens web links, so this page makes the jump)
@@ -1379,7 +1386,7 @@ location.href='instagram://story-camera';
       const id = hopCheck(wl[1], false);
       if (!id) { res.writeHead(302, { location: '/' }); return res.end(); }
       const t = (await q('SELECT code FROM trees WHERE owner_id=$1 AND deleted_at IS NULL ORDER BY id DESC LIMIT 1', [id]).catch(() => ({ rows: [] }))).rows[0];
-      res.writeHead(302, { location: t ? `/?t=${t.code}` : '/', 'set-cookie': webCookie(id), 'cache-control': 'no-store' }); return res.end();
+      res.writeHead(302, { location: t ? `/?t=${t.code}` : '/play', 'set-cookie': webCookie(id), 'cache-control': 'no-store' }); return res.end();
     }
     const tl = req.method === 'GET' && /^\/t\/([A-Za-z0-9]{4,12})$/.exec(url.pathname);
     // a story link: the game opens right here in the browser (Instagram's own browser included);
