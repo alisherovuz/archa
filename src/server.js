@@ -559,7 +559,14 @@ route('POST', '/api/trees/:code/answer', async (req, m) => {
     await q('UPDATE plays SET finished_at=now() WHERE id=$1', [r.rows[0].id]);
     dropBoard(t.id);
     const rows = await board(t.id);
-    const meRow = rows.find((x) => Number(x.user_id) === me.id);
+    let meRow = rows.find((x) => Number(x.user_id) === me.id);
+    if (!meRow) { meRow = (await boardFresh(t.id).catch(() => [])).find((x) => Number(x.user_id) === me.id); }
+    if (!meRow) {
+      // database stumbling: place them from the score we already have (a retry would be refused as answered twice)
+      const sc = r.rows[0].score, above = rows.filter((x) => x.score > sc).length;
+      meRow = { score: sc, rank: above + 1 };
+      rows.push(meRow);
+    }
     out.result = { score: meRow.score, rank: meRow.rank, total: rows.length };
     log(me, 'play_finish', t.code, { owner: t.owner_name, score: meRow.score, rank: meRow.rank, of: rows.length });
     notifyOwner(r.rows[0].id).catch((e) => console.warn('[notify]', e.message));
@@ -671,8 +678,10 @@ const DAY = (col) => `(${col} AT TIME ZONE 'Asia/Tashkent')::date`;
 // The overview never makes the admin wait: the server keeps a fresh copy ready (recounted every
 // 30 seconds while someone has looked at it in the last 15 minutes) and answers from that copy at once.
 let statsCache = null, statsAt = 0, statsBusy = null, statsWanted = 0;
+let statsFailAt = 0;
 function refreshStats() {
-  if (!statsBusy) { statsBusy = adminStats().then((r) => { statsCache = r; statsAt = Date.now(); return r; }).finally(() => { statsBusy = null; }); }
+  if (!statsBusy && Date.now() - statsFailAt < 180000) { return Promise.reject(new Error('stats resting after a failure')); }
+  if (!statsBusy) { statsBusy = adminStats().then((r) => { statsCache = r; statsAt = Date.now(); return r; }, (e) => { statsFailAt = Date.now(); throw e; }).finally(() => { statsBusy = null; }); }
   return statsBusy;
 }
 route('GET', '/api/admin/stats', async (req) => {
@@ -700,8 +709,8 @@ async function adminStats() {
       (SELECT count(*) FROM plays WHERE finished_at IS NOT NULL)::int AS plays_finished,
       (SELECT count(*) FROM plays WHERE wish IS NOT NULL)::int AS wishes,
       (SELECT round(avg(score)::numeric, 1) FROM plays WHERE finished_at IS NOT NULL) AS avg_score,
-      (SELECT count(DISTINCT user_id) FROM events WHERE type='share')::int AS shares,
-      (SELECT count(DISTINCT user_id) FROM events WHERE type='story')::int AS stories,
+      (SELECT count(*) FROM events WHERE type='share')::int AS shares,
+      (SELECT count(*) FROM events WHERE type='story')::int AS stories,
       (SELECT count(*) FROM users WHERE can_notify)::int AS can_notify,
       (SELECT count(*) FROM users WHERE id < 0)::int AS web_users,
       (SELECT count(*) FROM users WHERE id < 0 AND created_at > now() - interval '24 hours')::int AS web_today,
@@ -717,12 +726,12 @@ async function adminStats() {
   const funnel = await one(`SELECT
       (SELECT count(*) FROM users)::int AS opened,
       (SELECT count(DISTINCT owner_id) FROM trees)::int AS made_tree,
-      (SELECT count(DISTINCT user_id) FROM events WHERE type IN ('share','story','copy_link'))::int AS shared,
+      (SELECT count(*) FROM events WHERE type IN ('share','story','insta'))::int AS shared,
       (SELECT count(DISTINCT user_id) FROM plays WHERE finished_at IS NOT NULL)::int AS played,
       (SELECT count(*) FROM users WHERE source IS NOT NULL AND source <> 'direct')::int AS via_link,
-      (SELECT count(*) FROM users u WHERE source IS NOT NULL AND source <> 'direct' AND EXISTS (SELECT 1 FROM trees t WHERE t.owner_id=u.id))::int AS via_link_made_tree,
+      (SELECT count(*) FROM users u WHERE source IS NOT NULL AND source <> 'direct' AND EXISTS (SELECT 1 FROM trees t WHERE t.owner_id=u.id AND t.deleted_at IS NULL))::int AS via_link_made_tree,
       (SELECT count(*) FROM users WHERE nudged_at IS NOT NULL)::int AS nudged,
-      (SELECT count(*) FROM users u WHERE nudged_at IS NOT NULL AND EXISTS (SELECT 1 FROM trees t WHERE t.owner_id=u.id AND t.created_at > u.nudged_at))::int AS nudged_made_tree`);
+      (SELECT count(*) FROM users u WHERE nudged_at IS NOT NULL AND EXISTS (SELECT 1 FROM trees t WHERE t.owner_id=u.id AND t.deleted_at IS NULL AND t.created_at > u.nudged_at))::int AS nudged_made_tree`);
   const langs = (await q('SELECT lang, count(*)::int AS n FROM users GROUP BY lang ORDER BY n DESC')).rows;
   // one pass per table instead of fourteen
   const days = (await q(`WITH d AS (SELECT generate_series(${TODAY} - 13, ${TODAY}, interval '1 day')::date AS d),

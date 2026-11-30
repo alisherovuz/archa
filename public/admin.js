@@ -117,7 +117,7 @@
           ['From the web (Instagram)', T.web_users || 0, '+' + (T.web_today || 0) + ' in 24h · ' + (T.web_plays || 0) + ' games · ' + (T.web_trees || 0) + ' trees'], ['Online now', D.online, D.active + ' active today'],
           ['Trees', T.trees, '+' + D.trees + ' today · ' + (T.trees_all - T.trees) + ' taken down'], ['Games finished', T.plays_finished, '+' + D.plays + ' today'],
           ['Finish rate', pct(T.plays_finished, T.plays_started), T.plays_started + ' started'], ['Avg score', T.avg_score == null ? '—' : T.avg_score + '/10', ''],
-          ['Wishes', T.wishes, pct(T.wishes, T.plays_finished) + ' of players'], ['People who shared', F.shared, T.shares + ' by message · ' + T.stories + ' to Story']
+          ['Wishes', T.wishes, pct(T.wishes, T.plays_finished) + ' of players'], ['Shares', F.shared, T.shares + ' by message · ' + T.stories + ' to Telegram Story']
         ].map(function (k) { return '<div class="kpi"><span>' + k[0] + '</span><b>' + (typeof k[1] === 'number' ? num(k[1]) : k[1]) + '</b><i>' + k[2] + '</i></div>'; }).join('') + '</div>' +
         '<h3>Growth loop</h3><div class="funnel">' + [
           ['Opened the app', F.opened], ['Made a tree', F.made_tree], ['Shared it', F.shared], ['Friends who played', F.played],
