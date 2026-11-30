@@ -133,6 +133,9 @@ function newCode() {
 }
 
 /** Authenticates the Mini App user from initData (or a dev header when DEV_AUTH=1) and upserts them. */
+// The users row is written at most once every 2 minutes per person, not on every tap
+// (that alone was ~8 writes a second at peak).
+const seenAt = new Map(); // id → { at, sig }
 async function auth(req) {
   let user = null;
   const v = tg.validateInitData(req.headers['x-init-data']);
@@ -143,8 +146,13 @@ async function auth(req) {
   if (!user || !user.id) { throw new HttpError(401, 'unauthorized'); }
   const name = clean([user.first_name, user.last_name].filter(Boolean).join(' ') || user.username || 'Friend', NAME_MAX);
   const lang = langOf(user.language_code);
-  await q(`INSERT INTO users (id, first_name, username, lang) VALUES ($1,$2,$3,$4)
-           ON CONFLICT (id) DO UPDATE SET first_name=EXCLUDED.first_name, username=EXCLUDED.username, last_seen=now()`, [user.id, name, user.username || null, lang]);
+  const sig = name + '|' + (user.username || ''), seen = seenAt.get(user.id);
+  if (!seen || seen.sig !== sig || Date.now() - seen.at > 120000) {
+    await q(`INSERT INTO users (id, first_name, username, lang) VALUES ($1,$2,$3,$4)
+             ON CONFLICT (id) DO UPDATE SET first_name=EXCLUDED.first_name, username=EXCLUDED.username, last_seen=now()`, [user.id, name, user.username || null, lang]);
+    if (seenAt.size > 100000) { seenAt.clear(); }
+    seenAt.set(user.id, { at: Date.now(), sig });
+  }
   return { id: Number(user.id), name, lang, username: user.username || null, premium: !!user.is_premium, start: v ? v.startParam : null };
 }
 
@@ -353,7 +361,7 @@ route('POST', '/api/trees/:code/answer', async (req, m) => {
                      RETURNING id, score, jsonb_array_length(answers) AS n`, [t.id, me.id, JSON.stringify([o]), correct ? 1 : 0, i]);
   if (!r.rows[0]) { throw new HttpError(409, 'already answered'); }
   const out = { correct }; // the right answer is never revealed, so it can't be passed on
-  log(me, 'answer', t.code, { i: i + 1, q: tq.q, correct });
+  // single answers aren't logged anymore (10 rows per game); the play row already holds every answer
   if (r.rows[0].n === ROUNDS) {
     await q('UPDATE plays SET finished_at=now() WHERE id=$1', [r.rows[0].id]);
     const rows = await board(t.id);
