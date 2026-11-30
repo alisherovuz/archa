@@ -1060,6 +1060,15 @@ const server = http.createServer(async (req, res) => {
   try {
     if (req.method === 'GET' && ASSETS.files.has(url.pathname)) { return assets.serve(req, res, ASSETS.files.get(url.pathname)); }
     // short web link for Instagram's Link sticker (shows our name instead of T.ME), forwards to the tree in Telegram
+    // straight to Instagram's story camera (Telegram only opens web links, so this page makes the jump)
+    if (req.method === 'GET' && url.pathname === '/ig') {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=3600' });
+      return res.end(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Instagram Story</title>
+<style>body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#0b1a33;color:#fff;font:700 17px system-ui;text-align:center;padding:24px}
+a{display:block;width:100%;max-width:340px;padding:16px;border-radius:16px;color:#fff;text-decoration:none;background:linear-gradient(90deg,#feda75,#fa7e1e,#d62976)}</style>
+<div style="font-size:54px">📸</div><a href="instagram://story-camera">Instagram Story ochish</a>
+<script>location.href='instagram://story-camera'</script>`);
+    }
     // the app opened in a normal browser forwards here: straight into the bot (on a tree if one was given)
     if (req.method === 'GET' && url.pathname === '/go') {
       const t = url.searchParams.get('t');

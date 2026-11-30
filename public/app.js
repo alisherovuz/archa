@@ -445,10 +445,10 @@
         if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
           // the phone's own share sheet: Instagram → Stories opens the story editor with the picture
           // an empty title is what makes Instagram offer Stories (with no title it only offers Reels)
-          return navigator.share({ files: [file], title: '' }).then(function () { instaSteps(d, copied, true); }, function () { instaSteps(d, copied, true); });
+          return navigator.share({ files: [file], title: '' }).then(function () { instaSteps(d, copied, file); }, function () { instaSteps(d, copied, file); });
         }
         saveImage(img.url);
-        instaSteps(d, copied, false);
+        instaSteps(d, copied, null);
       });
     }).catch(fail).then(function () { if (btn) { btn.disabled = false; } });
   }
@@ -456,18 +456,29 @@
     try { if (tg && tg.downloadFile && tg.isVersionAtLeast && tg.isVersionAtLeast('8.0')) { tg.downloadFile({ url: url, file_name: 'archa-story.jpg' }); return; } } catch (e) {}
     if (tg) { tg.openLink(url); } else { window.open(url, '_blank'); }
   }
-  function instaSteps(d, copied, viaSheet) {
+  // file: the story picture when the phone's share sheet works (the button sends it straight into
+  // Instagram's story editor again); null when it was saved to the gallery instead.
+  function instaSteps(d, copied, file) {
+    var viaSheet = !!file;
     copied.then(function (ok) {
       var m = document.createElement('div'); m.className = 'modal';
       m.innerHTML = '<div class="sheet"><h2>' + t('insta.title') + '</h2>' +
-        '<ol class="insta-steps">' + (viaSheet ? '' : '<li>' + t('insta.s1') + '</li><li>' + t('insta.s2') + '</li>') + '<li>' + t('insta.s3') + '</li></ol>' +
+        '<ol class="insta-steps">' + (viaSheet ? '<li>' + t('insta.sheet') + '</li>' : '<li>' + t('insta.s1') + '</li><li>' + t('insta.s2') + '</li>') + '<li>' + t('insta.s3') + '</li></ol>' +
         '<div class="adm-link" id="il">' + esc(d.webLink || d.link) + '</div>' +
         '<button class="btn green" id="ic">' + (ok ? t('insta.copied') : t('insta.copy')) + '</button><div style="height:12px"></div>' +
         '<button class="btn insta" id="io">' + t('insta.open') + '</button>' +
         '<button class="link" id="ix">' + t('insta.done') + '</button></div>';
       document.body.appendChild(m);
       $('#ic', m).onclick = function () { var b = this; silentCopy(d.webLink || d.link).then(function (y) { b.textContent = y ? t('insta.copied') : t('insta.copy'); if (y) { haptic('ok'); } }); };
-      $('#io', m).onclick = function () { if (tg) { tg.openLink('https://www.instagram.com/'); } else { window.open('https://www.instagram.com/', '_blank'); } };
+      $('#io', m).onclick = function () {
+        haptic();
+        silentCopy(d.webLink || d.link);
+        // best: the picture goes straight into Instagram's story editor through the share sheet
+        if (file && navigator.share) { navigator.share({ files: [file], title: '' }).catch(function () {}); return; }
+        // otherwise: open Instagram's story camera (the picture is already in the gallery)
+        var ig = location.origin + '/ig';
+        if (tg) { tg.openLink(ig); } else { location.href = ig; }
+      };
       $('#ix', m).onclick = function () { m.remove(); };
       m.onclick = function (e) { if (e.target === m) { m.remove(); } };
     });
