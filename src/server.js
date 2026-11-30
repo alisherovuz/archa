@@ -165,8 +165,10 @@ async function auth(req) {
 // Events are collected in memory and written once a second as one insert, not one insert per action.
 let eventBuf = [];
 function log(user, type, tree, data) {
-  // Postgres refuses \u0000 inside json, so strip it here rather than lose the whole batch
-  eventBuf.push([user ? user.id : null, user ? user.name : null, type, tree || null, data ? JSON.stringify(data).replace(/\\u0000/g, '') : null]);
+  // Postgres refuses half an emoji (a lone surrogate, e.g. a name cut mid-emoji) and \u0000 inside json:
+  // clean every string first, so a batch never fails
+  const fix = (v) => (typeof v === 'string' ? v.toWellFormed().replace(/\u0000/g, '') : v);
+  eventBuf.push([user ? user.id : null, user ? fix(user.name) : null, type, tree || null, data ? JSON.stringify(data, (k, v) => fix(v)) : null]);
   if (eventBuf.length > 5000) { eventBuf.splice(0, eventBuf.length - 5000); }
 }
 async function flushEvents() {
@@ -175,9 +177,8 @@ async function flushEvents() {
   batch.forEach((e, i) => { vals.push(`($${i * 5 + 1},$${i * 5 + 2},$${i * 5 + 3},$${i * 5 + 4},$${i * 5 + 5})`); params.push(...e); });
   try { await q(`INSERT INTO events (user_id, name, type, tree, data) VALUES ${vals.join(',')}`, params); }
   catch (e) {
-    // one bad row must not take 499 good ones with it: retry one by one, skip the bad one
-    console.warn('[log] batch failed, retrying singly:', e.message);
-    for (const row of batch) { await q('INSERT INTO events (user_id, name, type, tree, data) VALUES ($1,$2,$3,$4,$5)', row).catch(() => {}); }
+    // never hammer the database with hundreds of single inserts: drop this batch and move on
+    console.warn('[log] batch of', batch.length, 'dropped:', e.message);
   }
 }
 
