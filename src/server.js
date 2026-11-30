@@ -3,6 +3,8 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const zlib = require('zlib');
+const assets = require('./assets');
 const { migrate, q } = require('./db');
 const tg = require('./telegram');
 const QUESTIONS = require('../public/questions.js');
@@ -94,8 +96,11 @@ const clean = (s, max) => String(s || '').replace(/[\u0000-\u001f\u007f]/g, '').
 class HttpError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
 
 function send(res, status, body, headers = {}) {
-  const data = typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body);
-  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers });
+  let data = typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body);
+  const h = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers };
+  // big answers (a tree with its leaderboard) go compressed: a fraction of the bytes on mobile data
+  if (res.gzipOk && data.length > 1400) { data = zlib.gzipSync(data, { level: 4 }); h['content-encoding'] = 'gzip'; h.vary = 'accept-encoding'; }
+  res.writeHead(status, h);
   res.end(data);
 }
 
@@ -160,14 +165,20 @@ async function auth(req) {
 // Events are collected in memory and written once a second as one insert, not one insert per action.
 let eventBuf = [];
 function log(user, type, tree, data) {
-  eventBuf.push([user ? user.id : null, user ? user.name : null, type, tree || null, data ? JSON.stringify(data) : null]);
+  // Postgres refuses \u0000 inside json, so strip it here rather than lose the whole batch
+  eventBuf.push([user ? user.id : null, user ? user.name : null, type, tree || null, data ? JSON.stringify(data).replace(/\\u0000/g, '') : null]);
   if (eventBuf.length > 5000) { eventBuf.splice(0, eventBuf.length - 5000); }
 }
 async function flushEvents() {
   if (!eventBuf.length) { return; }
   const batch = eventBuf.splice(0, 500), vals = [], params = [];
   batch.forEach((e, i) => { vals.push(`($${i * 5 + 1},$${i * 5 + 2},$${i * 5 + 3},$${i * 5 + 4},$${i * 5 + 5})`); params.push(...e); });
-  await q(`INSERT INTO events (user_id, name, type, tree, data) VALUES ${vals.join(',')}`, params);
+  try { await q(`INSERT INTO events (user_id, name, type, tree, data) VALUES ${vals.join(',')}`, params); }
+  catch (e) {
+    // one bad row must not take 499 good ones with it: retry one by one, skip the bad one
+    console.warn('[log] batch failed, retrying singly:', e.message);
+    for (const row of batch) { await q('INSERT INTO events (user_id, name, type, tree, data) VALUES ($1,$2,$3,$4,$5)', row).catch(() => {}); }
+  }
 }
 
 // Trees barely change, and the same few hundred are opened thousands of times: keep them in memory.
@@ -255,11 +266,14 @@ route('POST', '/api/me', async (req) => {
   const me = await auth(req);
   const body = await readBody(req);
   const start = /^[A-Za-z0-9]{4,12}$/.test(String(body.start || me.start || '')) ? String(body.start || me.start) : null;
-  const fresh = (await q('UPDATE users SET source=COALESCE(source, $2) WHERE id=$1 RETURNING (created_at > now() - interval \'10 seconds\') AS fresh', [me.id, start || 'direct'])).rows[0];
-  log(me, fresh && fresh.fresh ? 'new_user' : 'open', start, { username: me.username, premium: me.premium || undefined });
-  const t = (await q('SELECT code FROM trees WHERE owner_id=$1 AND deleted_at IS NULL ORDER BY id DESC LIMIT 1', [me.id])).rows[0];
-  const u = (await q('SELECT can_notify, lang, lang_set FROM users WHERE id=$1', [me.id])).rows[0];
-  return { user: { id: me.id, name: me.name, lang: u.lang, langSet: u.lang_set, canNotify: u.can_notify, admin: ADMIN_IDS.has(String(me.id)) }, tree: t ? t.code : null, bot: BOT_USERNAME, link: deepLink() };
+  const [u, t] = await Promise.all([
+    q('UPDATE users SET source=COALESCE(source, $2) WHERE id=$1 RETURNING (created_at > now() - interval \'10 seconds\') AS fresh, can_notify, lang, lang_set', [me.id, start || 'direct']).then((r) => r.rows[0]),
+    q('SELECT code FROM trees WHERE owner_id=$1 AND deleted_at IS NULL ORDER BY id DESC LIMIT 1', [me.id]).then((r) => r.rows[0])
+  ]);
+  log(me, u && u.fresh ? 'new_user' : 'open', start, { username: me.username, premium: me.premium || undefined });
+  // a tree link: send the tree along, so the phone doesn't have to ask a second time
+  const open = start ? await treeView(me, start).catch(() => null) : null;
+  return { user: { id: me.id, name: me.name, lang: u.lang, langSet: u.lang_set, canNotify: u.can_notify, admin: ADMIN_IDS.has(String(me.id)) }, tree: t ? t.code : null, bot: BOT_USERNAME, link: deepLink(), open };
 });
 
 route('POST', '/api/lang', async (req) => {
@@ -306,9 +320,10 @@ route('POST', '/api/trees', async (req) => {
   throw new HttpError(500, 'could not create');
 });
 
-route('GET', '/api/trees/:code', async (req, m) => {
-  const me = await auth(req);
-  const t = await getTree(m.code);
+route('GET', '/api/trees/:code', async (req, m) => treeView(await auth(req), m.code));
+
+async function treeView(me, code) {
+  const t = await getTree(code);
   const isOwner = Number(t.owner_id) === me.id;
   const rows = await board(t.id);
   const mine = (await q('SELECT answers, score, finished_at, wish, reply, qorder, retried, revealed FROM plays WHERE tree_id=$1 AND user_id=$2', [t.id, me.id])).rows[0];
@@ -329,7 +344,7 @@ route('GET', '/api/trees/:code', async (req, m) => {
       reply: isOwner || Number(r.user_id) === me.id ? r.reply : undefined
     }))
   };
-});
+}
 
 route('POST', '/api/trees/:code/start', async (req, m) => {
   const me = await auth(req);
@@ -899,9 +914,12 @@ function serveStatic(req, res, pathname) {
   });
 }
 
+const ASSETS = assets.build(PUBLIC);
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
+  res.gzipOk = /\bgzip\b/.test(String(req.headers['accept-encoding'] || ''));
   try {
+    if (req.method === 'GET' && ASSETS.files.has(url.pathname)) { return assets.serve(req, res, ASSETS.files.get(url.pathname)); }
     if (req.method === 'GET' && url.pathname === '/health') { return send(res, 200, { ok: true }); }
     if (req.method === 'POST' && WEBHOOK_SECRET && url.pathname === `/bot/${WEBHOOK_SECRET}`) {
       if (req.headers['x-telegram-bot-api-secret-token'] !== WEBHOOK_SECRET) { return send(res, 403, { error: 'forbidden' }); }

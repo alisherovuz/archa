@@ -219,9 +219,10 @@
   }
 
   // ── a tree link: owner view, friend invite, or the friend's result ─────────
-  function openTree(code) {
+  function openTree(code, preloaded) {
     app.innerHTML = '<div class="loading">' + t('loading') + '</div>';
-    return api.tree(code).then(function (d) {
+    // the first answer from the server already carries the tree when the app was opened from a link
+    return (preloaded ? Promise.resolve(preloaded) : api.tree(code)).then(function (d) {
       if (!me.user.langSet && !d.isOwner) { I18N.set(d.tree.lang); }
       if (d.isOwner) { return ownerView(code, d); }
       if (d.you && d.you.finished) { return friendResult(d, false); }
@@ -726,7 +727,7 @@
       // a friend's link: straight in, in the tree's language (changeable with the chip)
       if (new URLSearchParams(location.search).get('make') === '1' && !m.tree) { I18N.set(m.user.lang); return createName(); }
       if (new URLSearchParams(location.search).get('admin') === '1' && m.user.admin) { I18N.set(m.user.lang); home(); return openAdmin(); }
-      if (param && /^[A-Za-z0-9]{4,12}$/.test(param)) { return openTree(param); }
+      if (param && /^[A-Za-z0-9]{4,12}$/.test(param)) { return openTree(param, m.open); }
       var go = function () { if (me.tree) { ownerView(me.tree); } else { home(); } };
       if (!m.user.langSet) { return langPicker(go); }
       go();
