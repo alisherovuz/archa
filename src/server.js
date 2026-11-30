@@ -1738,6 +1738,8 @@ async function setupBot() {
     console.log(`[bot] username is @${meInfo.result.username} (BOT_USERNAME said @${BOT_USERNAME})`);
     BOT_USERNAME = meInfo.result.username;
   }
+  // inline mode is switched on in @BotFather; look again every 5 min so the Send button upgrades without a restart
+  if (!setupBot.watch) { setupBot.watch = setInterval(() => tg.call('getMe', {}).then((m) => { if (m.ok && !!m.result.supports_inline_queries !== INLINE) { INLINE = !!m.result.supports_inline_queries; console.log('[bot] inline mode', INLINE ? 'on' : 'off'); } }).catch(() => {}), 5 * 60000); setupBot.watch.unref(); }
   if (!WEBHOOK_SECRET || !/^https:/.test(APP_URL)) { return; }
   const r = await tg.call('setWebhook', { url: `${APP_URL}/bot/${WEBHOOK_SECRET}`, secret_token: WEBHOOK_SECRET, allowed_updates: ['message', 'callback_query', 'my_chat_member', 'inline_query'] });
   console.log('[bot] webhook', r.ok ? 'set' : r.description);
