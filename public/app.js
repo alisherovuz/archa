@@ -147,6 +147,12 @@
     if (!me || !me.joinGate) { return next(); }
     api.join().then(function (r) { if (r.ok) { return next(); } joinSheet(r, next); }).catch(function () { next(); });
   }
+  /** A gated action came back with 428: show the join screen, then do the action again. */
+  function needJoin(e, again) {
+    if (!e || e.status !== 428) { return false; }
+    api.join().then(function (r) { if (r.ok) { again(); } else { joinSheet(r, again); } }).catch(function () { again(); });
+    return true;
+  }
   function joinSheet(r, next) {
     var m = document.createElement('div'); m.className = 'modal';
     m.innerHTML = '<div class="sheet"><div class="big-ball">📢</div><h2>' + t('join.title') + '</h2><p class="sub">' + t('join.sub', { ch: '<b>' + esc(r.channel || '') + '</b>' }) + '</p>' +
@@ -528,7 +534,7 @@
       api.start(d.tree.code).then(function (s) {
         if (s.finished) { return openTree(d.tree.code); }
         friendQuiz(d, s.questions, s.progress, s.score);
-      }).catch(function (e) { if (e.status === 403) { return ownerView(d.tree.code); } fail(e); });
+      }).catch(function (e) { if (e.status === 403) { return ownerView(d.tree.code); } if (needJoin(e, function () { $('#go').onclick(); })) { return; } fail(e); });
     };
   }
 
@@ -610,16 +616,19 @@
     if ($('#seeAns')) {
       $('#seeAns').onclick = function () {
         S.tap(); haptic(); this.disabled = true;
-        api.reveal(d.tree.code).then(function (r) { d.you.reveal = r.reveal; d.you.canRetry = false; friendResult(d, false); setTimeout(function () { var x = $('.reveal'); if (x) { x.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, 80); }).catch(fail);
+        var sb = this;
+        api.reveal(d.tree.code).then(function (r) { d.you.reveal = r.reveal; d.you.canRetry = false; friendResult(d, false); setTimeout(function () { var x = $('.reveal'); if (x) { x.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, 80); })
+          .catch(function (e) { sb.disabled = false; if (needJoin(e, function () { sb.onclick(); })) { return; } fail(e); });
       };
     }
     if ($('#retry')) {
       $('#retry').onclick = function () {
         S.unlock(); S.tap(); haptic(); this.disabled = true;
+        var rb = this;
         api.retry(d.tree.code).then(function (s) {
           d.board = d.board.filter(function (r) { return !r.you; });
           friendQuiz(d, s.questions, 0, 0);
-        }).catch(fail);
+        }).catch(function (e) { rb.disabled = false; if (needJoin(e, function () { rb.onclick(); })) { return; } fail(e); });
       };
     }
     if (!me.tree) {

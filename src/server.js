@@ -375,6 +375,12 @@ route('POST', '/api/trees/:code/start', async (req, m) => {
   const me = await auth(req);
   const t = await getTree(m.code);
   if (Number(t.owner_id) === me.id) { throw new HttpError(403, 'this is your own tree'); }
+  // must-join: the first game is free; a second friend's tree needs the channel
+  if (JOIN) {
+    const g = (await q(`SELECT EXISTS (SELECT 1 FROM plays WHERE tree_id=$1 AND user_id=$2) AS here,
+                               EXISTS (SELECT 1 FROM plays WHERE user_id=$2 AND finished_at IS NOT NULL) AS played`, [t.id, me.id])).rows[0];
+    if (!g.here && g.played && !(await joinCheck(me)).ok) { throw new HttpError(428, 'join the channel first'); }
+  }
   // every friend gets the questions in their own order, so "press the 2nd button on question 3" can't be passed around
   const order = shuffle([...Array(t.questions.length).keys()]);
   await q('INSERT INTO plays (tree_id, user_id, name, qorder) VALUES ($1,$2,$3,$4) ON CONFLICT (tree_id, user_id) DO NOTHING', [t.id, me.id, me.name, JSON.stringify(order)]);
@@ -391,6 +397,7 @@ function revealOf(t, p) {
 /** The friend looks at the owner's answers. After this, no retry. */
 route('POST', '/api/trees/:code/reveal', async (req, m) => {
   const me = await auth(req);
+  if (JOIN && !(await joinCheck(me)).ok) { throw new HttpError(428, 'join the channel first'); }
   const t = await getTree(m.code);
   const p = (await q('UPDATE plays SET revealed=TRUE WHERE tree_id=$1 AND user_id=$2 AND finished_at IS NOT NULL RETURNING answers, qorder', [t.id, me.id])).rows[0];
   if (!p) { throw new HttpError(409, 'finish first'); }
@@ -401,6 +408,7 @@ route('POST', '/api/trees/:code/reveal', async (req, m) => {
 /** One more go: same questions in a new order, score starts from zero, the wish stays. */
 route('POST', '/api/trees/:code/retry', async (req, m) => {
   const me = await auth(req);
+  if (JOIN && !(await joinCheck(me)).ok) { throw new HttpError(428, 'join the channel first'); }
   const t = await getTree(m.code);
   const order = shuffle([...Array(t.questions.length).keys()]);
   const p = (await q(`UPDATE plays SET answers='[]', score=0, finished_at=NULL, retried=TRUE, qorder=$3
