@@ -282,6 +282,13 @@ function sendOwner(t, text) {
   return tg.call('sendMessage', { chat_id: t.owner_id, text, reply_markup: { inline_keyboard: [[{ text: L(t.lang).see, web_app: { url: `${APP_URL}/?t=${t.code}` } }]] } });
 }
 /** Tells the owner the moment a friend lands on the tree: which branch, which place. */
+/** A player from the website gets a tag after the name in the owner's notes: (Instagram) or (sayt orqali). */
+async function tagName(userId, name, lang) {
+  if (Number(userId) >= 0) { return name; }
+  const v = (await q('SELECT via FROM users WHERE id=$1', [userId]).catch(() => ({ rows: [] }))).rows[0];
+  if (v && /^instagram/.test(v.via || '')) { return name + ' (Instagram)'; }
+  return name + ' (' + (({ uz: 'sayt orqali', ru: 'через сайт', en: 'via the website' })[lang] || 'sayt orqali') + ')';
+}
 async function notifyOwner(playId) {
   const r = await q(`UPDATE plays SET notified=TRUE WHERE id=$1 AND notified=FALSE AND finished_at IS NOT NULL RETURNING tree_id, user_id, name, score`, [playId]);
   const p = r.rows[0]; if (!p) { return; }
@@ -289,12 +296,14 @@ async function notifyOwner(playId) {
   if (!t || !t.can_notify) { return; }
   const rows = await board(p.tree_id);
   const me = rows.find((x) => Number(x.user_id) === Number(p.user_id));
-  await sendOwner(t, L(t.lang).joined(p.name, me ? me.rank : rows.length, p.score));
+  await sendOwner(t, L(t.lang).joined(await tagName(p.user_id, p.name, t.lang), me ? me.rank : rows.length, p.score));
 }
 async function notifyWish(treeId, name, wish, playId) {
   const t = await ownerFor(treeId);
   if (!t || !t.can_notify) { return; }
   const tx = L(t.lang);
+  const pl = (await q('SELECT user_id FROM plays WHERE id=$1', [playId]).catch(() => ({ rows: [] }))).rows[0];
+  if (pl) { name = await tagName(pl.user_id, name, t.lang); }
   const r = await tg.call('sendMessage', { chat_id: t.owner_id, text: tx.wished(name, wish), reply_markup: { inline_keyboard: [
     [{ text: tx.replyBtn, callback_data: `r:${playId}` }],
     [{ text: tx.see, web_app: { url: `${APP_URL}/?t=${t.code}` } }]
@@ -332,7 +341,7 @@ route('POST', '/api/web/hello', async (req) => {
   if (!name) { throw new HttpError(400, 'name'); }
   const lang = ['uz', 'ru', 'en'].includes(body.lang) ? body.lang : 'uz';
   const id = -(Date.now() * 1000 + crypto.randomInt(1000));
-  await q("INSERT INTO users (id, first_name, lang, lang_set, source) VALUES ($1,$2,$3,$4,'web')", [id, name, lang, !!body.langSet]);
+  await q("INSERT INTO users (id, first_name, lang, lang_set, source, via) VALUES ($1,$2,$3,$4,'web',$5)", [id, name, lang, !!body.langSet, uaKind(req)]);
   webNames.set(id, { name, lang });
   return { ok: true, __cookie: webCookie(id) };
 });
