@@ -372,12 +372,13 @@ let pubStats = null, pubAt = 0, pubBusy = null;
 route('GET', '/api/public/stats', async () => {
   if (!pubBusy && Date.now() - pubAt > 10 * 60 * 1000) {
     pubBusy = q(`SELECT (SELECT count(*) FROM users)::int AS users, (SELECT count(*) FROM trees WHERE deleted_at IS NULL)::int AS trees,
-               (SELECT count(*) FROM plays WHERE finished_at IS NOT NULL)::int AS games`)
+               (SELECT count(*) FROM plays WHERE finished_at IS NOT NULL)::int AS games,
+               (SELECT count(*) FROM users WHERE id < 0)::int AS web`)
       .then((r) => { pubStats = r.rows[0]; pubAt = Date.now(); }, () => { pubAt = Date.now() - 7 * 60 * 1000; })
       .finally(() => { pubBusy = null; });
   }
   if (!pubStats && pubBusy) { await pubBusy; }
-  return pubStats || { users: 0, trees: 0, games: 0 };
+  return pubStats || { users: 0, trees: 0, games: 0, web: 0 };
 });
 
 route('GET', '/api/peek/:code', async (req, p) => {
