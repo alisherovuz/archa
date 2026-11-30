@@ -461,32 +461,37 @@
       shotView(d, { path: got.dataUrl }, copied, got.file);
     }).catch(function (e) { if (btn) { btn.disabled = false; } fail(e); });
   }
+  /** The story picture full screen with one job: save it to the phone. Then 2 short steps to post it. */
   function shotView(d, img, copied, file) {
-    var ios = (tg && tg.platform === 'ios') || /iPhone|iPad|iPod/.test(navigator.userAgent);
-    var canShare = !!(file && navigator.canShare && navigator.share && navigator.canShare({ files: [file] }));
+    var ua = navigator.userAgent;
+    var ios = (tg && tg.platform === 'ios') || /iPhone|iPad|iPod/.test(ua);
+    var igAndroid = !tg && /Android/.test(ua) && /Instagram|FBAN|FBAV/.test(ua); // Instagram's own browser can't download
     var v = document.createElement('div'); v.className = 'shot';
     v.innerHTML = '<img src="' + esc(img.path || img.url) + '" alt="">' +
-      '<div class="shot-hint">' + t('insta.shotHint') + '</div>' +
+      (igAndroid ? '<div class="shot-hint">' + t('insta.holdHint') + '</div>' : '') +
       '<div class="shot-bar">' +
-        (canShare ? '<button class="btn insta" id="shs">' + t(ios ? 'insta.saveBtn' : 'insta.shareBtn') + '</button><div style="height:10px"></div>' : '') +
-        '<button class="btn ' + (canShare ? 'green' : 'insta') + '" id="shd">' + t('insta.shotDone') + '</button>' +
+        '<button class="btn insta" id="shs">' + (igAndroid ? t('insta.savedBtn') : t('insta.saveBtn')) + '</button>' +
         '<button class="link" id="shx">' + t('insta.close') + '</button></div>';
     document.body.appendChild(v);
-    // the buttons step aside after a few seconds so a screenshot is clean; a tap brings them back
-    var hide = function () { v.classList.add('clean'); };
-    var tmr = setTimeout(hide, 3500);
-    v.onclick = function (e) { if (e.target.closest('button')) { return; } clearTimeout(tmr); v.classList.remove('clean'); tmr = setTimeout(hide, 3500); };
-    if ($('#shs', v)) {
-      $('#shs', v).onclick = function () {
-        S.tap(); clearTimeout(tmr);
-        navigator.share({ files: [file], title: '' }).then(function () {
-          v.remove(); instaSteps(d, copied, file);
-        }, function () { v.classList.remove('clean'); }); // menu closed: still on the picture, a screenshot still works
-      };
-    }
-    $('#shd', v).onclick = function () { S.tap(); v.remove(); instaSteps(d, copied, null, true); };
+    var next = function () { v.remove(); instaSteps(d, copied, null); };
+    $('#shs', v).onclick = function () {
+      S.tap(); haptic();
+      if (igAndroid) { return next(); } // they saved it by holding the picture
+      if (ios && file && navigator.canShare && navigator.share && navigator.canShare({ files: [file] })) {
+        // iPhone (Safari, Telegram, Instagram): the menu has "Save Image"
+        return navigator.share({ files: [file], title: '' }).then(next, function () {});
+      }
+      if (tg) { // Android Telegram saves files itself
+        var b = this; b.disabled = true;
+        return cardFor(d, 'ig').then(function (x) { b.disabled = false; saveImage(x.url); next(); }).catch(function (e) { b.disabled = false; fail(e); });
+      }
+      // Android browser: a plain download (it shows up in the gallery)
+      var a = document.createElement('a'); a.href = img.path || img.url; a.download = 'archa-story.jpg';
+      document.body.appendChild(a); a.click(); a.remove();
+      toast(t('insta.savedToast'));
+      next();
+    };
     $('#shx', v).onclick = function () { v.remove(); };
-    api.event('insta_shot', d.tree.code);
   }
   /** The Instagram Story picture, made on the phone (no upload) once per tree state and kept,
    *  so the share list opens the moment the button is tapped (iOS refuses a share that comes late). */
