@@ -78,7 +78,7 @@
     document.body.className = 'mode-admin';
     var app = document.getElementById('app');
     app.innerHTML = '<div class="adm">' +
-      '<div class="adm-top"><button class="chip" id="admBack">← Archa</button><b>Admin</b><span class="adm-live" id="admLive"></span></div>' +
+      '<div class="adm-top"><button class="chip" id="admBack">' + esc(ctx.backLabel || '← Archa') + '</button><b>Admin</b><span class="adm-live" id="admLive"></span></div>' +
       '<div class="adm-tabs">' + [['overview', 'Overview'], ['live', 'Live'], ['users', 'Users'], ['trees', 'Trees'], ['send', 'Send']].map(function (x) {
         return '<button data-tab="' + x[0] + '" class="' + (tab === x[0] ? 'on' : '') + '">' + x[1] + '</button>';
       }).join('') + '</div><div class="adm-body" id="admBody"></div></div>';

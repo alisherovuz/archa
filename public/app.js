@@ -81,12 +81,11 @@
     document.body.className = 'mode-' + mode;
     app.innerHTML =
       '<div class="top"><div class="chips"><button class="chip" id="lang">🌐 ' + I18N.get().toUpperCase() + '</button></div>' +
-      '<div class="chips">' + (me && me.user.admin ? '<button class="chip round" id="adm">📊</button>' : '') + '<button class="chip round" id="snd">' + (S.isMuted() ? '🔇' : '🔊') + '</button></div></div>' +
+      '<div class="chips"><button class="chip round" id="snd">' + (S.isMuted() ? '🔇' : '🔊') + '</button></div></div>' +
       '<div class="stage" id="stage">' + (opts.title ? '<div class="tree-title">' + opts.title + '</div>' : '') + (opts.hero ? '<div class="hero-title">' + opts.hero + '</div>' : '') + '<div class="verdict" id="verdict"></div></div>' +
       '<div class="panel"><div class="inner fade-in" id="panel"></div></div>';
     $('#lang').onclick = function () { haptic(); langSheet(); };
     $('#snd').onclick = function () { this.textContent = S.toggle() ? '🔇' : '🔊'; };
-    if ($('#adm')) { $('#adm').onclick = openAdmin; }
     tree = ArchaTree.create($('#stage'), opts.tree || {});
     return $('#panel');
   }
@@ -129,16 +128,6 @@
     console.error(e);
     if (e && e.status === 404) { return notFound(); }
     toast(t('error'));
-  }
-
-  function openAdmin() {
-    if (!window.ArchaAdmin) { return; }
-    var resume = current;
-    back(function () { back(null); if (resume) { resume(); } else { home(); } });
-    window.ArchaAdmin.open({
-      http: http, lang: function () { return I18N.get(); },
-      exit: function () { back(null); if (resume) { resume(); } else { home(); } }
-    });
   }
 
   // ── home ──────────────────────────────────────────────────────────────────
@@ -774,7 +763,6 @@
       I18N.set(m.user.lang);
       // a friend's link: straight in, in the tree's language (changeable with the chip)
       if (new URLSearchParams(location.search).get('make') === '1' && !m.tree) { I18N.set(m.user.lang); return createName(); }
-      if (new URLSearchParams(location.search).get('admin') === '1' && m.user.admin) { I18N.set(m.user.lang); home(); return openAdmin(); }
       if (param && /^[A-Za-z0-9]{4,12}$/.test(param)) { return openTree(param, m.open); }
       var go = function () { if (me.tree) { ownerView(me.tree); } else { home(); } };
       if (!m.user.langSet) { return langPicker(go); }

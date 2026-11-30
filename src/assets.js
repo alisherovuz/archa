@@ -6,7 +6,8 @@ const path = require('path');
 const zlib = require('zlib');
 const crypto = require('crypto');
 
-const SCRIPTS = ['questions.js', 'i18n.js', 'sound.js', 'tree.js', 'admin.js', 'app.js'];
+const SCRIPTS = ['questions.js', 'i18n.js', 'sound.js', 'tree.js', 'app.js'];
+const ADMIN_SCRIPTS = ['questions.js', 'admin.js', 'admin-web.js']; // the admin page is separate: players never download it
 const WEIGHTS = [600, 700, 800, 900];
 const YEAR = 'public, max-age=31536000, immutable';
 
@@ -51,6 +52,18 @@ function build(publicDir) {
   const page = entry(Buffer.from(html), 'text/html; charset=utf-8', 'no-cache');
   files.set('/', page);
   files.set('/index.html', page);
+
+  const ajs = Buffer.from(ADMIN_SCRIPTS.map((f) => fs.readFileSync(path.join(publicDir, f), 'utf8')).join('\n;\n'));
+  const ajsPath = `/b/${hash(ajs)}.js`;
+  files.set(ajsPath, entry(ajs, 'text/javascript; charset=utf-8', YEAR));
+  const adminHtml = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow">
+<title>Archa admin</title><link rel="icon" href="/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="${cssPath}"></head><body class="mode-admin web-admin"><div id="app"></div>
+<script src="${ajsPath}"></script></body></html>`;
+  const adminPage = entry(Buffer.from(adminHtml), 'text/html; charset=utf-8', 'no-store');
+  files.set('/admin', adminPage);
+  files.set('/admin/', adminPage);
   return { files, jsPath, cssPath };
 }
 

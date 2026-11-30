@@ -275,7 +275,7 @@ route('POST', '/api/me', async (req) => {
   if (u && u.fresh) { log(me, 'new_user', start, { username: me.username, premium: me.premium || undefined }); }
   // a tree link: send the tree along, so the phone doesn't have to ask a second time
   const open = start ? await treeView(me, start).catch(() => null) : null;
-  return { user: { id: me.id, name: me.name, lang: u.lang, langSet: u.lang_set, canNotify: u.can_notify, admin: ADMIN_IDS.has(String(me.id)) }, tree: t ? t.code : null, bot: BOT_USERNAME, link: deepLink(), open, joinGate: !!JOIN };
+  return { user: { id: me.id, name: me.name, lang: u.lang, langSet: u.lang_set, canNotify: u.can_notify }, tree: t ? t.code : null, bot: BOT_USERNAME, link: deepLink(), open, joinGate: !!JOIN };
 });
 
 route('POST', '/api/lang', async (req) => {
@@ -508,11 +508,45 @@ route('DELETE', '/api/trees/:code', async (req, m) => {
 });
 
 // ── admin ────────────────────────────────────────────────────────────────────
-async function admin(req) {
-  const me = await auth(req);
-  if (!ADMIN_IDS.has(String(me.id))) { throw new HttpError(403, 'admins only'); }
-  return me;
+// ── Admin lives on its own web page (/admin) behind a password, not inside the bot.
+// A signed cookie keeps you logged in for 30 days; changing ADMIN_PASSWORD logs everyone out.
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
+const ADMIN_KEY = crypto.createHash('sha256').update('archa-admin|' + ADMIN_PASSWORD + '|' + (process.env.BOT_TOKEN || '')).digest();
+const ADMIN_COOKIE = 'archa_adm';
+const ADMIN_DAYS = 30;
+function adminToken(exp) { return exp + '.' + crypto.createHmac('sha256', ADMIN_KEY).update(String(exp)).digest('hex'); }
+function readCookie(req, name) {
+  const m = new RegExp('(?:^|;\\s*)' + name + '=([^;]+)').exec(String(req.headers.cookie || ''));
+  return m ? decodeURIComponent(m[1]) : '';
 }
+function adminCookieOk(req) {
+  if (!ADMIN_PASSWORD) { return false; }
+  const v = readCookie(req, ADMIN_COOKIE), [exp] = v.split('.');
+  if (!exp || Number(exp) < Date.now()) { return false; }
+  const want = Buffer.from(adminToken(exp)), got = Buffer.from(v);
+  return want.length === got.length && crypto.timingSafeEqual(want, got);
+}
+async function admin(req) {
+  if (!adminCookieOk(req)) { throw new HttpError(401, 'log in'); }
+  const id = Number([...ADMIN_IDS][0] || 0);
+  return { id, name: 'Admin', lang: 'uz', username: null };
+}
+const loginTries = new Map(); // ip → [times]
+route('POST', '/api/admin/login', async (req) => {
+  const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+  const recent = (loginTries.get(ip) || []).filter((t) => Date.now() - t < 10 * 60000);
+  if (recent.length >= 6) { throw new HttpError(429, 'too many tries, wait 10 minutes'); }
+  recent.push(Date.now()); loginTries.set(ip, recent);
+  if (loginTries.size > 5000) { loginTries.clear(); }
+  const body = await readBody(req, 2000);
+  const a = crypto.createHash('sha256').update(String(body.password || '')).digest();
+  const b = crypto.createHash('sha256').update(ADMIN_PASSWORD).digest();
+  if (!ADMIN_PASSWORD || !crypto.timingSafeEqual(a, b)) { throw new HttpError(403, 'wrong password'); }
+  loginTries.delete(ip);
+  const exp = Date.now() + ADMIN_DAYS * 86400000;
+  return { ok: true, __cookie: `${ADMIN_COOKIE}=${encodeURIComponent(adminToken(exp))}; Path=/; Max-Age=${ADMIN_DAYS * 86400}; HttpOnly; Secure; SameSite=Strict` };
+});
+route('POST', '/api/admin/logout', async () => ({ ok: true, __cookie: `${ADMIN_COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict` }));
 const TODAY = "(now() AT TIME ZONE 'Asia/Tashkent')::date";
 const DAY = (col) => `(${col} AT TIME ZONE 'Asia/Tashkent')::date`;
 
@@ -952,7 +986,6 @@ async function onUpdate(u) {
     }
   }
   const isAdmin = ADMIN_IDS.has(String(msg.from.id));
-  const adminRow = [{ text: '📊 Admin panel', web_app: { url: `${APP_URL}/?admin=1` } }];
   const jc = isAdmin && /^\/join(?:@\w+)?\s*(\S*)/.exec(msg.text);
   if (jc) {
     const arg = jc[1];
@@ -983,7 +1016,6 @@ async function onUpdate(u) {
     if (t) { text = tx.startFriend(t.owner_name); url = `${APP_URL}/?t=${t.code}`; btn = tx.play; }
   }
   const rows = [[{ text: btn, web_app: { url } }]];
-  if (isAdmin) { rows.push(adminRow); }
   await tg.call('sendMessage', { chat_id: msg.chat.id, text, reply_markup: { inline_keyboard: rows } });
 }
 
@@ -1042,7 +1074,11 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname.startsWith('/api/')) {
       for (const r of routes) {
         const m = r.method === req.method && r.re.exec(url.pathname);
-        if (m) { return send(res, 200, await r.fn(req, m.groups || {})); }
+        if (m) {
+          const out = await r.fn(req, m.groups || {});
+          if (out && out.__cookie) { const c = out.__cookie; delete out.__cookie; return send(res, 200, out, { 'set-cookie': c }); }
+          return send(res, 200, out);
+        }
       }
       return send(res, 404, { error: 'not found' });
     }
