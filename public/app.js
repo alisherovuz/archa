@@ -356,6 +356,7 @@
       var p = frame('full', { title: esc(t('owner.title', { n: d.tree.ownerName })) });
       fullTree(d);
       p.innerHTML = '<button class="btn" id="share">' + t('owner.share') + '</button>' +
+        '<button class="btn insta" id="insta">' + t('insta.btn') + '</button>' +
         '<div class="row"><button class="btn green" id="story">' + t('owner.story') + '</button><button class="btn green" id="copy">' + t('owner.copy') + '</button></div>' +
         '<div class="board-title">' + t('owner.board') + '</div>' + boardHtml(d) +
         '<button class="link" id="edit">' + t('owner.edit') + '</button>' +
@@ -364,6 +365,7 @@
       $('#edit').onclick = function () { S.tap(); editAnswers(d); };
       $('#share').onclick = function () { S.tap(); haptic(); shareTree(d); };
       $('#story').onclick = function () { S.tap(); haptic(); storyTree(d); };
+      $('#insta').onclick = function () { S.tap(); haptic(); instaShare(d, this); };
       $('#copy').onclick = function () { copyLink(d.link); };
       $('#down').onclick = function () { confirmDown(code); };
       if (fresh) { setTimeout(function () { freshShare(d); }, 900); }
@@ -401,6 +403,7 @@
     var m = document.createElement('div'); m.className = 'modal';
     m.innerHTML = '<div class="sheet"><div class="big-ball">🎄</div><h2>' + t('fresh.title') + '</h2><p class="sub">' + t('fresh.sub') + '</p>' +
       '<button class="btn" id="fs1">' + t('owner.share') + '</button><div style="height:12px"></div>' +
+      '<button class="btn insta" id="fs5">' + t('insta.btn') + '</button><div style="height:12px"></div>' +
       '<div class="row" style="margin-top:0"><button class="btn green" id="fs2">' + t('owner.story') + '</button><button class="btn green" id="fs3">' + t('owner.copy') + '</button></div>' +
       '<button class="link" id="fs4">' + t('fresh.later') + '</button></div>';
     document.body.appendChild(m);
@@ -409,6 +412,7 @@
     $('#fs1', m).onclick = function () { S.tap(); close(); shareTree(d); };
     $('#fs2', m).onclick = function () { S.tap(); close(); storyTree(d); };
     $('#fs3', m).onclick = function () { close(); copyLink(d.link); };
+    $('#fs5', m).onclick = function () { S.tap(); close(); instaShare(d); };
     $('#fs4', m).onclick = close;
     m.onclick = function (e) { if (e.target === m) { close(); } };
   }
@@ -417,6 +421,54 @@
     var done = function () { toast(t('copied')); haptic('ok'); api.event('copy_link', (link.match(/startapp=([A-Za-z0-9]+)/) || [])[1]); };
     if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(link).then(done, function () { toast(link); }); }
     else { toast(link); }
+  }
+
+  /** Instagram Story: copy the tree link right away (inside the tap), then hand the Story picture to the phone:
+   *  the phone's share sheet where it can (→ Instagram → Stories), otherwise save it, plus 3 short steps for the Link sticker.
+   *  Instagram doesn't let any app place the link sticker itself, so pasting it stays a manual step. */
+  function silentCopy(text) {
+    try { if (navigator.clipboard && navigator.clipboard.writeText) { return navigator.clipboard.writeText(text).then(function () { return true; }, function () { return legacyCopy(text); }); } } catch (e) {}
+    return Promise.resolve(legacyCopy(text));
+  }
+  function legacyCopy(text) {
+    var a = document.createElement('textarea'); a.value = text; a.setAttribute('readonly', ''); a.style.position = 'fixed'; a.style.opacity = '0';
+    document.body.appendChild(a); a.select(); var ok = false; try { ok = document.execCommand('copy'); } catch (e) {} a.remove(); return ok;
+  }
+  function instaShare(d, btn) {
+    var copied = silentCopy(d.link);
+    if (btn) { btn.disabled = true; }
+    api.event('insta', d.tree.code);
+    cardFor(d, true).then(function (img) {
+      return fetch(img.url).then(function (r) { return r.blob(); }).then(function (blob) {
+        var file = typeof File === 'function' ? new File([blob], 'archa-story.jpg', { type: 'image/jpeg' }) : null;
+        if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+          // the phone's own share sheet: Instagram → Stories opens the story editor with the picture
+          return navigator.share({ files: [file] }).then(function () { instaSteps(d, copied, true); }, function () { instaSteps(d, copied, true); });
+        }
+        saveImage(img.url);
+        instaSteps(d, copied, false);
+      });
+    }).catch(fail).then(function () { if (btn) { btn.disabled = false; } });
+  }
+  function saveImage(url) {
+    try { if (tg && tg.downloadFile && tg.isVersionAtLeast && tg.isVersionAtLeast('8.0')) { tg.downloadFile({ url: url, file_name: 'archa-story.jpg' }); return; } } catch (e) {}
+    if (tg) { tg.openLink(url); } else { window.open(url, '_blank'); }
+  }
+  function instaSteps(d, copied, viaSheet) {
+    copied.then(function (ok) {
+      var m = document.createElement('div'); m.className = 'modal';
+      m.innerHTML = '<div class="sheet"><h2>' + t('insta.title') + '</h2>' +
+        '<ol class="insta-steps">' + (viaSheet ? '' : '<li>' + t('insta.s1') + '</li><li>' + t('insta.s2') + '</li>') + '<li>' + t('insta.s3') + '</li></ol>' +
+        '<div class="adm-link" id="il">' + esc(d.link) + '</div>' +
+        '<button class="btn green" id="ic">' + (ok ? t('insta.copied') : t('insta.copy')) + '</button><div style="height:12px"></div>' +
+        '<button class="btn insta" id="io">' + t('insta.open') + '</button>' +
+        '<button class="link" id="ix">' + t('insta.done') + '</button></div>';
+      document.body.appendChild(m);
+      $('#ic', m).onclick = function () { var b = this; silentCopy(d.link).then(function (y) { b.textContent = y ? t('insta.copied') : t('insta.copy'); if (y) { haptic('ok'); } }); };
+      $('#io', m).onclick = function () { if (tg) { tg.openLink('https://www.instagram.com/'); } else { window.open('https://www.instagram.com/', '_blank'); } };
+      $('#ix', m).onclick = function () { m.remove(); };
+      m.onclick = function (e) { if (e.target === m) { m.remove(); } };
+    });
   }
 
   function confirmDown(code) {

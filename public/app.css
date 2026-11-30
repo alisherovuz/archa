@@ -265,3 +265,8 @@ body.web-admin .adm { max-width: 1100px; margin: 0 auto; }
 .adm-login form { display: grid; gap: 12px; }
 .adm-login .input { width: 100%; font-size: 17px; }
 @media (min-width: 900px) { body.web-admin .kpis { grid-template-columns: repeat(4, 1fr); } }
+
+/* Instagram story button: warm Instagram-ish gradient (no purple) */
+.btn.insta { background: linear-gradient(90deg, #feda75, #fa7e1e 45%, #d62976); color: #fff; box-shadow: 0 6px 0 #b8205f; margin-top: 12px; }
+.insta-steps { text-align: left; margin: 8px 0 14px; padding-left: 22px; line-height: 1.45; font-weight: 700; }
+.insta-steps li { margin-bottom: 8px; }

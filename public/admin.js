@@ -50,6 +50,7 @@
       case 'share_fail': return ['⚠️', 'share failed: ' + esc(d.error)];
       case 'story': return ['📱', 'opened the Story editor'];
       case 'copy_link': return ['🔗', 'copied the link'];
+      case 'insta': return ['📸', 'shared to Instagram Story'];
       case 'join_gate': return ['📢', 'was asked to join ' + esc(d.channel || 'the channel')];
       case 'join_ok': return ['✅', 'joined ' + esc(d.channel || 'the channel') + ' and went on'];
       case 'retry': return ['🔁', 'started a retry on ' + o + ' tree'];

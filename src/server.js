@@ -677,7 +677,7 @@ route('GET', '/api/admin/tree/:code', async (req, m) => {
 
 // a card picture (JPEG drawn by the app) for the share message and Stories
 // actions only the app sees (Stories, copy link, language sheet …)
-const CLIENT_EVENTS = new Set(['story', 'copy_link', 'share_sheet', 'error']);
+const CLIENT_EVENTS = new Set(['insta', 'story', 'copy_link', 'share_sheet', 'error']);
 route('POST', '/api/event', async (req) => {
   const me = await auth(req);
   const body = await readBody(req);
