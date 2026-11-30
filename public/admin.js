@@ -305,12 +305,23 @@
       var m = sheet('<h2>' + esc(u.first_name) + '</h2><p class="adm-note" style="text-align:center">' + (u.username ? '@' + esc(u.username) + ' · ' : '') + 'id ' + u.id + ' · ' + esc(u.lang).toUpperCase() +
         ' · joined ' + ago(u.created_at) + ' · ' + (u.source && u.source !== 'direct' ? 'came via ' + esc(u.source) : 'came direct') + (u.can_notify ? ' · 🔔' : '') + '</p>' +
         (u.username ? '<a class="btn" style="text-align:center;text-decoration:none;margin-bottom:12px" href="https://t.me/' + esc(u.username) + '">Message @' + esc(u.username) + '</a>' : '') +
+        (u.id > 0 && u.can_notify ? '<h3>Message from the bot</h3><textarea class="input" id="um" rows="3" placeholder="Text the bot sends to this person"></textarea><div style="height:8px"></div><button class="btn green" id="ums">Send from @archa_ai</button>' : '') +
         (r.trees.length ? '<h3>Their tree</h3>' + treeList(r.trees.map(function (t) { return { code: t.code, owner_name: t.owner_name, created_at: t.created_at, deleted: !!t.deleted_at, players: t.players, wishes: 0 }; })) : '') +
         (r.plays.length ? '<h3>Played on</h3><div class="board">' + r.plays.map(function (p) {
           return '<div class="prow" data-tree="' + esc(p.code) + '"><span class="nm">' + esc(p.owner_name) + '\'s tree' + (p.wish ? '<div class="ev-t">💌 ' + esc(p.wish) + '</div>' : '') + '</span><span class="sc">' + (p.finished_at ? p.score + '/10' : 'unfinished') + '</span></div>';
         }).join('') + '</div>' : '') +
         '<h3>Everything they did</h3><div class="adm-feed">' + r.events.map(function (e) { return rowHtml(e, false); }).join('') + '</div>');
       [].forEach.call(m.querySelectorAll('[data-tree]'), function (x) { x.onclick = function () { m.remove(); treeSheet(x.getAttribute('data-tree')); }; });
+      var ums = m.querySelector('#ums');
+      if (ums) {
+        ums.onclick = function () {
+          var text = m.querySelector('#um').value.trim();
+          if (!text) { return; }
+          if (!window.confirm('Send this to ' + u.first_name + ' from the bot?')) { return; }
+          ums.disabled = true;
+          post('/api/admin/user/' + u.id + '/message', { text: text }).then(function () { toast('Sent ✅'); m.querySelector('#um').value = ''; }).catch(function (e) { toast(e.message); }).then(function () { ums.disabled = false; });
+        };
+      }
     }).catch(err);
   }
   function treeSheet(code) {

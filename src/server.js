@@ -789,6 +789,17 @@ route('GET', '/api/admin/trees', async (req) => {
   return { trees: rows, total };
 });
 
+// the admin writes to one person through the bot (e.g. a prize winner without a @username)
+route('POST', '/api/admin/user/:id/message', async (req, m) => {
+  const a = await admin(req);
+  const body = await readBody(req, 6000);
+  const id = Number(m.id), text = String(body.text || '').trim().slice(0, 3500);
+  if (!(id > 0) || !text) { throw new HttpError(400, 'telegram user and text needed'); }
+  const r = await tg.call('sendMessage', { chat_id: id, text });
+  if (!r.ok) { throw new HttpError(400, r.description || 'not sent'); }
+  log(a, 'admin_message', null, { to: id, text: text.slice(0, 200) });
+  return { ok: true };
+});
 route('GET', '/api/admin/user/:id', async (req, m) => {
   await admin(req);
   const id = Number(m.id);
