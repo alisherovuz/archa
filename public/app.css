@@ -279,13 +279,19 @@ body.web-admin .adm { max-width: 1100px; margin: 0 auto; }
 @keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
 .input.shake{animation:shake .25s 2;border-color:#e5484d}
 
-/* full-screen story picture for a screenshot (browsers that can't save or share pictures) */
-.shot { position: fixed; inset: 0; z-index: 60; background: #0a1730; display: flex; align-items: center; justify-content: center; }
-.shot img { width: 100%; height: 100%; object-fit: contain; }
-.shot-hint { position: absolute; top: max(18px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); background: rgba(0,0,0,.72); color: #fff; font-weight: 900; font-size: 20px; padding: 12px 20px; border-radius: 999px; transition: opacity .35s; white-space: nowrap; }
-.shot-bar { position: absolute; left: 16px; right: 16px; bottom: max(18px, env(safe-area-inset-bottom)); transition: opacity .35s; }
-.shot-bar .link { color: #fff; }
-.shot.clean .shot-hint, .shot.clean .shot-bar { opacity: 0; pointer-events: none; }
+/* Instagram Story screen: the picture on top, a cream card below it (the card never covers the picture) */
+.shot { position: fixed; inset: 0; z-index: 60; background: #0a1730; display: flex; flex-direction: column; opacity: 0; transition: opacity .22s ease; }
+.shot.in { opacity: 1; }
+.shot-pic { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: max(14px, env(safe-area-inset-top)) 18px 10px; }
+.shot-pic img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 18px; box-shadow: 0 10px 30px rgba(0,0,0,.45); transform: scale(.96); transition: transform .3s ease; }
+.shot.in .shot-pic img { transform: scale(1); }
+.shot-card { color: var(--ink); width: 100%; max-width: 480px; margin: 0 auto; background: var(--cream, #fff7e8); border-radius: 26px 26px 0 0; padding: 18px 18px max(16px, env(safe-area-inset-bottom)); transform: translateY(30px); transition: transform .3s ease, opacity .16s ease; }
+.shot.in .shot-card { transform: translateY(0); }
+.shot-card.swap { opacity: 0; }
+.shot-card .link { display: block; margin: 12px auto 0; }
+.shot-note { text-align: center; font-weight: 800; margin: 0 0 12px; }
+.shot-done { text-align: center; font-weight: 900; font-size: 18px; margin: 0 0 6px; }
+.shot-card .insta-steps { margin: 6px 0 14px; }
 
 /* a button that is waiting for the server shows a small spinner instead of just turning grey */
 .btn:disabled { position: relative; color: transparent !important; }
