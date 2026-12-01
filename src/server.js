@@ -429,7 +429,12 @@ route('POST', '/api/me', async (req) => {
   if (raw[0] === 'w') { await adoptWeb(me, hopCheck(raw.slice(1), true)).catch((e) => console.warn('[adopt]', e.message)); }
   const start = /^[A-Za-z0-9]{4,12}$/.test(raw) ? raw : null;
   const [u, t] = await Promise.all([
-    q('UPDATE users SET source=COALESCE(source, $2) WHERE id=$1 RETURNING (created_at > now() - interval \'10 seconds\') AS fresh, can_notify, lang, lang_set', [me.id, start || 'direct']).then((r) => r.rows[0]),
+    // a plain read on every app open; the write only happens once, for someone without a source yet
+    q('SELECT (created_at > now() - interval \'10 seconds\') AS fresh, can_notify, lang, lang_set, source IS NULL AS nosrc FROM users WHERE id=$1', [me.id]).then((r) => {
+      const row = r.rows[0];
+      if (row && row.nosrc) { q('UPDATE users SET source=$2 WHERE id=$1 AND source IS NULL', [me.id, start || 'direct']).catch(() => {}); }
+      return row;
+    }),
     q('SELECT code FROM trees WHERE owner_id=$1 AND deleted_at IS NULL ORDER BY id DESC LIMIT 1', [me.id]).then((r) => r.rows[0])
   ]);
   // only first visits are logged; plain re-opens were the biggest share of database writes
