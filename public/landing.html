@@ -67,8 +67,14 @@
     .btn.tg:hover { background: #1d8fc6; box-shadow: 0 12px 28px rgba(34,158,217,.34); }
     .proof { margin: 0 0 26px; }
     .num { font-family: Nunito, var(--font); font-weight: 900; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-    .proof .num { font-size: clamp(46px, 4.6vw, 60px); line-height: 1; letter-spacing: -.03em; }
+    .proof .top > .num { font-size: clamp(46px, 4.6vw, 60px); line-height: 1; letter-spacing: -.03em; }
     .proof small { font-size: .42em; font-weight: 800; letter-spacing: -.01em; color: var(--ink2); }
+    .top { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 14px; }
+    /* in brackets next to the big number: how many of them came from Instagram (everyone who plays on the website, not in Telegram) */
+    .from { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 15px; white-space: nowrap; }
+    .from::before { content: "("; margin-right: -4px; } .from::after { content: ")"; margin-left: -5px; }
+    .from img { width: 20px; height: 20px; display: block; }
+    .from .num { font-size: 16px; line-height: 1; letter-spacing: 0; color: var(--ink2); }
     .cap { display: flex; align-items: center; gap: 9px; margin: 8px 0 0; color: var(--ink2); font-size: 16px; }
     .cap b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
     .more { margin: 22px 0 0; color: var(--muted); font-size: 14px; }
@@ -122,7 +128,7 @@
       .hero { grid-template-columns: 1fr; gap: 8px; padding-top: 8px; padding-bottom: 10px; text-align: center; }
       .lead { margin-left: auto; margin-right: auto; }
       .ctas { justify-content: center; }
-      .cap { justify-content: center; }
+      .cap, .top { justify-content: center; }
       .stage { height: 520px; }
       .phone { width: 230px; --ry: -14deg; }
       .shadow { width: 210px; margin-left: -105px; bottom: 30px; }
@@ -135,7 +141,8 @@
       h1 { font-size: 34px; line-height: 1.05; margin-bottom: 12px; }
       .lead { font-size: 16px; line-height: 1.45; margin-bottom: 14px; }
       /* on a phone the tree has to be on the first screen: tighter text, one button, and the phone picture starts right under it */
-      .proof { margin-bottom: 14px; } .proof .num { font-size: 44px; } .cap { font-size: 14.5px; margin-top: 6px; }
+      .proof { margin-bottom: 14px; } .proof .top > .num { font-size: 44px; } .cap { font-size: 14.5px; margin-top: 6px; }
+      .top { gap: 4px 12px; } .from { font-size: 14px; } .from .num { font-size: 15px; } .from img { width: 18px; height: 18px; }
       .ctas { flex-direction: column; gap: 0; } .ctas .btn { width: 100%; }
       .alt { height: 40px; } .more { margin-top: 0; font-size: 13px; } .more .num { font-size: 14px; }
       .hero { padding-top: 2px; }
@@ -164,7 +171,10 @@
         <h1 class="in1" data-t="title"></h1>
         <p class="lead in2" data-t="lead"></p>
         <div class="proof in3">
-          <div class="num"><span id="sUsers">__USERS__</span> <small data-t="st.unit"></small></div>
+          <div class="top">
+            <div class="num"><span id="sUsers">__USERS__</span> <small data-t="st.unit"></small></div>
+            <span class="from"><img src="/ig.webp" width="20" height="20" alt="Instagram"><b class="num" id="sInsta">__INSTA__</b> <span data-t="st.insta"></span></span>
+          </div>
           <p class="cap"><i class="live"></i><span id="sinceText"></span></p>
         </div>
         <div class="ctas in3">
@@ -201,17 +211,17 @@
       uz: { title: 'Yangi yil archangda<br><em>kim eng tepada?</em>',
         lead: "O'zing haqingda 10 ta savolga javob ber, archangni do'stlaringga yubor. Kim seni yaxshiroq bilsa, o'sha tepada turadi.",
         play: "Brauzerda o'ynash", tg: "Telegramda o'ynash",
-        'st.unit': 'kishi', 'st.users': "o'ynadi", 'st.trees': 'archa', 'st.games': "o'yin", by: 'Yaratuvchi',
+        'st.unit': 'kishi', 'st.insta': 'Instagramdan', 'st.users': "o'ynadi", 'st.trees': 'archa', 'st.games': "o'yin", by: 'Yaratuvchi',
         since: function (d, h, m) { return '<b>' + (d ? d + ' kun ' : '') + h + ' soat ' + m + ' daqiqada</b> o\'ynadi'; } },
       ru: { title: 'Кто на верхушке<br><em>твоей ёлки?</em>',
         lead: 'Ответь на 10 вопросов о себе и отправь ёлку друзьям. Кто знает тебя лучше всех, тот и наверху.',
         play: 'Играть в браузере', tg: 'Играть в Telegram',
-        'st.unit': 'человек', 'st.users': 'уже сыграли', 'st.trees': 'ёлок', 'st.games': 'игр', by: 'Автор',
+        'st.unit': 'человек', 'st.insta': 'из Instagram', 'st.users': 'уже сыграли', 'st.trees': 'ёлок', 'st.games': 'игр', by: 'Автор',
         since: function (d, h, m) { return 'сыграли за <b>' + (d ? d + ' дн. ' : '') + h + ' ч ' + m + ' мин</b>'; } },
       en: { title: "Who's at the top of<br><em>your New Year tree?</em>",
         lead: 'Answer 10 questions about yourself and send your tree to friends. Whoever knows you best ends up on top.',
         play: 'Play in browser', tg: 'Play in Telegram',
-        'st.unit': 'people', 'st.users': 'played already', 'st.trees': 'trees', 'st.games': 'games', by: 'Made by',
+        'st.unit': 'people', 'st.insta': 'from Instagram', 'st.users': 'played already', 'st.trees': 'trees', 'st.games': 'games', by: 'Made by',
         since: function (d, h, m) { var p = function (n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); };
           return 'played in <b>' + (d ? p(d, 'day') + ' ' : '') + p(h, 'hour') + ' ' + p(m, 'minute') + '</b>'; } }
     };
@@ -250,7 +260,7 @@
     function fmt(n) { return Number(n).toLocaleString('en-US'); }
     // live numbers: they count up from 0 to the real figure, then keep ticking at the real pace
     // (measured between two fetches) so the page shows people joining right now
-    var shown = {}, real = {}, rate = {}, lastAt = 0, IDS = [['sUsers', 'users'], ['sTrees', 'trees'], ['sGames', 'games']];
+    var shown = {}, real = {}, rate = {}, lastAt = 0, IDS = [['sUsers', 'users'], ['sInsta', 'insta'], ['sTrees', 'trees'], ['sGames', 'games']];
     function show(id, v) { shown[id] = v; document.getElementById(id).textContent = fmt(Math.floor(v)); }
     // the page arrives with the numbers already in it (put there by the server): start from those, never from 0
     IDS.forEach(function (x) { var v = Number(String(document.getElementById(x[0]).textContent).replace(/[^0-9]/g, '')); if (v) { shown[x[0]] = v; real[x[0]] = v; } });
