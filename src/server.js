@@ -1313,7 +1313,7 @@ async function cardPremium(userId) {
   const paid = (await q('SELECT 1 FROM card_premium WHERE user_id=$1', [userId]).catch(() => ({ rows: [] }))).rows[0];
   return !!paid || (await cardFriends(userId)) >= Cards.Art.UNLOCK;
 }
-const STAR_PRICE = Number(process.env.CARD_STARS || 75);
+const STAR_PRICE = Number(process.env.CARD_STARS || 30);
 const inviteLink = (userId) => `https://t.me/${BOT_USERNAME}?start=c${userId}`; // friends land straight in the card maker
 function cardAsk(chatId, userId, lang) {
   cardFlow.set(userId, { step: 'to', lang, design: 'night', font: 'classic', wish: 0, own: '', from: '', to: '', at: Date.now() });
@@ -1521,7 +1521,7 @@ async function onInlineQuery(iq) {
 }
 /** Telegram Stars: confirm the premium purchase is still valid, then open premium when the payment lands. */
 async function onPreCheckout(pq) {
-  const ok = /^prem:\d+$/.test(pq.invoice_payload || '') && pq.currency === 'XTR' && pq.total_amount === STAR_PRICE;
+  const ok = /^prem:\d+$/.test(pq.invoice_payload || '') && pq.currency === 'XTR' && pq.total_amount >= STAR_PRICE;
   await tg.call('answerPreCheckoutQuery', ok ? { pre_checkout_query_id: pq.id, ok: true } : { pre_checkout_query_id: pq.id, ok: false, error_message: 'Please try again' });
 }
 async function onPaid(msg) {
