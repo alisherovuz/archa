@@ -1899,15 +1899,21 @@ async function botStats() {
   if (botStatsCache && Date.now() - botStatsAt < 60000) { return botStatsCache; }
   if (botStatsBusy) { return botStatsBusy; }
   const DAY0 = "(date_trunc('day', now() AT TIME ZONE 'Asia/Tashkent') AT TIME ZONE 'Asia/Tashkent')";
+  // the website was only ever promoted on Instagram: phone browsers (Instagram's own, and Chrome/Safari opened
+  // from an Instagram link) count as Instagram; Telegram's browser and computers (LinkedIn) don't
+  const IGV = "(via LIKE 'instagram%' OR via LIKE '%\\_android' OR via LIKE '%\\_ios') AND via NOT LIKE 'telegram%'";
   botStatsBusy = (async () => {
     const u = (await q(`SELECT count(*)::int AS total,
         count(*) FILTER (WHERE created_at >= ${DAY0})::int AS today,
         count(*) FILTER (WHERE created_at > now() - interval '1 hour')::int AS hour,
         count(*) FILTER (WHERE id < 0)::int AS web,
         count(*) FILTER (WHERE id < 0 AND created_at >= ${DAY0})::int AS web_today,
-        count(*) FILTER (WHERE id < 0 AND via LIKE 'instagram%')::int AS ig,
-        count(*) FILTER (WHERE id < 0 AND via LIKE 'instagram%' AND created_at >= ${DAY0})::int AS ig_today,
-        count(*) FILTER (WHERE id < 0 AND via LIKE 'instagram%' AND created_at > now() - interval '1 hour')::int AS ig_hour
+        count(*) FILTER (WHERE id < 0 AND ${IGV})::int AS ig,
+        count(*) FILTER (WHERE id < 0 AND ${IGV} AND created_at >= ${DAY0})::int AS ig_today,
+        count(*) FILTER (WHERE id < 0 AND ${IGV} AND created_at > now() - interval '1 hour')::int AS ig_hour,
+        count(*) FILTER (WHERE id < 0 AND via LIKE 'instagram%')::int AS ig_app,
+        count(*) FILTER (WHERE id < 0 AND via LIKE 'telegram%')::int AS tg_browser,
+        count(*) FILTER (WHERE id < 0 AND via LIKE '%desktop')::int AS desktop
       FROM users`)).rows[0];
     const g = (await q(`SELECT (SELECT count(*) FROM trees WHERE deleted_at IS NULL)::int AS trees,
         (SELECT count(*) FROM trees WHERE created_at >= ${DAY0})::int AS trees_today,
@@ -1926,10 +1932,11 @@ async function botStats() {
 👥 <b>Users</b>: ${n(u.total)}
 today +${n(u.today)} · last hour +${n(u.hour)}
 
-📸 <b>Instagram & website</b>
-website: ${n(u.web)} (${pct(u.web, u.total)}) · today +${n(u.web_today)}
-Instagram app: ${n(u.ig)} · today +${n(u.ig_today)} · last hour +${n(u.ig_hour)}
-story taps today: ${n(p(ev, 'insta').n)} · friends' result stories: ${n(p(ev, 'insta_friend').n)}
+📸 <b>Instagram</b>: ${n(u.ig)} (${pct(u.ig, u.total)})
+today +${n(u.ig_today)} · last hour +${n(u.ig_hour)}
+Instagram's own browser ${n(u.ig_app)} · opened in Chrome/Safari ${n(u.ig - u.ig_app)}
+other website: Telegram browser ${n(u.tg_browser)} · computer ${n(u.desktop)}
+Instagram story taps today: ${n(p(ev, 'insta').n)} · friends' result stories: ${n(p(ev, 'insta_friend').n)}
 moved to Telegram today: ${n(p(ev, 'web_to_tg').n)}
 
 🎄 <b>Game</b>
@@ -1941,7 +1948,7 @@ shared by message today: ${n(p(ev, 'share').n)}
 opened maker: ${n(p(ev, 'card_open_bot').n)} · cards drawn: ${n(p(ev, 'card_bot').n)}
 sent with 📤: ${n(p(ev, 'card_send').n)} · website cards: ${n(p(ev, 'card_make').n)}
 invite opens: ${n(c.inv)} · today +${n(c.inv_today)}
-premium: ${n(c.unlocked)} by invites · ${n(c.paid)} paid (${n(c.stars)} ⭐) · ${n(p(ev, 'card_pay_open').n)} payment opens today${new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Tashkent' }) !== '2026-12-01' ? '' : '\n\n<i>Today\'s activity counts started at 10:45 (before that they weren\'t kept separately)</i>'}`;
+premium: ${n(c.unlocked)} by invites · ${n(c.paid)} paid (${n(c.stars)} ⭐) · ${n(p(ev, 'card_pay_open').n)} payment opens today`;
     botStatsCache = { text }; botStatsAt = Date.now();
     return botStatsCache;
   })().finally(() => { botStatsBusy = null; });
