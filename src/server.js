@@ -473,7 +473,9 @@ async function joinCheck(me) {
   if (!JOIN || me.web) { return { ok: true }; }
   if ((joinedUntil.get(me.id) || 0) > Date.now()) { return { ok: true }; }
   const r = await tg.call('getChatMember', { chat_id: JOIN.chat, user_id: me.id });
-  if (!r.ok) { return { ok: true }; } // bot not admin there / Telegram hiccup: never block on our own problem
+  // bot not admin there / Telegram hiccup / PARTICIPANT_ID_INVALID (Telegram can't see that person in the channel):
+  // never block on our own problem, and don't ask Telegram again for 30 min (thousands of these a minute at peak)
+  if (!r.ok) { joinedUntil.set(me.id, Date.now() + 30 * 60000); return { ok: true }; }
   const st = r.result.status;
   const member = ['member', 'administrator', 'creator'].includes(st) || (st === 'restricted' && r.result.is_member);
   if (member) {
