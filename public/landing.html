@@ -156,9 +156,9 @@
           <a class="btn tg" href="/go" target="_blank" rel="noopener"><svg width="20" height="20" viewBox="0 0 24 24"><path fill="currentColor" d="M21.9 4.3 18.7 19.5c-.2 1-.9 1.3-1.8.8l-4.9-3.6-2.4 2.3c-.3.3-.5.5-1 .5l.3-5 9.1-8.2c.4-.4-.1-.6-.6-.2L6.2 13.2l-4.8-1.5c-1-.3-1-1 .2-1.5L20.5 3c.9-.3 1.6.2 1.4 1.3z"/></svg><span data-t="tg"></span></a>
         </div>
         <div class="stats in4">
-          <div><div class="num" id="sUsers">0</div><span><i class="live"></i><b style="font-weight:400" data-t="st.users"></b></span></div>
-          <div><div class="num" id="sTrees">0</div><span data-t="st.trees"></span></div>
-          <div><div class="num" id="sWeb">0</div><span data-t="st.web"></span></div>
+          <div><div class="num" id="sUsers">__USERS__</div><span><i class="live"></i><b style="font-weight:400" data-t="st.users"></b></span></div>
+          <div><div class="num" id="sTrees">__TREES__</div><span data-t="st.trees"></span></div>
+          <div><div class="num" id="sWeb">__WEB__</div><span data-t="st.web"></span></div>
         </div>
       </div>
       <div class="stage" id="stage">
@@ -226,6 +226,8 @@
     // (measured between two fetches) so the page shows people joining right now
     var shown = {}, real = {}, rate = {}, lastAt = 0, IDS = [['sUsers', 'users'], ['sTrees', 'trees'], ['sWeb', 'web']];
     function show(id, v) { shown[id] = v; document.getElementById(id).textContent = fmt(Math.floor(v)); }
+    // the page arrives with the numbers already in it (put there by the server): start from those, never from 0
+    IDS.forEach(function (x) { var v = Number(String(document.getElementById(x[0]).textContent).replace(/[^0-9]/g, '')); if (v) { shown[x[0]] = v; real[x[0]] = v; } });
     function animate(id, from, to, dur) {
       var t0 = performance.now();
       (function step(t) { var k = Math.min(1, (t - t0) / dur); k = 1 - Math.pow(1 - k, 3); show(id, from + (to - from) * k); if (k < 1) { requestAnimationFrame(step); } })(t0);
@@ -238,13 +240,13 @@
           var id = x[0], v = Number(s[x[1]]) || 0;
           if (dt > 5 && real[id] != null && v > real[id]) { rate[id] = (v - real[id]) / dt; }
           real[id] = v;
-          if (first) { animate(id, 0, v, 1600); }
-          else if (v > (shown[id] || 0)) { animate(id, shown[id] || 0, v, 800); }
+          if (shown[id] == null) { animate(id, Math.floor(v * 0.9), v, 1200); } // only if the page had no number in it
+          else if (v > shown[id]) { animate(id, shown[id], v, 800); }
         });
         lastAt = now;
       }).catch(function () {});
     }
-    load(true); setInterval(load, 30000);
+    load(); setInterval(load, 30000);
     // between fetches: add the measured pace every second, never running more than a minute ahead of the real count
     setInterval(function () {
       IDS.forEach(function (x) {

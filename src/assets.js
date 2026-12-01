@@ -93,4 +93,4 @@ function serve(req, res, e) {
   res.end(body);
 }
 
-module.exports = { build, serve };
+module.exports = { build, serve, entry };

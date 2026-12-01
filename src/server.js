@@ -390,15 +390,30 @@ route('POST', '/api/web/login-poll', async (req) => {
 
 // the landing page's "N people played" line: two plain counts, cached 10 min, never blocks the page
 let pubStats = null, pubAt = 0, pubBusy = null;
+// the landing page ships WITH the current numbers inside it: on a slow or broken connection the stats request can
+// take seconds or never finish, and visitors saw "0 · 0 · 0". The page is rebuilt (and compressed) on each recount.
+let landingLive = null;
+const LANDING_SRC = fs.readFileSync(path.join(PUBLIC, 'landing.html'), 'utf8');
+function buildLanding(st) {
+  const f = (n) => (n ? Number(n).toLocaleString('en-US') : '—');
+  const html = LANDING_SRC.replace('__USERS__', f(st.users)).replace('__TREES__', f(st.trees)).replace('__WEB__', f(st.web));
+  landingLive = assets.entry(Buffer.from(html), 'text/html; charset=utf-8', 'no-cache');
+}
+function refreshPub() {
+  if (pubBusy || Date.now() - pubAt < 30 * 1000) { return pubBusy; }
+  pubBusy = q(`SELECT (SELECT count(*) FROM users)::int AS users, (SELECT count(*) FROM trees WHERE deleted_at IS NULL)::int AS trees,
+             (SELECT count(*) FROM plays WHERE finished_at IS NOT NULL)::int AS games,
+             (SELECT count(*) FROM users WHERE id < 0)::int AS web`)
+    .then((r) => { pubStats = r.rows[0]; pubAt = Date.now(); try { buildLanding(pubStats); } catch (e) { console.warn('[landing]', e.message); } },
+      () => { pubAt = Date.now() - 15 * 1000; })
+    .finally(() => { pubBusy = null; });
+  return pubBusy;
+}
+buildLanding({}); // until the first count (a few seconds after start): dashes, never zeros
+setTimeout(refreshPub, 3000).unref();
+setInterval(refreshPub, 30 * 1000).unref();
 route('GET', '/api/public/stats', async () => {
-  // counted every 30 s: the landing page shows live numbers ticking at the real pace
-  if (!pubBusy && Date.now() - pubAt > 30 * 1000) {
-    pubBusy = q(`SELECT (SELECT count(*) FROM users)::int AS users, (SELECT count(*) FROM trees WHERE deleted_at IS NULL)::int AS trees,
-               (SELECT count(*) FROM plays WHERE finished_at IS NOT NULL)::int AS games,
-               (SELECT count(*) FROM users WHERE id < 0)::int AS web`)
-      .then((r) => { pubStats = r.rows[0]; pubAt = Date.now(); }, () => { pubAt = Date.now() - 15 * 1000; })
-      .finally(() => { pubBusy = null; });
-  }
+  refreshPub();
   if (!pubStats && pubBusy) { await pubBusy; }
   return pubStats || { users: 0, trees: 0, games: 0, web: 0 };
 });
@@ -1743,7 +1758,7 @@ const server = http.createServer(async (req, res) => {
     // or other game parameters (?t=, ?make=, ?dev=) still open the game directly
     if (req.method === 'GET' && url.pathname === '/' && /(^|\.)archa\.site$/i.test(String(req.headers.host || '').split(':')[0])
         && [...url.searchParams.keys()].every((k) => k === 'lang' || /^(utm_|fbclid|gclid|igsh|li_)/.test(k))) {
-      return assets.serve(req, res, ASSETS.landing);
+      return assets.serve(req, res, landingLive || ASSETS.landing);
     }
     if (req.method === 'GET' && ASSETS.files.has(url.pathname)) { return assets.serve(req, res, ASSETS.files.get(url.pathname)); }
     // short web link for Instagram's Link sticker (shows our name instead of T.ME), forwards to the tree in Telegram
