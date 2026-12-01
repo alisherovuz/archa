@@ -156,9 +156,9 @@
           <a class="btn tg" href="/go" target="_blank" rel="noopener"><svg width="20" height="20" viewBox="0 0 24 24"><path fill="currentColor" d="M21.9 4.3 18.7 19.5c-.2 1-.9 1.3-1.8.8l-4.9-3.6-2.4 2.3c-.3.3-.5.5-1 .5l.3-5 9.1-8.2c.4-.4-.1-.6-.6-.2L6.2 13.2l-4.8-1.5c-1-.3-1-1 .2-1.5L20.5 3c.9-.3 1.6.2 1.4 1.3z"/></svg><span data-t="tg"></span></a>
         </div>
         <div class="stats in4">
-          <div><div class="num" id="sUsers">170,000+</div><span><i class="live"></i><b style="font-weight:400" data-t="st.users"></b></span></div>
-          <div><div class="num" id="sTrees">79,000+</div><span data-t="st.trees"></span></div>
-          <div><div class="num" id="sWeb">30,000+</div><span data-t="st.web"></span></div>
+          <div><div class="num" id="sUsers">0</div><span><i class="live"></i><b style="font-weight:400" data-t="st.users"></b></span></div>
+          <div><div class="num" id="sTrees">0</div><span data-t="st.trees"></span></div>
+          <div><div class="num" id="sWeb">0</div><span data-t="st.web"></span></div>
         </div>
       </div>
       <div class="stage" id="stage">
@@ -222,20 +222,36 @@
     apply(lang, false);
 
     function fmt(n) { return Number(n).toLocaleString('en-US'); }
-    function count(el, to) {
-      var t0 = performance.now(), dur = 1000;
-      (function step(t) { var k = Math.min(1, (t - t0) / dur); k = 1 - Math.pow(1 - k, 3); el.textContent = fmt(Math.round(to * (0.85 + 0.15 * k))); if (k < 1) { requestAnimationFrame(step); } })(t0);
+    // live numbers: they count up from 0 to the real figure, then keep ticking at the real pace
+    // (measured between two fetches) so the page shows people joining right now
+    var shown = {}, real = {}, rate = {}, lastAt = 0, IDS = [['sUsers', 'users'], ['sTrees', 'trees'], ['sWeb', 'web']];
+    function show(id, v) { shown[id] = v; document.getElementById(id).textContent = fmt(Math.floor(v)); }
+    function animate(id, from, to, dur) {
+      var t0 = performance.now();
+      (function step(t) { var k = Math.min(1, (t - t0) / dur); k = 1 - Math.pow(1 - k, 3); show(id, from + (to - from) * k); if (k < 1) { requestAnimationFrame(step); } })(t0);
     }
     function load(first) {
       fetch('/api/public/stats').then(function (r) { return r.json(); }).then(function (s) {
         if (!s || !s.users) { return; }
-        [['sUsers', s.users], ['sTrees', s.trees], ['sWeb', s.web]].forEach(function (x) {
-          var el = document.getElementById(x[0]); if (!x[1]) { return; }
-          if (first) { count(el, x[1]); } else { el.textContent = fmt(x[1]); }
+        var now = Date.now(), dt = lastAt ? (now - lastAt) / 1000 : 0;
+        IDS.forEach(function (x) {
+          var id = x[0], v = Number(s[x[1]]) || 0;
+          if (dt > 5 && real[id] != null && v > real[id]) { rate[id] = (v - real[id]) / dt; }
+          real[id] = v;
+          if (first) { animate(id, 0, v, 1600); }
+          else if (v > (shown[id] || 0)) { animate(id, shown[id] || 0, v, 800); }
         });
+        lastAt = now;
       }).catch(function () {});
     }
-    load(true); setInterval(load, 60000);
+    load(true); setInterval(load, 30000);
+    // between fetches: add the measured pace every second, never running more than a minute ahead of the real count
+    setInterval(function () {
+      IDS.forEach(function (x) {
+        var id = x[0]; if (!rate[id] || shown[id] == null) { return; }
+        var next = shown[id] + rate[id]; if (next < real[id] + rate[id] * 60) { show(id, next); }
+      });
+    }, 1000);
 
     var phone = document.getElementById('phone');
     if (matchMedia('(hover: hover)').matches && !matchMedia('(prefers-reduced-motion: reduce)').matches) {

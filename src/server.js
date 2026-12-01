@@ -379,11 +379,12 @@ route('POST', '/api/web/login-poll', async (req) => {
 // the landing page's "N people played" line: two plain counts, cached 10 min, never blocks the page
 let pubStats = null, pubAt = 0, pubBusy = null;
 route('GET', '/api/public/stats', async () => {
-  if (!pubBusy && Date.now() - pubAt > 10 * 60 * 1000) {
+  // counted every 30 s: the landing page shows live numbers ticking at the real pace
+  if (!pubBusy && Date.now() - pubAt > 30 * 1000) {
     pubBusy = q(`SELECT (SELECT count(*) FROM users)::int AS users, (SELECT count(*) FROM trees WHERE deleted_at IS NULL)::int AS trees,
                (SELECT count(*) FROM plays WHERE finished_at IS NOT NULL)::int AS games,
                (SELECT count(*) FROM users WHERE id < 0)::int AS web`)
-      .then((r) => { pubStats = r.rows[0]; pubAt = Date.now(); }, () => { pubAt = Date.now() - 7 * 60 * 1000; })
+      .then((r) => { pubStats = r.rows[0]; pubAt = Date.now(); }, () => { pubAt = Date.now() - 15 * 1000; })
       .finally(() => { pubBusy = null; });
   }
   if (!pubStats && pubBusy) { await pubBusy; }
