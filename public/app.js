@@ -211,7 +211,9 @@
       var shown = false;
       function cont() {
         if (shown) { return; } shown = true;
-        $('#igf2', m).innerHTML = '<div style="height:12px"></div><button class="btn green" id="igf4">' + t('igf.go') + '</button>';
+        // one button: Follow turns into Continue once they come back
+        var f1 = $('#igf1', m); if (f1) { f1.remove(); }
+        $('#igf2', m).innerHTML = '<button class="btn green" id="igf4" style="margin-top:12px">' + t('igf.go') + '</button>';
         $('#igf4', m).onclick = function () { S.tap(); haptic('ok'); api.event('igf_done', s.ig); store('archa_igf', '1'); m.remove(); next(); };
       }
       $('#igf1', m).onclick = function () { S.tap(); api.event('igf_tap', s.ig); setTimeout(cont, 1500); };
