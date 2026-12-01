@@ -204,7 +204,8 @@
     var li = /linkedin|lnkd\.in/i.test(document.referrer + ' ' + navigator.userAgent);
     var lang = T[qs.get('lang')] ? qs.get('lang') : saved && T[saved] ? saved : li ? 'en' : nav.indexOf('ru') === 0 ? 'ru' : 'uz';
     var shot = document.getElementById('shot');
-    ['uz', 'ru', 'en'].forEach(function (l) { var im = new Image(); im.src = '/shots/tree-' + l + '.webp'; });
+    // only the screenshot for the language on screen is loaded; another language's comes when its flag is tapped
+    // (all three used to load up front: about 150 KB nobody looked at)
 
     function apply(l, swap) {
       lang = l; var d = T[l];
@@ -246,7 +247,11 @@
         lastAt = now;
       }).catch(function () {});
     }
-    load(); setInterval(load, 30000);
+    // ask once a minute, and only while the page is actually on screen (a tab left open in the background asked
+    // every 30 s for as long as it stayed open); coming back to the tab refreshes at once if the number is old
+    load();
+    setInterval(function () { if (!document.hidden) { load(); } }, 60000);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden && Date.now() - lastAt > 60000) { load(); } });
     // between fetches: add the measured pace every second, never running more than a minute ahead of the real count
     setInterval(function () {
       IDS.forEach(function (x) {

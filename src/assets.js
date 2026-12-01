@@ -79,6 +79,18 @@ function build(publicDir) {
   const adminPage = entry(Buffer.from(adminHtml), 'text/html; charset=utf-8', 'no-store');
   files.set('/admin', adminPage);
   files.set('/admin/', adminPage);
+  // pictures and icons (logo, mark, og image, landing screenshots): read once, kept in memory, cached by phones for
+  // a day and revalidated with an ETag (a 304 has no body). Before, each one was read from disk on every request
+  // and phones asked for it again every 5 minutes.
+  const STATIC = { '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon' };
+  const walk = (dir, base) => {
+    for (const d of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (d.isDirectory()) { walk(path.join(dir, d.name), base + d.name + '/'); continue; }
+      const type = STATIC[path.extname(d.name).toLowerCase()];
+      if (type && !files.has(base + d.name)) { files.set(base + d.name, entry(fs.readFileSync(path.join(dir, d.name)), type, 'public, max-age=86400')); }
+    }
+  };
+  walk(publicDir, '/');
   return { files, jsPath, cssPath, landing };
 }
 

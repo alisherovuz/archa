@@ -296,8 +296,15 @@ async function boardFresh(treeId) {
 async function ownerFor(treeId) {
   return (await q(`SELECT t.code, t.owner_id, u.lang, u.can_notify FROM trees t JOIN users u ON u.id=t.owner_id WHERE t.id=$1 AND t.deleted_at IS NULL`, [treeId])).rows[0];
 }
+/** A message to one person. If they blocked the bot or deleted their account, stop messaging them (pressing Start
+ *  again switches it back on): every such send failed and still counted against Telegram's limits. */
+async function sendUser(body) {
+  const r = await tg.call('sendMessage', body);
+  if (!r.ok && r.error_code === 403 && Number(body.chat_id) > 0) { q('UPDATE users SET can_notify=FALSE WHERE id=$1', [body.chat_id]).catch(() => {}); }
+  return r;
+}
 function sendOwner(t, text) {
-  return tg.call('sendMessage', { chat_id: t.owner_id, text, reply_markup: { inline_keyboard: [[{ text: L(t.lang).see, web_app: { url: `${APP_URL}/?t=${t.code}` } }]] } });
+  return sendUser({ chat_id: t.owner_id, text, reply_markup: { inline_keyboard: [[{ text: L(t.lang).see, web_app: { url: `${APP_URL}/?t=${t.code}` } }]] } });
 }
 /** Tells the owner the moment a friend lands on the tree: which branch, which place. */
 /** A player from the website gets a tag after the name in the owner's notes: (Instagram) or (sayt orqali). */
@@ -322,7 +329,7 @@ async function notifyWish(treeId, name, wish, playId) {
   const tx = L(t.lang);
   const pl = (await q('SELECT user_id FROM plays WHERE id=$1', [playId]).catch(() => ({ rows: [] }))).rows[0];
   if (pl) { name = await tagName(pl.user_id, name, t.lang); }
-  const r = await tg.call('sendMessage', { chat_id: t.owner_id, text: tx.wished(name, wish), reply_markup: { inline_keyboard: [
+  const r = await sendUser({ chat_id: t.owner_id, text: tx.wished(name, wish), reply_markup: { inline_keyboard: [
     [{ text: tx.replyBtn, callback_data: `r:${playId}` }],
     [{ text: tx.see, web_app: { url: `${APP_URL}/?t=${t.code}` } }]
   ] } });
@@ -344,7 +351,7 @@ async function saveReply(playId, ownerId, text) {
   log({ id: Number(ownerId), name: p.owner_name }, 'wish_reply', p.code, { to: p.name, text: reply });
   if (!p.can_notify) { return false; }
   const tx = L(p.lang);
-  const r = await tg.call('sendMessage', { chat_id: p.user_id, text: tx.replied(p.owner_name, reply), reply_markup: { inline_keyboard: [[{ text: tx.seeTree(p.owner_name), web_app: { url: `${APP_URL}/?t=${p.code}` } }]] } });
+  const r = await sendUser({ chat_id: p.user_id, text: tx.replied(p.owner_name, reply), reply_markup: { inline_keyboard: [[{ text: tx.seeTree(p.owner_name), web_app: { url: `${APP_URL}/?t=${p.code}` } }]] } });
   return !!r.ok;
 }
 
@@ -390,6 +397,7 @@ route('POST', '/api/web/login-poll', async (req) => {
 
 // the landing page's "N people played" line: two plain counts, cached 10 min, never blocks the page
 let pubStats = null, pubAt = 0, pubBusy = null;
+const PUB_EVERY = 60 * 1000; // four counts over whole tables: once a minute is plenty (the page ticks on its own in between)
 // the landing page ships WITH the current numbers inside it: on a slow or broken connection the stats request can
 // take seconds or never finish, and visitors saw "0 · 0 · 0". The page is rebuilt (and compressed) on each recount.
 let landingLive = null;
@@ -400,7 +408,7 @@ function buildLanding(st) {
   landingLive = assets.entry(Buffer.from(html), 'text/html; charset=utf-8', 'no-cache');
 }
 function refreshPub() {
-  if (pubBusy || Date.now() - pubAt < 30 * 1000) { return pubBusy; }
+  if (pubBusy || Date.now() - pubAt < PUB_EVERY - 1000) { return pubBusy; }
   pubBusy = q(`SELECT (SELECT count(*) FROM users)::int AS users, (SELECT count(*) FROM trees WHERE deleted_at IS NULL)::int AS trees,
              (SELECT count(*) FROM plays WHERE finished_at IS NOT NULL)::int AS games,
              (SELECT count(*) FROM users WHERE id < 0)::int AS web`)
@@ -411,11 +419,12 @@ function refreshPub() {
 }
 buildLanding({}); // until the first count (a few seconds after start): dashes, never zeros
 setTimeout(refreshPub, 3000).unref();
-setInterval(refreshPub, 30 * 1000).unref();
+setInterval(refreshPub, PUB_EVERY).unref();
 route('GET', '/api/public/stats', async () => {
   refreshPub();
   if (!pubStats && pubBusy) { await pubBusy; }
-  return Object.assign({}, pubStats || { users: 0, trees: 0, games: 0, web: 0 }, { ig: IGF });
+  // the same answer for everyone: the browser may reuse it for 20 s (several tabs, reloads) instead of asking again
+  return Object.assign({ __cache: 'public, max-age=20' }, pubStats || { users: 0, trees: 0, games: 0, web: 0 }, { ig: IGF });
 });
 
 route('GET', '/api/peek/:code', async (req, p) => {
@@ -953,15 +962,20 @@ route('POST', '/api/event', async (req) => {
 // Share cards live in memory for 30 minutes: they're only needed while being shared, and writing
 // hundreds of 130 KB pictures an hour into Postgres is what kept knocking the database over.
 const IMAGES = new Map(); // id → { buf, at, fileId }
-const IMG_TTL = 30 * 60 * 1000, IMG_MAX = 700;
+// The limit is memory, not a count: 700 pictures lasted about 2 minutes at 350 uploads a minute, so a picture was
+// often gone before Telegram or the phone came back for it. IMG_MAX_MB (default 400) holds a few thousand.
+const IMG_TTL = 30 * 60 * 1000, IMG_MAX_BYTES = Number(process.env.IMG_MAX_MB || 400) * 1024 * 1024;
+let imgBytes = 0;
+function dropImage(id) { const x = IMAGES.get(id); if (x) { imgBytes -= x.buf.length; IMAGES.delete(id); } }
 function putImage(id, buf) {
-  IMAGES.set(id, { buf, at: Date.now(), fileId: null });
-  while (IMAGES.size > IMG_MAX) { IMAGES.delete(IMAGES.keys().next().value); }
+  dropImage(id);
+  IMAGES.set(id, { buf, at: Date.now(), fileId: null }); imgBytes += buf.length;
+  while (imgBytes > IMG_MAX_BYTES && IMAGES.size > 1) { dropImage(IMAGES.keys().next().value); }
 }
 function getImage(id) {
   const x = IMAGES.get(id);
   if (!x) { return null; }
-  if (Date.now() - x.at > IMG_TTL) { IMAGES.delete(id); return null; }
+  if (Date.now() - x.at > IMG_TTL) { dropImage(id); return null; }
   return x;
 }
 
@@ -1061,7 +1075,7 @@ async function telegramPhoto(imageId, note) {
 const NUDGE_AFTER_MIN = Number(process.env.NUDGE_AFTER_MIN || 10);
 function imageSweep() {
   const now = Date.now();
-  for (const [id, x] of IMAGES) { if (now - x.at > IMG_TTL) { IMAGES.delete(id); } }
+  for (const [id, x] of IMAGES) { if (now - x.at > IMG_TTL) { dropImage(id); } }
 }
 
 async function nudgeSweep() {
@@ -1075,7 +1089,7 @@ async function nudgeSweep() {
     const claimed = (await q('UPDATE users SET nudged_at=now() WHERE id=$1 AND nudged_at IS NULL RETURNING id', [u.id])).rows[0];
     if (!claimed) { continue; }
     const tx = L(u.lang);
-    const r = await tg.call('sendMessage', { chat_id: u.id, text: tx.nudge(u.owner_name, u.score), reply_markup: { inline_keyboard: [[{ text: tx.nudgeBtn, web_app: { url: `${APP_URL}/?make=1` } }]] } });
+    const r = await sendUser({ chat_id: u.id, text: tx.nudge(u.owner_name, u.score), reply_markup: { inline_keyboard: [[{ text: tx.nudgeBtn, web_app: { url: `${APP_URL}/?make=1` } }]] } });
     log({ id: Number(u.id), name: u.first_name }, r.ok ? 'nudge' : 'nudge_fail', u.code, r.ok ? { owner: u.owner_name, score: u.score } : { error: r.description });
   }
 }
@@ -1467,7 +1481,7 @@ async function inviteJoined(inviterId, name) {
   if (!u || !u.can_notify) { return; }
   const tx = ct(u.lang), k = await cardFriends(inviterId), need = Cards.Art.UNLOCK;
   if (k > need) { return; } // after unlocking, no more messages for every friend
-  await tg.call('sendMessage', { chat_id: inviterId, text: tx.joined(escH(name), Math.min(k, need), need), parse_mode: 'HTML' });
+  await sendUser({ chat_id: inviterId, text: tx.joined(escH(name), Math.min(k, need), need), parse_mode: 'HTML' });
   if (k === need) { await premiumOpened(inviterId, inviterId, u.lang); }
 }
 /** Buttons under the card messages. Returns true when handled. */
@@ -1742,18 +1756,21 @@ function serveStatic(req, res, pathname) {
 const ASSETS = assets.build(PUBLIC);
 // ── health numbers in the log every minute: how long requests wait, and the slowest ones
 // (event-loop lag = everything waits behind one busy task; slow requests = which ones)
-const health = { lag: 0, slow: 0, worst: 0, worstPath: '', reqs: 0 };
+const health = { lag: 0, slow: 0, worst: 0, worstPath: '', reqs: 0, gone: 0, slowBy: new Map() };
 let lagAt = Date.now();
 setInterval(() => { const d = Date.now() - lagAt - 500; if (d > health.lag) { health.lag = d; } lagAt = Date.now(); }, 500).unref();
 setInterval(() => {
-  if (health.reqs) { console.log(`[health] ${health.reqs} req/min · max wait ${health.lag}ms · ${health.slow} slower than 2s · slowest ${health.worst}ms ${health.worstPath}`); }
+  if (health.reqs) {
+    const top = [...health.slowBy].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, n]) => `${k} ×${n}`).join(', ');
+    console.log(`[health] ${health.reqs} req/min · max wait ${health.lag}ms · ${health.slow} slower than 2s${top ? ' (' + top + ')' : ''} · slowest ${health.worst}ms ${health.worstPath} · ${health.gone} dropped by the phone mid-request · ${IMAGES.size} pictures ${Math.round(imgBytes / 1048576)} MB`);
+  }
   // bot buttons feel dead when Telegram's queue of updates for us grows: show it next to the numbers
   if (BOT_POLL && health.updates) { console.log(`[poll] ${health.updates} bot updates/min`); }
   health.updates = 0;
   if (process.env.BOT_TOKEN && !BOT_POLL) {
     tg.call('getWebhookInfo', {}).then((w) => { if (w.ok) { const x = w.result; console.log(`[webhook] waiting ${x.pending_update_count} · connections ${x.max_connections || '-'}${x.last_error_message ? ' · last error ' + x.last_error_message + ' ' + Math.round(Date.now() / 1000 - x.last_error_date) + 's ago' : ''}`); } }).catch(() => {});
   }
-  Object.assign(health, { lag: 0, slow: 0, worst: 0, worstPath: '', reqs: 0 });
+  Object.assign(health, { lag: 0, slow: 0, worst: 0, worstPath: '', reqs: 0, gone: 0 }); health.slowBy.clear();
 }, 60000).unref();
 
 const server = http.createServer(async (req, res) => {
@@ -1761,8 +1778,9 @@ const server = http.createServer(async (req, res) => {
   const t0 = Date.now(); health.reqs++;
   res.on('finish', () => {
     const ms = Date.now() - t0;
-    if (ms > 2000) { health.slow++; }
-    if (ms > health.worst) { health.worst = ms; health.worstPath = req.method + ' ' + url.pathname.replace(/[A-Za-z0-9]{6,}/g, ':x'); }
+    const where = () => req.method + ' ' + url.pathname.replace(/[A-Za-z0-9]{6,}/g, ':x').slice(0, 40);
+    if (ms > 2000) { health.slow++; const k = where(); if (health.slowBy.size < 200 || health.slowBy.has(k)) { health.slowBy.set(k, (health.slowBy.get(k) || 0) + 1); } }
+    if (ms > health.worst) { health.worst = ms; health.worstPath = where(); }
   });
   res.gzipOk = /\bgzip\b/.test(String(req.headers['accept-encoding'] || ''));
   try {
@@ -1865,6 +1883,7 @@ location.href='instagram://story-camera';
         if (m) {
           const out = await r.fn(req, m.groups || {});
           if (out && out.__cookie) { const c = out.__cookie; delete out.__cookie; return send(res, 200, out, { 'set-cookie': c }); }
+          if (out && out.__cache) { const cc = out.__cache; delete out.__cache; return send(res, 200, out, { 'cache-control': cc }); }
           return send(res, 200, out);
         }
       }
@@ -1873,6 +1892,9 @@ location.href='instagram://story-camera';
     if (req.method === 'GET') { return serveStatic(req, res, url.pathname); }
     send(res, 405, { error: 'method not allowed' });
   } catch (e) {
+    // the phone went away mid-request (closed the app, lost signal during a picture upload): nobody is left to answer.
+    // These used to be logged as "[db] unavailable: ECONNRESET aborted", which hid real database trouble.
+    if ((e && e.code === 'ECONNRESET' && /aborted/i.test(String(e.message))) || !res.socket || res.socket.destroyed) { health.gone++; return res.destroy(); }
     let status = e.status || 500;
     if (status === 500 && isDbDown(e)) {
       status = 503;
@@ -1881,6 +1903,11 @@ location.href='instagram://story-camera';
     send(res, status, { error: status === 503 ? 'busy' : status === 500 ? 'server error' : e.message });
   }
 });
+
+// The proxy in front (Caddy) reuses idle connections to us for up to 2 minutes; Node closes idle ones after 5 s by
+// default, and a request sent down a connection we just closed comes back to the visitor as a 502.
+server.keepAliveTimeout = 125 * 1000;
+server.headersTimeout = 130 * 1000;
 
 // Postgres restarting / not reachable: the request never touched the data, so it's safe to try again
 let dbDownLogged = 0;

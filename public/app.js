@@ -7,7 +7,7 @@
   var me = null, current = null, tree = null, cardCache = {}, viewCode = ''; // viewCode: the tree on screen
 
   // ── API ────────────────────────────────────────────────────────────────────
-  function http(method, url, body) {
+  function http(method, url, body, tries) {
     var h = { 'content-type': 'application/json' };
     if (tg) { h['x-init-data'] = tg.initData; }
     else {
@@ -17,6 +17,7 @@
     // When the server is briefly busy (503) or the network drops, wait and try again by itself, up to ~25s,
     // with a small "connecting…" note, instead of showing an error.
     var waits = [1200, 2500, 4000, 6000, 8000], noted = false;
+    if (tries != null) { waits = waits.slice(0, tries); }
     function attempt(n) {
       return fetch(url, { method: method, headers: h, body: body ? JSON.stringify(body) : undefined }).then(function (r) {
         return r.json().catch(function () { return {}; }).then(function (j) {
@@ -50,7 +51,8 @@
     del: function (c) { return http('DELETE', '/api/trees/' + c); },
     reply: function (c, playId, text) { return http('POST', '/api/trees/' + c + '/reply', { playId: playId, text: text }); },
     setAnswers: function (c, a) { return http('POST', '/api/trees/' + c + '/answers', { answers: a }); },
-    image: function (data) { return http('POST', '/api/image', { data: data }); },
+    // a picture is hundreds of KB: on a bad connection one more try, not five (each try sent the whole picture again)
+    image: function (data) { return http('POST', '/api/image', { data: data }, 1); },
     share: function (b) { return http('POST', '/api/share', b); }
   };
 
