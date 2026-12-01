@@ -411,7 +411,7 @@ let landingLive = null;
 const LANDING_SRC = fs.readFileSync(path.join(PUBLIC, 'landing.html'), 'utf8');
 function buildLanding(st) {
   const f = (n) => (n ? Number(n).toLocaleString('en-US') : '—');
-  const html = LANDING_SRC.replace('__USERS__', f(st.users)).replace('__TREES__', f(st.trees)).replace('__WEB__', f(st.web));
+  const html = LANDING_SRC.replace('__USERS__', f(st.users)).replace('__TREES__', f(st.trees)).replace('__GAMES__', f(st.games));
   landingLive = assets.entry(Buffer.from(html), 'text/html; charset=utf-8', 'no-cache');
 }
 function refreshPub() {
