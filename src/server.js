@@ -243,7 +243,7 @@ function log(user, type, tree, data) {
   if (eventBuf.length > 5000) { eventBuf.splice(0, eventBuf.length - 5000); }
 }
 // Qorbobo, the group game: its own module, given only what it needs, so it can move to its own bot later
-const QB = require('./qorbobo').create({ tg, q, admins: ADMIN_IDS, langOf, botName: () => BOT_USERNAME, appLink: () => deepLink(), onMode: () => { privateCommands(); try { buildLanding(pubStats || {}); } catch (e) { /* the next recount rebuilds it */ } },
+const QB = require('./qorbobo').create({ tg, q, admins: ADMIN_IDS, langOf, botName: () => BOT_USERNAME, appLink: () => deepLink(), onMode: () => privateCommands(),
   stat: (type, n) => statDelta.set(type, (statDelta.get(type) || 0) + (n || 1)) });
 async function flushEvents() {
   if (!eventBuf.length) { return; }
@@ -411,21 +411,8 @@ let landingLive = null;
 const LANDING_SRC = fs.readFileSync(path.join(PUBLIC, 'landing.html'), 'utf8');
 function buildLanding(st) {
   const f = (n) => (n ? Number(n).toLocaleString('en-US') : '—');
-  // __QB__: the page shows its Qorbobo button only once the group game is open to everyone (never while it is off or in testing)
-  const html = LANDING_SRC.replace('__USERS__', f(st.users)).replace('__TREES__', f(st.trees)).replace('__WEB__', f(st.web)).replace('__QB__', QB.isOpen(0) ? '1' : '');
+  const html = LANDING_SRC.replace('__USERS__', f(st.users)).replace('__TREES__', f(st.trees)).replace('__WEB__', f(st.web));
   landingLive = assets.entry(Buffer.from(html), 'text/html; charset=utf-8', 'no-cache');
-}
-// archa.site/qorbobo: the page that explains the group game. Everyone gets it once the game is on; until then it
-// opens only with ?preview=1 (for a look before the switch) and tells search engines to stay away.
-const QB_PAGE_SRC = fs.readFileSync(path.join(PUBLIC, 'qorbobo.html'), 'utf8');
-let qbPageKey = '', qbPageLive = null;
-function qbPage(open) {
-  const key = BOT_USERNAME + '|' + open;
-  if (key !== qbPageKey) {
-    const html = QB_PAGE_SRC.replace(/__BOT__/g, BOT_USERNAME).replace('__ROBOTS__', open ? 'index, follow' : 'noindex, nofollow');
-    qbPageLive = assets.entry(Buffer.from(html), 'text/html; charset=utf-8', 'no-cache'); qbPageKey = key;
-  }
-  return qbPageLive;
 }
 function refreshPub() {
   if (pubBusy || Date.now() - pubAt < PUB_EVERY - 1000) { return pubBusy; }
@@ -1848,13 +1835,8 @@ const server = http.createServer(async (req, res) => {
     // archa.site/ (not the Telegram mini app's address) is the landing page; links that carry a tree
     // or other game parameters (?t=, ?make=, ?dev=) still open the game directly
     if (req.method === 'GET' && url.pathname === '/' && /(^|\.)archa\.site$/i.test(String(req.headers.host || '').split(':')[0])
-        && [...url.searchParams.keys()].every((k) => k === 'lang' || k === 'qb' || /^(utm_|fbclid|gclid|igsh|li_)/.test(k))) {
+        && [...url.searchParams.keys()].every((k) => k === 'lang' || /^(utm_|fbclid|gclid|igsh|li_)/.test(k))) {
       return assets.serve(req, res, landingLive || ASSETS.landing);
-    }
-    if (req.method === 'GET' && url.pathname === '/qorbobo') {
-      const open = QB.isOpen(0);
-      if (!open && url.searchParams.get('preview') !== '1') { res.writeHead(302, { location: '/', 'cache-control': 'no-store' }); return res.end(); }
-      return assets.serve(req, res, qbPage(open));
     }
     if (req.method === 'GET' && ASSETS.files.has(url.pathname)) { return assets.serve(req, res, ASSETS.files.get(url.pathname)); }
     // short web link for Instagram's Link sticker (shows our name instead of T.ME), forwards to the tree in Telegram

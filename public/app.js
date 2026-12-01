@@ -137,14 +137,15 @@
   }
 
   // ── Qorbobo, the group game: one tap, Telegram asks which group, and the lobby opens there ──
-  // (in a normal browser the button leads to archa.site/qorbobo, the page that explains the game and has the same button)
+  // (in a normal browser the same link opens Telegram, which then asks which group)
   function qbButton() { return me && me.qb ? '<button class="btn ghost-card" id="qbplay">' + t('home.qb') + '</button>' : ''; }
   function qbBind() {
     var b = $('#qbplay'); if (!b) { return; }
     b.onclick = function () {
       S.tap(); haptic();
-      if (!tg) { location.href = '/qorbobo?lang=' + encodeURIComponent((me.user && me.user.lang) || 'uz'); return; }
-      try { tg.openTelegramLink('https://t.me/' + (me.bot || 'archa_ai') + '?startgroup=qb'); } catch (e) {}
+      var link = 'https://t.me/' + (me.bot || 'archa_ai') + '?startgroup=qb';
+      if (!tg) { window.open(link, '_blank', 'noopener'); return; }
+      try { tg.openTelegramLink(link); } catch (e) {}
     };
   }
 

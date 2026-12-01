@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="uz" data-qb="__QB__">
+<html lang="uz">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -110,15 +110,6 @@
     .since b { color: var(--ink2); font-weight: 600; font-variant-numeric: tabular-nums; }
     .since[hidden] { display: none; }
 
-    /* the short way to the group game: only there once the game is open to everyone */
-    .chip { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px 0 12px; margin: 0 0 18px; border-radius: 18px; font-size: 14px; color: var(--ink2);
-      background: #fff; box-shadow: 0 0 0 1px var(--line), 0 6px 16px rgba(11,26,51,.06); transition: transform .15s, box-shadow .2s; }
-    .chip b { color: var(--ink); font-weight: 700; }
-    .chip svg { transition: transform .2s; }
-    .chip:hover { transform: translateY(-1px); box-shadow: 0 0 0 1px #ddd8cc, 0 10px 22px rgba(11,26,51,.1); }
-    .chip:hover svg { transform: translateX(3px); }
-    .chip[hidden] { display: none; }
-
     .in1, .in2, .in3, .in4 { animation: rise .7s cubic-bezier(.2,.7,.2,1) both; }
     .in2 { animation-delay: .08s; } .in3 { animation-delay: .16s; } .in4 { animation-delay: .24s; }
     @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
@@ -145,7 +136,7 @@
       .lead { font-size: 17px; margin-bottom: 26px; }
       .ctas { flex-direction: column; } .ctas .btn { width: 100%; }
       .stats { gap: 20px; } .num { font-size: 22px; } .stats span { font-size: 12.5px; justify-content: center; }
-      .since { font-size: 13px; margin-top: 16px; } .chip { font-size: 13px; margin-bottom: 14px; }
+      .since { font-size: 13px; margin-top: 16px; }
       .stage { height: 470px; } .phone { width: 210px; }
       .orn.r { width: 44px; height: 44px; right: 4%; } .orn.g { left: 4%; }
       footer .wrap { justify-content: center; text-align: center; }
@@ -168,8 +159,6 @@
   <main>
     <div class="wrap hero">
       <div>
-        <a class="chip in1" id="qb" href="/qorbobo" hidden><span data-t="qb"></span>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
         <h1 class="in1" data-t="title"></h1>
         <p class="lead in2" data-t="lead"></p>
         <div class="ctas in3">
@@ -212,19 +201,16 @@
         lead: "O'zing haqingda 10 ta savolga javob ber, archangni do'stlaringga yubor. Kim seni yaxshiroq bilsa, o'sha tepada turadi.",
         play: "Brauzerda o'ynash", tg: "Telegramda o'ynash",
         'st.users': "kishi o'ynadi", 'st.trees': 'archa', 'st.web': "Instagram va saytdan", by: 'Yaratuvchi',
-        qb: "🎅 Yangi: <b>Qorbobo</b>, guruhda o'ynaladigan o'yin",
         since: function (d, h, m) { return 'Ishga tushganimizga <b>' + (d ? d + ' kun ' : '') + h + ' soat ' + m + ' daqiqa</b> bo\'ldi'; } },
       ru: { title: 'Кто на верхушке<br><em>твоей ёлки?</em>',
         lead: 'Ответь на 10 вопросов о себе и отправь ёлку друзьям. Кто знает тебя лучше всех, тот и наверху.',
         play: 'Играть в браузере', tg: 'Играть в Telegram',
         'st.users': 'человек сыграли', 'st.trees': 'ёлок', 'st.web': 'из Instagram и сайта', by: 'Автор',
-        qb: '🎅 Новое: <b>Qorbobo</b>, игра для группы друзей',
         since: function (d, h, m) { return 'С запуска прошло <b>' + (d ? d + ' дн. ' : '') + h + ' ч ' + m + ' мин</b>'; } },
       en: { title: "Who's at the top of<br><em>your New Year tree?</em>",
         lead: 'Answer 10 questions about yourself and send your tree to friends. Whoever knows you best ends up on top.',
         play: 'Play in browser', tg: 'Play in Telegram',
         'st.users': 'people played', 'st.trees': 'trees', 'st.web': 'from Instagram & web', by: 'Made by',
-        qb: '🎅 New: <b>Qorbobo</b>, a game for your group chat',
         since: function (d, h, m) { var p = function (n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); };
           return 'Live for <b>' + (d ? p(d, 'day') + ' ' : '') + p(h, 'hour') + ' ' + p(m, 'minute') + '</b>'; } }
     };
@@ -234,11 +220,6 @@
     var li = /linkedin|lnkd\.in/i.test(document.referrer + ' ' + navigator.userAgent);
     var lang = T[qs.get('lang')] ? qs.get('lang') : saved && T[saved] ? saved : li ? 'en' : nav.indexOf('ru') === 0 ? 'ru' : 'uz';
     var shot = document.getElementById('shot');
-
-    // the group game's button: the server marks the page once the game is open to everyone (?qb=1 shows it before that, for a look)
-    var qbChip = document.getElementById('qb'), qbPreview = qs.get('qb') === '1';
-    if (document.documentElement.getAttribute('data-qb') === '1' || qbPreview) { qbChip.hidden = false; }
-
     // time since launch: Archa went live at midnight on 30 November 2026, Tashkent time (UTC+5)
     var LAUNCH = Date.UTC(2026, 10, 29, 19, 0, 0), sinceBox = document.getElementById('since'), sinceText = document.getElementById('sinceText'), sinceWas = '';
     function since() {
@@ -256,7 +237,6 @@
       document.querySelectorAll('[data-t]').forEach(function (el) { var v = d[el.getAttribute('data-t')]; if (typeof v === 'string') { el.innerHTML = v; } });
       document.querySelectorAll('#flags button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-l') === l); });
       document.querySelectorAll('[data-play]').forEach(function (a) { a.href = '/play?lang=' + l; });
-      qbChip.href = '/qorbobo?lang=' + l + (qbPreview ? '&preview=1' : '');
       since();
       document.title = 'Archa — ' + d.title.replace(/<br>/g, ' ').replace(/<[^>]+>/g, '');
       var src = '/shots/tree-' + l + '.webp';
