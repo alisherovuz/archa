@@ -47,6 +47,10 @@ function create(opts) {
   const dayOf = (t) => tash(t).toISOString().slice(0, 10);
   const hhmm = (t) => tash(t).toISOString().slice(11, 16);
   const enabled = (chat) => mode === 'on' || (mode === 'test' && okGroups.has(String(chat)));
+  // who is offered the game in the bot's private chat and in the app: everyone when it is on, only Archa admins while testing
+  const isOpen = (uid) => mode === 'on' || (mode === 'test' && admins.has(String(uid)));
+  const groupLink = () => `https://t.me/${botName()}?startgroup=qb`; // Telegram asks which group, adds the bot if needed, and sends /start qb there
+  const groupButton = (lang) => ({ text: T(lang).bGroup, url: groupLink() });
   const P = (g, id) => g.players.find((p) => p.id === id);
   const active = (g) => g.players.filter((p) => p.away < 2);
   const to = (x) => (x.thread ? { chat_id: x.chat, message_thread_id: x.thread } : { chat_id: x.chat }); // forum groups: stay in the topic the game started in
@@ -312,7 +316,7 @@ function create(opts) {
     const d = (a) => `qb|${g.id}|E|${a}`;
     const kb = [[{ text: t.bAgain, callback_data: d('again') }, { text: t.bMine, callback_data: d('me') }]];
     if (full && !grp.daily) { kb.push([{ text: t.bDailyOn, callback_data: 'qd|on|x' }]); } // the easiest moment to ask: right after a good game
-    kb.push([{ text: t.bAdd, url: `https://t.me/${botName()}?startgroup=qb` }]);
+    kb.push([{ text: t.bAdd, url: groupLink() }]);
     if (appLink()) { kb[kb.length - 1].push({ text: t.bTree, url: appLink() }); }
     await api('sendMessage', Object.assign(to(g), { text: lines.join('\n'), parse_mode: 'HTML', reply_markup: { inline_keyboard: kb } }));
     g.board = board.map((p) => p.id); g.endedAt = now();
@@ -474,20 +478,23 @@ function create(opts) {
     if (v === 'on') {
       for (const lg of ['uz', 'ru', 'en']) { const body = { scope: { type: 'all_group_chats' }, commands: T(lg).commands }; if (lg !== 'uz') { body.language_code = lg; } await tg.call('setMyCommands', body); }
     } else { for (const lg of [null, 'ru', 'en']) { await tg.call('deleteMyCommands', Object.assign({ scope: { type: 'all_group_chats' } }, lg ? { language_code: lg } : {})); } }
+    if (opts.onMode) { Promise.resolve().then(() => opts.onMode(v)).catch((e) => console.warn('[qorbobo]', e.message)); } // the private menu shows or hides the game
   }
   async function onMessage(msg) {
     const c = CMD.exec(msg.text), cmd = c[1].toLowerCase(), arg = (c[3] || '').toLowerCase(), from = msg.from, chat = msg.chat.id;
     if (c[2] && botName() && c[2].toLowerCase() !== String(botName()).toLowerCase()) { return false; } // a command for another bot
+    if (cmd === 'start' && (arg !== 'qb' || msg.chat.type === 'private')) { return false; } // only the start that comes from the "play in a group" button is ours
     const isArcha = admins.has(String(from.id));
     if (msg.chat.type === 'private') {
       if (isArcha && ['off', 'test', 'on'].includes(arg)) { await setMode(arg); }
       if (isArcha) {
-        await tg.call('sendMessage', { chat_id: chat, text: `Qorbobo is ${mode.toUpperCase()}.\n\n/qorbobo off: nobody can play\n/qorbobo test: only groups where an Archa admin sends /qorbobo@${botName()}\n/qorbobo on: every group\n\nLive now: ${[...games.values()].filter((g) => g.phase !== 'lobby').length} games, ${[...games.values()].filter((g) => g.phase === 'lobby').length} lobbies. Test groups: ${okGroups.size}.` });
+        await tg.call('sendMessage', { chat_id: chat, text: `Qorbobo is ${mode.toUpperCase()}.\n\n/qorbobo off: nobody can play\n/qorbobo test: only groups where an Archa admin sends /qorbobo@${botName()}\n/qorbobo on: every group\n\nLive now: ${[...games.values()].filter((g) => g.phase !== 'lobby').length} games, ${[...games.values()].filter((g) => g.phase === 'lobby').length} lobbies. Test groups: ${okGroups.size}.`,
+          reply_markup: mode === 'off' ? undefined : { inline_keyboard: [[groupButton(langOf(from.language_code))]] } });
         return true;
       }
       if (mode !== 'on') { return false; }
       const t = T(langOf(from.language_code));
-      await tg.call('sendMessage', { chat_id: chat, text: t.intro, reply_markup: { inline_keyboard: [[{ text: t.bAdd, url: `https://t.me/${botName()}?startgroup=qb` }]] } });
+      await tg.call('sendMessage', { chat_id: chat, text: t.intro, reply_markup: { inline_keyboard: [[groupButton(langOf(from.language_code))]] } });
       return true;
     }
     if (mode === 'test' && isArcha && !okGroups.has(String(chat))) {
@@ -496,9 +503,8 @@ function create(opts) {
     }
     if (!enabled(chat)) { return true; } // switched off: stay silent in groups
     const lang = langOf(from.language_code), t = T(lang);
-    if (cmd === 'start') { const grp = await group(chat); await api('sendMessage', { chat_id: chat, text: T(grp.lang || lang).hello(botName()) }); return true; }
     const thread = msg.is_topic_message ? msg.message_thread_id : null;
-    if (cmd === 'qorbobo') { await openLobby(chat, from, msg.chat.title, null, thread); return true; }
+    if (cmd === 'qorbobo' || cmd === 'start') { await openLobby(chat, from, msg.chat.title, null, thread); return true; }
     if (cmd === 'qorbobo_stop') {
       const g = games.get(byChat.get(chat));
       if (!g) { return true; }
@@ -580,7 +586,8 @@ function create(opts) {
     m.taps = 0; m.worst = 0; m.flood = 0;
     return out;
   }
-  return { maybe, onUpdate, tick, start, shutdown, health, liveCount: () => games.size, setMode, _games: games, _groups: groups, _done: done, config: C, bank: BANK };
+  return { maybe, onUpdate, tick, start, shutdown, health, liveCount: () => games.size, setMode, isOpen, groupLink, groupButton,
+    privateCommand: (lang) => (mode === 'on' ? { command: 'qorbobo', description: T(lang).cmdPrivate } : null), _games: games, _groups: groups, _done: done, config: C, bank: BANK };
 }
 
 module.exports = { create, BANK };

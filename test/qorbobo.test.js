@@ -94,6 +94,24 @@ test('switch: off is silent, test works only where an Archa admin started it, on
   await w.cmd(50, w.user(51, 'Vali'), '/qorbobo', 'private'); assert(/startgroup=qb/.test(JSON.stringify(w.last('sendMessage', 50))));
 });
 
+test('from the private chat: one button picks a group, and the lobby opens there with that person as the host', async () => {
+  const w = world(); await w.boot(); const ali = w.user(50, 'Ali'), boss = w.user(1, 'Boss');
+  assert(!w.qb.isOpen(50) && !w.qb.isOpen(1) && !w.qb.privateCommand('uz'), 'off: nobody is offered the game');
+  await w.cmd(1, boss, '/qorbobo test', 'private');
+  assert(w.qb.isOpen(1) && !w.qb.isOpen(50) && !w.qb.privateCommand('uz'), 'test: only Archa admins are offered it');
+  assert(/startgroup=qb/.test(JSON.stringify(w.last('sendMessage', 1).reply_markup)), 'the admin gets the button to try it');
+  await w.cmd(-7, ali, '/start@archa_ai qb'); assert(!w.game(-7), 'test: a stranger picking a group gets nothing');
+  await w.cmd(-8, boss, '/start@archa_ai qb'); assert(w.game(-8) && w.game(-8).starter === 1, 'the admin picks a group: the lobby opens there');
+  await w.cmd(1, boss, '/qorbobo on', 'private');
+  assert(w.qb.isOpen(50)); assert.deepStrictEqual(w.qb.privateCommand('uz'), { command: 'qorbobo', description: TEXT.uz.cmdPrivate });
+  await w.cmd(50, ali, '/qorbobo', 'private'); const intro = w.last('sendMessage', 50);
+  assert(/guruhni tanlang/.test(intro.text)); assert.deepStrictEqual(intro.reply_markup.inline_keyboard, [[{ text: TEXT.uz.bGroup, url: 'https://t.me/archa_ai?startgroup=qb' }]]);
+  await w.cmd(-7, ali, '/start@archa_ai qb'); const g = w.game(-7); assert(g && g.phase === 'lobby' && g.starter === 50, 'picked from the private chat: the lobby is there');
+  assert(/Qorbobo<\/b> o'yini/.test(w.last('sendMessage', -7).text));
+  await w.cmd(-7, w.user(51, 'Vali'), '/start@archa_ai qb'); assert.strictEqual(w.last('sendMessage', -7).text, TEXT.uz.busyChat, 'picking a group that is already playing says so');
+  assert.strictEqual(await w.cmd(-7, ali, '/start'), false, 'a plain /start in a group is not ours');
+});
+
 test('lobby: two buttons, starts a minute after the third player, closes alone when too few came', async () => {
   const w = world(); await w.boot('on'); const us = U(w, 10), extra = w.user(99, 'Kech');
   await Promise.all([w.cmd(-1, us[0], '/qorbobo'), w.cmd(-1, us[0], '/qorbobo')]);
