@@ -1363,8 +1363,18 @@ const lastCard = new Map(); // userId → { file, lang }: the card the Send butt
 function rememberCard(userId, r, lang) {
   const ph = r && r.ok && r.result && r.result.photo;
   if (!ph || !ph.length) { return; }
-  lastCard.delete(userId); lastCard.set(userId, { file: ph[ph.length - 1].file_id, lang });
+  const file = ph[ph.length - 1].file_id;
+  lastCard.delete(userId); lastCard.set(userId, { file, lang });
   if (lastCard.size > 50000) { lastCard.delete(lastCard.keys().next().value); }
+  // kept in the database too: 📤 Send must still find the card after a deploy or restart
+  q('INSERT INTO card_last (user_id, file, lang) VALUES ($1,$2,$3) ON CONFLICT (user_id) DO UPDATE SET file=EXCLUDED.file, lang=EXCLUDED.lang, at=now()', [userId, file, lang]).catch(() => {});
+}
+async function lastCardOf(userId) {
+  let c = lastCard.get(userId);
+  if (c) { return c; }
+  const r = (await q('SELECT file, lang FROM card_last WHERE user_id=$1', [userId]).catch(() => ({ rows: [] }))).rows[0];
+  if (r) { c = { file: r.file, lang: r.lang }; lastCard.set(userId, c); }
+  return c || null;
 }
 const sendBtn = (tx, userId) => INLINE
   ? { text: tx.send, switch_inline_query_chosen_chat: { query: 'card', allow_user_chats: true, allow_group_chats: true, allow_bot_chats: false, allow_channel_chats: false } }
@@ -1549,7 +1559,7 @@ async function onMyChatMember(c) {
 const codeTries = new Map(); // telegram id → times a tree code was typed (last hour)
 /** 📤 Send from a card: answers with that person's latest card, ready to drop into the chat they picked. */
 async function onInlineQuery(iq) {
-  const c = lastCard.get(iq.from.id);
+  const c = await lastCardOf(iq.from.id);
   const lang = c ? c.lang : (/^ru/.test(iq.from.language_code || '') ? 'ru' : /^en/.test(iq.from.language_code || '') ? 'en' : 'uz');
   const tx = ct(lang);
   const results = c ? [{ type: 'photo', id: 'c' + iq.from.id, photo_file_id: c.file, title: tx.inlineTitle, caption: cardCaption(tx, iq.from.id), parse_mode: 'HTML' }] : [];
