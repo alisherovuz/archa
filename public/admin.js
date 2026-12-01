@@ -252,8 +252,8 @@
   }
 
   // ── send: broadcast a message to a group of users ──────────────────────────
-  var AUD = [['stuck', 'Trees with 0-2 friends'], ['owners', 'All tree owners'], ['no_tree', 'Played, no tree'], ['all', 'Everyone'], ['quiet', 'Quiet 24h+']];
-  var draftMsg = { audience: 'stuck', texts: { uz: '', ru: '', en: '' }, button: true };
+  var AUD = [['stuck', 'Trees with 0-2 friends'], ['circle', 'Qorbobo invite: owners with 3+ friends'], ['owners', 'All tree owners'], ['no_tree', 'Played, no tree'], ['all', 'Everyone'], ['quiet', 'Quiet 24h+']];
+  var draftMsg = { audience: 'stuck', texts: { uz: '', ru: '', en: '' }, button: true, max: 0 };
   function post(path, body) { return ctx.http('POST', path, body); }
   function send() {
     el.innerHTML =
@@ -263,7 +263,8 @@
       [['uz', "O'zbekcha"], ['ru', 'Русский'], ['en', 'English']].map(function (l) {
         return '<label class="bc-l">' + l[1] + (l[0] === 'uz' ? '' : ' <span>(optional)</span>') + '</label><textarea class="input bc-t" data-l="' + l[0] + '" rows="4" maxlength="3500">' + esc(draftMsg.texts[l[0]]) + '</textarea>';
       }).join('') +
-      '<label class="bc-chk"><input type="checkbox" id="bc-btn"' + (draftMsg.button ? ' checked' : '') + '> Add a "🎄 Open Archa" button</label>' +
+      '<label class="bc-chk"><input type="checkbox" id="bc-btn"' + (draftMsg.button ? ' checked' : '') + '> Add a button ("🎄 Open Archa", or "➕ Add to a group" for the Qorbobo invite)</label>' +
+      '<label class="bc-l">Wave size <span>(0 = everyone in the group; a Qorbobo wave never repeats people from earlier waves)</span></label><input class="input" id="bc-max" type="number" min="0" step="1000" value="' + (draftMsg.max || 0) + '">' +
       '<div class="row" style="margin-top:12px"><button class="btn green" id="bc-test">Test to me</button><button class="btn" id="bc-go">Send</button></div>' +
       '<div class="board-title" style="margin-top:22px">Sent before</div><div id="bc-list"></div>';
     function count() {
@@ -271,7 +272,7 @@
         // only people who allowed the bot to write can get it; ~20 messages a second
         draftMsg.reach = c.reachable;
         document.getElementById('bc-count').innerHTML = '<b>' + num(c.reachable) + '</b> will get it (of ' + num(c.total) + ' in this group; the rest never allowed bot messages) · takes about ' + Math.max(1, Math.round(c.reachable / 20 / 60)) + ' min · uz ' + c.uz + ' · ru ' + c.ru + ' · en ' + c.en;
-        document.getElementById('bc-go').textContent = 'Send to ' + num(c.reachable);
+        setGo();
       }).catch(function () {});
     }
     [].forEach.call(el.querySelectorAll('[data-a]'), function (b) {
@@ -279,7 +280,10 @@
     });
     [].forEach.call(el.querySelectorAll('.bc-t'), function (t) { t.oninput = function () { draftMsg.texts[t.getAttribute('data-l')] = t.value; }; });
     document.getElementById('bc-btn').onchange = function (e) { draftMsg.button = e.target.checked; };
-    function body(test) { return { audience: draftMsg.audience, texts: draftMsg.texts, button: draftMsg.button, test: test }; }
+    function reach() { return draftMsg.max > 0 ? Math.min(draftMsg.max, draftMsg.reach || 0) : (draftMsg.reach || 0); }
+    function setGo() { document.getElementById('bc-go').textContent = 'Send to ' + num(reach()); }
+    document.getElementById('bc-max').oninput = function (e) { draftMsg.max = Math.max(0, Math.floor(Number(e.target.value) || 0)); setGo(); };
+    function body(test) { return { audience: draftMsg.audience, texts: draftMsg.texts, button: draftMsg.button, max: draftMsg.max, test: test }; }
     function empty() { return !draftMsg.texts.uz.trim() && !draftMsg.texts.ru.trim() && !draftMsg.texts.en.trim(); }
     document.getElementById('bc-test').onclick = function () {
       if (empty()) { return toast('Write the message first'); }
@@ -288,7 +292,7 @@
     document.getElementById('bc-go').onclick = function () {
       if (empty()) { return toast('Write the message first'); }
       var label = AUD.filter(function (x) { return x[0] === draftMsg.audience; })[0][1];
-      var m = sheet('<h2>Send to ' + num(draftMsg.reach) + ' people?</h2><p class="sub">' + esc(label) + '. This can\'t be taken back once it goes out. Sent a test to yourself first?</p><button class="btn" id="bc-yes">Yes, send it</button>', 'Cancel');
+      var m = sheet('<h2>Send to ' + num(reach()) + ' people?</h2><p class="sub">' + esc(label) + '. This can\'t be taken back once it goes out. Sent a test to yourself first?</p><button class="btn" id="bc-yes">Yes, send it</button>', 'Cancel');
       m.querySelector('#bc-yes').onclick = function () {
         m.remove();
         post('/api/admin/broadcast', body(false)).then(function () {

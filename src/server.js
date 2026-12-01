@@ -242,6 +242,9 @@ function log(user, type, tree, data) {
   statDelta.set(type, (statDelta.get(type) || 0) + 1);
   if (eventBuf.length > 5000) { eventBuf.splice(0, eventBuf.length - 5000); }
 }
+// Qorbobo, the group game: its own module, given only what it needs, so it can move to its own bot later
+const QB = require('./qorbobo').create({ tg, q, admins: ADMIN_IDS, langOf, botName: () => BOT_USERNAME, appLink: () => deepLink(),
+  stat: (type, n) => statDelta.set(type, (statDelta.get(type) || 0) + (n || 1)) });
 async function flushEvents() {
   if (!eventBuf.length) { return; }
   const batch = eventBuf.splice(0, 500), vals = [], params = [];
@@ -1123,14 +1126,23 @@ const AUDIENCES = {
   quiet: "(u.last_seen IS NULL OR u.last_seen < now() - interval '24 hours')",
   // owners whose tree has been up for an hour and still has 0-2 friends: the ones a nudge actually helps
   stuck: `EXISTS (SELECT 1 FROM trees t WHERE t.owner_id=u.id AND t.deleted_at IS NULL AND t.created_at < now() - interval '1 hour'
-          AND (SELECT count(*) FROM plays p WHERE p.tree_id=t.id AND p.finished_at IS NOT NULL) <= 2)`
+          AND (SELECT count(*) FROM plays p WHERE p.tree_id=t.id AND p.finished_at IS NOT NULL) <= 2)`,
+  // the Qorbobo invite: tree owners who already have a circle (3+ Telegram friends finished their quiz) and
+  // were not in an earlier invite wave, so every wave reaches new people
+  circle: `EXISTS (SELECT 1 FROM trees t WHERE t.owner_id=u.id AND t.deleted_at IS NULL
+          AND (SELECT count(*) FROM plays p WHERE p.tree_id=t.id AND p.finished_at IS NOT NULL AND p.user_id > 0) >= 3)
+          AND NOT EXISTS (SELECT 1 FROM broadcast_sends s2 JOIN broadcasts b2 ON b2.id=s2.broadcast_id WHERE s2.user_id=u.id AND b2.audience='circle' AND b2.status <> 'sending')`
 };
+const QB_BTN = { uz: '➕ Guruhga qo\'shish', ru: '➕ Добавить в группу', en: '➕ Add to a group' };
+const bcastButton = (b, lang) => (b.audience === 'circle'
+  ? { text: QB_BTN[lang] || QB_BTN.uz, url: `https://t.me/${BOT_USERNAME}?startgroup=qb` }
+  : { text: BCAST_BTN[lang] || BCAST_BTN.uz, web_app: { url: APP_URL } });
 const BCAST_BTN = { uz: '🎄 Archaga kirish', ru: '🎄 Открыть Archa', en: '🎄 Open Archa' };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function bcastText(texts, lang) { return (texts[lang] || '').trim() || texts.uz || texts.en || texts.ru; }
 async function bcastSend(userId, lang, b) {
   const body = { chat_id: userId, text: bcastText(b.texts, lang), disable_web_page_preview: true };
-  if (b.button) { body.reply_markup = { inline_keyboard: [[{ text: BCAST_BTN[lang] || BCAST_BTN.uz, web_app: { url: APP_URL } }]] } }
+  if (b.button) { body.reply_markup = { inline_keyboard: [[bcastButton(b, lang)]] }; }
   for (let tries = 0; tries < 3; tries++) {
     const r = await tg.call('sendMessage', body);
     if (r.ok || r.error_code !== 429) { return r; }
@@ -1151,7 +1163,10 @@ async function runBroadcast(id) {
     const b = (await q('SELECT * FROM broadcasts WHERE id=$1', [id])).rows[0];
     if (!b || b.status !== 'sending') { return; }
     let lastId = -1, pauseUntil = 0;
+    // a wave with a size stops there (b.max); what was sent before a restart counts
+    let sent = b.max ? (await q('SELECT count(*)::int AS n FROM broadcast_sends WHERE broadcast_id=$1', [id])).rows[0].n : 0;
     for (;;) {
+      if (b.max && sent >= b.max) { break; }
       // the next 2,000 people, in id order, who haven't been sent this broadcast yet
       // only people who were already here when the broadcast started (it used to keep messaging every new arrival)
       const page = (await q(`SELECT u.id, u.lang FROM users u WHERE u.id > $2 AND u.created_at <= $3 AND u.can_notify AND ${AUDIENCES[b.audience] || 'FALSE'}
@@ -1164,10 +1179,13 @@ async function runBroadcast(id) {
         const cur = (await q('SELECT status FROM broadcasts WHERE id=$1', [id])).rows[0];
         if (!cur || cur.status !== 'sending') { return; } // stopped from the panel
         if (pauseUntil > Date.now()) { await sleep(pauseUntil - Date.now()); }
-        const wave = queue.splice(0, BCAST_RATE), t0 = Date.now();
+        if (b.max && sent >= b.max) { break; }
+        // while group games are live, the broadcast takes half the room so game messages are never held back
+        const room = QB.liveCount() ? Math.min(BCAST_RATE, 10) : BCAST_RATE;
+        const wave = queue.splice(0, b.max ? Math.min(room, b.max - sent) : room), t0 = Date.now();
         const res = await Promise.all(wave.map((u) => {
           const body = { chat_id: u.id, text: bcastText(b.texts, u.lang), disable_web_page_preview: true };
-          if (b.button) { body.reply_markup = { inline_keyboard: [[{ text: BCAST_BTN[u.lang] || BCAST_BTN.uz, web_app: { url: APP_URL } }]] } }
+          if (b.button) { body.reply_markup = { inline_keyboard: [[bcastButton(b, u.lang)]] }; }
           return tg.call('sendMessage', body).catch((e) => ({ ok: false, description: e.message }));
         }));
         const done = [], gone = [];
@@ -1181,6 +1199,7 @@ async function runBroadcast(id) {
           done.push([u.id, !!r.ok, r.ok ? null : String(r.description || '').slice(0, 200)]);
           if (!r.ok && /blocked|deactivated|chat not found|user is deactivated/i.test(r.description || '')) { gone.push(u.id); }
         });
+        sent += done.length;
         if (done.length) {
           const vals = done.map((_, k) => `($1,$${k * 3 + 2},$${k * 3 + 3},$${k * 3 + 4})`).join(',');
           await q(`INSERT INTO broadcast_sends (broadcast_id, user_id, ok, error) VALUES ${vals} ON CONFLICT DO NOTHING`, [id, ...done.flat()]).catch((e) => console.warn('[bcast]', e.message));
@@ -1218,11 +1237,13 @@ route('POST', '/api/admin/broadcast', async (req) => {
   if (b.test) {
     // a test goes only to the admin, once per language that was written
     const out = [];
-    for (const l of Object.keys(texts)) { const r = await bcastSend(me.id, l, { texts, button }); out.push(r.ok ? l : l + ': ' + r.description); }
+    for (const l of Object.keys(texts)) { const r = await bcastSend(me.id, l, { texts, button, audience: b.audience }); out.push(r.ok ? l : l + ': ' + r.description); }
     return { test: out };
   }
-  const total = (await q(`SELECT count(*)::int AS n FROM users u WHERE u.id > 0 AND u.can_notify AND ${AUDIENCES[b.audience]}`)).rows[0].n;
-  const row = (await q('INSERT INTO broadcasts (admin_id, audience, texts, button, total) VALUES ($1,$2,$3,$4,$5) RETURNING id', [me.id, b.audience, JSON.stringify(texts), button, total])).rows[0];
+  const max = Math.max(0, Math.min(1000000, Math.floor(Number(b.max) || 0))); // 0 = everyone in the audience
+  const all = (await q(`SELECT count(*)::int AS n FROM users u WHERE u.id > 0 AND u.can_notify AND ${AUDIENCES[b.audience]}`)).rows[0].n;
+  const total = max ? Math.min(all, max) : all;
+  const row = (await q('INSERT INTO broadcasts (admin_id, audience, texts, button, total, max) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id', [me.id, b.audience, JSON.stringify(texts), button, total, max])).rows[0];
   log(me, 'broadcast', null, { id: row.id, audience: b.audience, total });
   runBroadcast(row.id).catch((e) => console.warn('[broadcast]', e.message));
   return { id: row.id, total };
@@ -1355,7 +1376,7 @@ async function flowOf(uid) {
 }
 process.once('SIGTERM', () => {
   const quit = setTimeout(() => process.exit(0), 4000);
-  Promise.all([saveFlows(true), flushStats()]).finally(() => { clearTimeout(quit); process.exit(0); });
+  Promise.all([saveFlows(true), flushStats(), QB.shutdown()]).finally(() => { clearTimeout(quit); process.exit(0); });
 });
 const pickerIds = {}; // locked/open → Telegram file_id of the designs sheet (drawn once)
 const CT = {
@@ -1642,6 +1663,7 @@ async function onPaid(msg) {
   await premiumOpened(msg.chat.id, msg.from.id, lg ? lg.lang : 'uz');
 }
 async function onUpdate(u) {
+  if (QB.maybe(u) && await QB.onUpdate(u)) { return; }
   if (u.inline_query) { return onInlineQuery(u.inline_query).catch((e) => console.warn('[inline]', e.message)); }
   if (u.my_chat_member) { return onMyChatMember(u.my_chat_member); }
   if (u.callback_query) { return onCallback(u.callback_query); }
@@ -1788,6 +1810,8 @@ setInterval(() => {
   }
   // bot buttons feel dead when Telegram's queue of updates for us grows: show it next to the numbers
   if (BOT_POLL && health.updates) { console.log(`[poll] ${health.updates} bot updates/min`); }
+  const qh = QB.health();
+  if (qh.games || qh.lobbies || qh.taps) { console.log(`[qorbobo] ${qh.mode} · ${qh.games} games and ${qh.lobbies} lobbies live · ${qh.taps} taps/min · slowest answer ${qh.worst}ms · ${qh.flood} slow-downs from Telegram`); }
   health.updates = 0;
   if (process.env.BOT_TOKEN && !BOT_POLL) {
     tg.call('getWebhookInfo', {}).then((w) => { if (w.ok) { const x = w.result; console.log(`[webhook] waiting ${x.pending_update_count} · connections ${x.max_connections || '-'}${x.last_error_message ? ' · last error ' + x.last_error_message + ' ' + Math.round(Date.now() / 1000 - x.last_error_date) + 's ago' : ''}`); } }).catch(() => {});
@@ -2024,7 +2048,11 @@ shared by message today: ${n(p(ev, 'share').n)}
 opened maker: ${n(p(ev, 'card_open_bot').n)} · cards drawn: ${n(p(ev, 'card_bot').n)}
 sent with 📤: ${n(p(ev, 'card_send').n)} · website cards: ${n(p(ev, 'card_make').n)}
 invite opens: ${n(c.inv)} · today +${n(c.inv_today)}
-premium: ${n(c.unlocked)} by invites · ${n(c.paid)} paid (${n(c.stars)} ⭐) · ${n(p(ev, 'card_pay_open').n)} payment opens today`;
+premium: ${n(c.unlocked)} by invites · ${n(c.paid)} paid (${n(c.stars)} ⭐) · ${n(p(ev, 'card_pay_open').n)} payment opens today
+
+🎅 <b>Qorbobo today</b>
+lobbies: ${n(p(ev, 'qb_lobby').n)} · started: ${n(p(ev, 'qb_start').n)} (${pct(p(ev, 'qb_start').n, p(ev, 'qb_lobby').n)}) · finished: ${n(p(ev, 'qb_finish').n)} (${pct(p(ev, 'qb_finish').n, p(ev, 'qb_start').n)})
+players: ${n(p(ev, 'qb_players').n)} · daily questions posted: ${n(p(ev, 'qb_daily').n)}`;
     botStatsCache = { text }; botStatsAt = Date.now();
     return botStatsCache;
   })().finally(() => { botStatsBusy = null; });
@@ -2057,7 +2085,7 @@ async function setupBot() {
   await tg.call('setChatMenuButton', { menu_button: { type: 'web_app', text: '🎄 Archa', web_app: { url: `${APP_URL}/` } } });
   await tg.call('setMyCommands', { commands: [{ command: 'start', description: '🎄 Archani ochish' }] });
   for (const id of ADMIN_IDS) {
-    await tg.call('setMyCommands', { scope: { type: 'chat', chat_id: Number(id) }, commands: [{ command: 'start', description: '🎄 Archani ochish' }, { command: 'stats', description: '📊 Statistika' }, { command: 'igfollow', description: 'Instagram follow: /igfollow @name yoki off' }, { command: 'join', description: 'Must-join: /join @kanal yoki /join off' }] });
+    await tg.call('setMyCommands', { scope: { type: 'chat', chat_id: Number(id) }, commands: [{ command: 'start', description: '🎄 Archani ochish' }, { command: 'stats', description: '📊 Statistika' }, { command: 'igfollow', description: 'Instagram follow: /igfollow @name yoki off' }, { command: 'join', description: 'Must-join: /join @kanal yoki /join off' }, { command: 'qorbobo', description: 'Qorbobo: /qorbobo off | test | on' }] });
   }
   await tg.call('setMyCommands', { language_code: 'ru', commands: [{ command: 'start', description: '🎄 Открыть ёлку' }] });
   await tg.call('setMyCommands', { language_code: 'en', commands: [{ command: 'start', description: '🎄 Open the tree' }] });
@@ -2101,4 +2129,5 @@ migrate().then(() => q("SELECT value FROM settings WHERE key='storage_chat'")).t
   // a restart mid-broadcast picks up where it stopped; nobody gets it twice
   q("SELECT id FROM broadcasts WHERE status='sending'").then((r) => r.rows.forEach((b) => runBroadcast(b.id).catch((e) => console.warn('[broadcast]', e.message))));
   setupBot().catch((e) => console.warn('[bot] setup', e.message));
+  QB.start().catch((e) => console.warn('[qorbobo] start', e.message));
 }).catch((e) => { console.error('migration failed', e); process.exit(1); });
