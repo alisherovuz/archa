@@ -137,10 +137,16 @@
   }
 
   // ── Qorbobo, the group game: one tap, Telegram asks which group, and the lobby opens there ──
-  function qbButton() { return tg && me && me.qb ? '<button class="btn ghost-card" id="qbplay">' + t('home.qb') + '</button>' : ''; }
+  // (in a normal browser the same link opens Telegram, which then asks which group)
+  function qbButton() { return me && me.qb ? '<button class="btn ghost-card" id="qbplay">' + t('home.qb') + '</button>' : ''; }
   function qbBind() {
     var b = $('#qbplay'); if (!b) { return; }
-    b.onclick = function () { S.tap(); haptic(); try { tg.openTelegramLink('https://t.me/' + (me.bot || 'archa_ai') + '?startgroup=qb'); } catch (e) {} };
+    b.onclick = function () {
+      S.tap(); haptic();
+      var link = 'https://t.me/' + (me.bot || 'archa_ai') + '?startgroup=qb';
+      if (!tg) { window.open(link, '_blank', 'noopener'); return; }
+      try { tg.openTelegramLink(link); } catch (e) {}
+    };
   }
 
   // ── home ──────────────────────────────────────────────────────────────────
@@ -151,7 +157,7 @@
     var webHome = !tg && me.user && (me.user.id <= 0 || me.user.anon);
     p.innerHTML = '<p class="sub">' + t('home.sub') + '</p>' +
       '<button class="btn" id="go">' + t('home.cta') + '</button>' +
-      (webHome ? '<div class="row2"><a class="btn tg half" id="hometg" href="/go" target="_blank" rel="noopener">✈️ Telegram</a><button class="btn ghost-card half" id="mkcard">🎁 ' + t('card.title') + '</button></div>'
+      (webHome ? '<div class="row2"><a class="btn tg half" id="hometg" href="/go" target="_blank" rel="noopener">✈️ Telegram</a><button class="btn ghost-card half" id="mkcard">🎁 ' + t('card.title') + '</button></div>' + qbButton()
                : '<button class="btn ghost-card" id="mkcard">' + t('home.card') + '</button>' + qbButton()) +
       '<p class="small">' + t('home.time') + (webHome ? '' : '<br>' + t(me && me.joinGate ? 'trust.gate' : 'trust')) + '</p>' +
       (window.ARCHA_DEMO ? '<button class="link" id="demoFriend">' + ({ uz: 'Do\'st sifatida o\'ynab ko\'rish →', ru: 'Попробовать как друг →', en: 'Try it as a friend →' })[I18N.get()] + '</button>' : '');
@@ -165,6 +171,8 @@
       p.insertBefore(cnt, p.firstChild);
       fetch('/api/public/stats').then(function (r) { return r.json(); }).then(function (s) {
         if (s && s.users > 1000) { cnt.innerHTML = '<i></i>' + t('home.count', { n: '<b>' + Number(s.users).toLocaleString('en-US') + '</b>' }); cnt.hidden = false; }
+        // a first-time visitor has no account yet, so the same answer also says whether the group game is open to everyone
+        if (s && s.qb && current === home && !$('#qbplay') && p.querySelector('.row2')) { me.qb = true; p.querySelector('.row2').insertAdjacentHTML('afterend', qbButton()); qbBind(); }
       }).catch(function () {});
       if ($('#hometg')) { $('#hometg').onclick = function () { S.tap(); }; }
       var hl = document.createElement('button'); hl.className = 'link'; hl.textContent = t('tgl.have'); hl.onclick = function () { S.tap(); tgLogin(); };

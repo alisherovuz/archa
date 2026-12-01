@@ -431,7 +431,7 @@ route('GET', '/api/public/stats', async () => {
   refreshPub();
   if (!pubStats && pubBusy) { await pubBusy; }
   // the same answer for everyone: the browser may reuse it for 20 s (several tabs, reloads) instead of asking again
-  return Object.assign({ __cache: 'public, max-age=20' }, pubStats || { users: 0, trees: 0, games: 0, web: 0 }, { ig: IGF });
+  return Object.assign({ __cache: 'public, max-age=20' }, pubStats || { users: 0, trees: 0, games: 0, web: 0 }, { ig: IGF, qb: QB.isOpen(0) });
 });
 
 route('GET', '/api/peek/:code', async (req, p) => {
@@ -487,7 +487,7 @@ route('POST', '/api/me', async (req) => {
   // a tree link: send the tree along, so the phone doesn't have to ask a second time
   const open = start ? await treeView(me, start).catch(() => null) : null;
   return { __cookie: me.web ? `archa_in=1; Path=/; Max-Age=${365 * 86400}; Secure; SameSite=Lax` : undefined,
-    user: { id: me.id, name: me.name, lang: u.lang, langSet: u.lang_set, canNotify: u.can_notify, web: !!me.web }, tree: t ? t.code : null, bot: BOT_USERNAME, qb: !me.web && QB.isOpen(me.id), link: me.web ? SHARE_URL : deepLink(), open, joinGate: !!JOIN && !me.web };
+    user: { id: me.id, name: me.name, lang: u.lang, langSet: u.lang_set, canNotify: u.can_notify, web: !!me.web }, tree: t ? t.code : null, bot: BOT_USERNAME, qb: QB.isOpen(me.id), link: me.web ? SHARE_URL : deepLink(), open, joinGate: !!JOIN && !me.web };
 });
 
 route('POST', '/api/lang', async (req) => {
