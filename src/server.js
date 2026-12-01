@@ -910,7 +910,7 @@ route('GET', '/api/admin/tree/:code', async (req, m) => {
 
 // a card picture (JPEG drawn by the app) for the share message and Stories
 // actions only the app sees (Stories, copy link, language sheet …)
-const CLIENT_EVENTS = new Set(['card_open_bot', 'card_make', 'card_share', 'card_lock_tg', 'tgp_show', 'tgc_tap_sheet', 'tgc_tap_owner', 'tgc_tap_friend', 'insta_shot', 'insta', 'story', 'copy_link', 'share_sheet', 'error']);
+const CLIENT_EVENTS = new Set(['card_open_bot', 'card_make', 'card_share', 'card_lock_tg', 'tgp_show', 'tgc_tap_sheet', 'insta_friend', 'tgc_tap_owner', 'tgc_tap_friend', 'insta_shot', 'insta', 'story', 'copy_link', 'share_sheet', 'error']);
 route('POST', '/api/event', async (req) => {
   const me = await auth(req);
   const body = await readBody(req);

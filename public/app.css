@@ -363,3 +363,8 @@ body.cm-open { overflow: hidden; }
 .cm-prog { height: 10px; border-radius: 6px; background: #efe3cb; overflow: hidden; }
 .cm-prog i { display: block; height: 100%; background: linear-gradient(90deg, #ffd85a, #e0a11a); }
 .shake { animation: shake .4s; }
+
+/* two buttons side by side under the main one (game page) */
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+.row2 .btn { margin-top: 0; padding: 14px 8px; font-size: 16px; text-align: center; text-decoration: none; display: flex; align-items: center; justify-content: center; gap: 6px; }
+.btn.insta + .btn { margin-top: 12px; }

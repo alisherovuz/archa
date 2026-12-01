@@ -83,7 +83,7 @@
     document.body.className = 'mode-' + mode;
     app.innerHTML =
       '<div class="top"><div class="chips">' + (!tg && back._web ? '<button class="chip round" id="wback">‹</button>' : '') + '<button class="chip" id="lang">🌐 ' + I18N.get().toUpperCase() + '</button></div>' +
-      '<div class="chips">' + (!tg && !window.ARCHA_DEMO && !new URLSearchParams(location.search).get('dev') ? '<button class="chip" id="totg">✈️ Telegram</button>' : '') + '<button class="chip round" id="snd">' + (S.isMuted() ? '🔇' : '🔊') + '</button></div></div>' +
+      '<div class="chips">' + '' + '<button class="chip round" id="snd">' + (S.isMuted() ? '🔇' : '🔊') + '</button></div></div>' +
       '<div class="stage" id="stage">' + (opts.title ? '<div class="tree-title">' + opts.title + '</div>' : '') + (opts.hero ? '<div class="hero-title">' + opts.hero + '</div>' : '') + '<div class="verdict" id="verdict"></div></div>' +
       '<div class="panel"><div class="inner fade-in" id="panel"></div></div>';
     $('#lang').onclick = function () { haptic(); langSheet(); };
@@ -139,9 +139,12 @@
     current = home; back(null);
     var p = frame('home', { hero: t('home.title') });
     tree.lightAll(140); setTimeout(function () { tree.star(true); }, 1500);
+    var webHome = !tg && me.user && (me.user.id <= 0 || me.user.anon);
     p.innerHTML = '<p class="sub">' + t('home.sub') + '</p>' +
-      '<button class="btn" id="go">' + t('home.cta') + '</button><button class="btn ghost-card" id="mkcard">' + t('home.card') + '</button><p class="small">' + t('home.time') + '<br>' + t(me && me.joinGate ? 'trust.gate' : 'trust') + '</p>' +
-      '<div class="steps">' + [1, 2, 3].map(function (i) { return '<div class="step"><i>' + i + '</i><div><b>' + t('s' + i) + '</b><span>' + t('s' + i + 'd') + '</span></div></div>'; }).join('') + '</div>' +
+      '<button class="btn" id="go">' + t('home.cta') + '</button>' +
+      (webHome ? '<div class="row2"><a class="btn tg half" id="hometg" href="/go" target="_blank" rel="noopener">✈️ Telegram</a><button class="btn ghost-card half" id="mkcard">🎁 ' + t('card.title') + '</button></div>'
+               : '<button class="btn ghost-card" id="mkcard">' + t('home.card') + '</button>') +
+      '<p class="small">' + t('home.time') + (webHome ? '' : '<br>' + t(me && me.joinGate ? 'trust.gate' : 'trust')) + '</p>' +
       (window.ARCHA_DEMO ? '<button class="link" id="demoFriend">' + ({ uz: 'Do\'st sifatida o\'ynab ko\'rish →', ru: 'Попробовать как друг →', en: 'Try it as a friend →' })[I18N.get()] + '</button>' : '');
     $('#go').onclick = function () { S.unlock(); S.tap(); haptic(); createName(); };
     $('#mkcard').onclick = function () { S.unlock(); S.tap(); haptic(); cardMaker(); };
@@ -153,10 +156,7 @@
       fetch('/api/public/stats').then(function (r) { return r.json(); }).then(function (s) {
         if (s && s.users > 1000) { cnt.innerHTML = '<i></i>' + t('home.count', { n: '<b>' + Number(s.users).toLocaleString('en-US') + '</b>' }); cnt.hidden = false; }
       }).catch(function () {});
-      var tb = document.createElement('a'); tb.className = 'btn tg'; tb.href = '/go'; tb.target = '_blank'; tb.rel = 'noopener';
-      tb.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M21.9 4.3 18.7 19.5c-.2 1-.9 1.3-1.8.8l-4.9-3.6-2.4 2.3c-.3.3-.5.5-1 .5l.3-5 9.1-8.2c.4-.4-.1-.6-.6-.2L6.2 13.2l-4.8-1.5c-1-.3-1-1 .2-1.5L20.5 3c.9-.3 1.6.2 1.4 1.3z"/></svg>' + t('home.tg');
-      tb.onclick = function () { S.tap(); };
-      $('#go').insertAdjacentElement('afterend', tb);
+      if ($('#hometg')) { $('#hometg').onclick = function () { S.tap(); }; }
       var hl = document.createElement('button'); hl.className = 'link'; hl.textContent = t('tgl.have'); hl.onclick = function () { S.tap(); tgLogin(); };
       p.appendChild(hl);
       var by = document.createElement('p'); by.className = 'made-by';
@@ -381,12 +381,12 @@
       var p = frame('full', { title: esc(t('owner.title', { n: d.tree.ownerName })) });
       fullTree(d);
       var shareBtn = '<button class="btn" id="share">' + (tg ? t('owner.share') : t('web.share')) + '</button>', instaBtn = '<button class="btn insta" id="insta">' + t('insta.btn') + '</button>';
-      p.innerHTML = (tg ? shareBtn + instaBtn : instaBtn + shareBtn) +
-        '<div class="minor">' + (tg ? '<button id="story">' + t('owner.story') + '</button><span>·</span>' : '') + '<button id="copy">' + t('owner.copy') + '</button>' +
-        (tg ? '<span>·</span><button id="onweb">' + t('owner.web') + '</button>' : '') + '</div>' +
-        '<button class="btn ghost-card" id="mkcard">' + t('home.card') + '</button>' +
-        tgConnectHtml('owner', d.board.length) +
+      p.innerHTML = (tg ? shareBtn + instaBtn +
+          '<div class="minor"><button id="story">' + t('owner.story') + '</button><span>·</span><button id="copy">' + t('owner.copy') + '</button><span>·</span><button id="onweb">' + t('owner.web') + '</button></div>'
+        : instaBtn + '<div class="row2"><button class="btn half" id="share">📤 ' + t('web.sendShort') + '</button><button class="btn ghost-card half" id="copy">🔗 ' + t('web.copyShort') + '</button></div>') +
         '<div class="board-title">' + t('owner.board') + '</div>' + boardHtml(d) +
+        tgConnectHtml('owner', d.board.length) +
+        '<button class="btn ghost-card" id="mkcard">' + t('home.card') + '</button>' +
         '<button class="link" id="edit">' + t('owner.edit') + '</button>' +
         '<button class="link" id="down" style="margin-top:8px">' + t('owner.down') + '</button>';
       bindBoard(p, d);
@@ -471,11 +471,11 @@
   /** Instagram Story: the picture always opens full screen first. From there: a screenshot (works on every
    *  phone and browser), or one button that hands the picture to the phone (Android: Instagram → Stories;
    *  iPhone: Save Image). No share menu pops up by itself, so nobody gets stuck in it. */
-  function instaShare(d, btn) {
+  function instaShare(d, btn, friend) {
     var copied = silentCopy(d.webLink || d.link);
     if (btn) { btn.disabled = true; }
-    api.event('insta', d.tree.code);
-    storyFile(d).then(function (got) {
+    api.event(friend ? 'insta_friend' : 'insta', d.tree.code);
+    storyFile(d, friend).then(function (got) {
       if (btn) { btn.disabled = false; }
       shotView(d, { path: got.dataUrl }, copied, got.file);
     }).catch(function (e) { if (btn) { btn.disabled = false; } fail(e); });
@@ -541,10 +541,10 @@
   }
   /** The Instagram Story picture, made on the phone (no upload) once per tree state and kept,
    *  so the share list opens the moment the button is tapped (iOS refuses a share that comes late). */
-  function storyFile(d) {
-    var key = 'ig' + d.tree.code + ':' + d.board.length;
+  function storyFile(d, friend) {
+    var key = (friend ? 'igf' : 'ig') + d.tree.code + ':' + d.board.length;
     if (!cardCache[key]) {
-      cardCache[key] = renderCard(d, 'ig').then(function (dataUrl) {
+      cardCache[key] = renderCard(d, 'ig', friend).then(function (dataUrl) {
         var bin = atob(dataUrl.split(',')[1]), arr = new Uint8Array(bin.length);
         for (var i = 0; i < bin.length; i++) { arr[i] = bin.charCodeAt(i); }
         var file = typeof File === 'function' ? new File([arr], 'archa-story.jpg', { type: 'image/jpeg' }) : null;
@@ -608,8 +608,9 @@
   }
 
   /** The share / Story picture. No friends' names: it can be seen by anyone, so baubles stay plain glass. */
-  function renderCard(d, story) {
-    var ig = story === 'ig';
+  // friend: a player's own story ('I know Nurbek 9/10, and you?') linking to the same tree
+  function renderCard(d, story, friend) {
+    var ig = story === 'ig'; friend = friend && d.you;
     var Wc = 1080, Hc = story ? 1920 : 1350, F = 'Nunito, system-ui, sans-serif';
     var svg = tree.svg.cloneNode(true);
     svg.querySelectorAll('.xfx, .xname, .xball-ring').forEach(function (n) { n.remove(); });
@@ -641,16 +642,17 @@
           if (stroke) { x.strokeStyle = stroke; x.lineWidth = 3; if (dash) { x.setLineDash(dash); } x.stroke(); }
           x.restore();
         }
-        if (L.pill) { pill(Wc / 2, L.pill, 360, 66, 'rgba(255,201,60,.12)', '#ffc93c'); x.fillStyle = '#ffc93c'; x.font = '800 34px ' + F; x.fillText(t('story.badge'), Wc / 2, L.pill + 12); }
+        if (L.pill && !friend) { pill(Wc / 2, L.pill, 360, 66, 'rgba(255,201,60,.12)', '#ffc93c'); x.fillStyle = '#ffc93c'; x.font = '800 34px ' + F; x.fillText(t('story.badge'), Wc / 2, L.pill + 12); }
+        if (friend) { x.fillStyle = '#ffc93c'; x.font = '900 120px ' + F; x.fillText(d.you.score + '/10', Wc / 2, L.pill + 30); }
         x.fillStyle = '#fff'; x.font = '900 ' + (story ? 92 : 80) + 'px ' + F;
         x.shadowColor = 'rgba(0,0,0,.35)'; x.shadowOffsetY = 5; x.shadowBlur = 0;
-        x.fillText(t('owner.title', { n: d.tree.ownerName }), Wc / 2, L.title, Wc - 90);
+        x.fillText(friend ? t('fstory.title', { n: d.tree.ownerName, s: d.you.score }) : t('owner.title', { n: d.tree.ownerName }), Wc / 2, L.title, Wc - 90);
         x.shadowColor = 'transparent';
         x.fillStyle = '#ffc93c'; x.font = '800 ' + (story ? 48 : 42) + 'px ' + F;
-        x.fillText(t('storyText'), Wc / 2, L.sub, Wc - 90);
+        x.fillText(friend ? t('fstory.sub') : t('storyText'), Wc / 2, L.sub, Wc - 90);
         x.drawImage(img, (Wc - tw) / 2, L.top, tw, th);
         x.fillStyle = '#fff'; x.font = '900 ' + (story ? 50 : 44) + 'px ' + F;
-        x.fillText(n ? t('story.count', { c: n }) : t('story.empty'), Wc / 2, L.stat, Wc - 90);
+        if (!friend) { x.fillText(n ? t('story.count', { c: n }) : t('story.empty'), Wc / 2, L.stat, Wc - 90); }
         var web = me.user && me.user.web, bot = web || ig ? 'archa.site' : '@' + (me.bot || 'archa_ai');
         if (L.link) {
           // the spot for Instagram's Link sticker (the sticker covers it)
@@ -1065,16 +1067,17 @@
       '<p class="score-big">' + t(you.score ? 'r.score' : 'r.scoreBox', { s: you.score, r: you.rank }) + '</p>' +
       (you.rescored ? '<p class="small" style="margin:-8px 0 14px">' + t('rescored', { n: n }) + '</p>' : '') +
       avgLine(d) +
+      '<div class="challenge"><p>' + t('challenge.sub', { n: n }) + '</p><button class="btn insta" id="fig" style="margin:0 0 12px">' + t('fstory.btn') + '</button><button class="btn green" id="chal">' + t('challenge.btn') + '</button></div>' +
       '<div id="wishBox"></div>' +
       '<div class="cta-box"><p>' + (me.tree ? t('cta.own') : you.score >= 8 ? t('cta.hi', { n: esc(d.tree.ownerName) }) : you.score <= 3 ? t('cta.lo', { n: esc(d.tree.ownerName) }) : t('cta.own')) + '</p><button class="btn" id="own">' + (me.tree ? t('cta.mine') : t('cta.make')) + '</button></div>' +
       tgConnectHtml('friend') +
-      '<div class="challenge"><p>' + t('challenge.sub', { n: n }) + '</p><button class="btn green" id="chal">' + t('challenge.btn') + '</button></div>' +
       revealHtml(d) +
       '<div class="board-title">' + t('owner.board') + '</div>' + boardHtml(d) +
       (me.tree ? '' : '<div style="height:84px"></div>');
     bindBoard(p, d);
     $('#own').onclick = function () { S.tap(); haptic(); if (me.tree) { ownerView(me.tree); } else { createName(); } };
     $('#chal').onclick = function () { S.tap(); haptic(); shareChallenge(d); };
+    $('#fig').onclick = function () { S.tap(); haptic(); instaShare(d, this, true); };
     bindTgConnect('friend', d.tree.code);
     if (animate && webAccount()) { setTimeout(function () { tgPushSheet(d.tree.code); }, 3200); }
     if ($('#seeAns')) {
