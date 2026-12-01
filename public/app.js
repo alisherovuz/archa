@@ -145,6 +145,9 @@
       S.tap(); haptic();
       var link = 'https://t.me/' + (me.bot || 'archa_ai') + '?startgroup=qb';
       if (!tg) { window.open(link, '_blank', 'noopener'); return; }
+      // Telegram for macOS does nothing with the bot's own "add to group" link (bugs.telegram.org/c/47140):
+      // there the bot's chat opens instead and answers with the link in three forms
+      if (tg.platform === 'macos') { link = 'https://t.me/' + (me.bot || 'archa_ai') + '?start=qb'; }
       try { tg.openTelegramLink(link); } catch (e) {}
     };
   }

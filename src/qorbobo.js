@@ -50,7 +50,18 @@ function create(opts) {
   // who is offered the game in the bot's private chat and in the app: everyone when it is on, only Archa admins while testing
   const isOpen = (uid) => mode === 'on' || (mode === 'test' && admins.has(String(uid)));
   const groupLink = () => `https://t.me/${botName()}?startgroup=qb`; // Telegram asks which group, adds the bot if needed, and sends /start qb there
-  const groupButton = (lang) => ({ text: T(lang).bGroup, url: groupLink() });
+  // In the private chat the button is a tap the bot hears (so it can be counted), and the answer carries the link three ways:
+  // a link button, the same link in the text, and the command to type. A link button alone does nothing in Telegram for macOS
+  // when it points at the bot's own "add to group" link (bugs.telegram.org/c/47140), and a tap on it can't be counted either.
+  const groupButton = (lang) => ({ text: T(lang).bGroup, callback_data: 'qb|0|P|go' });
+  const pickButton = (lang) => ({ text: T(lang).bPick, url: groupLink() });
+  async function sendIntro(from) {
+    stat('qb_open');
+    const u = await q('SELECT lang FROM users WHERE id=$1', [from.id]).catch(() => ({ rows: [] }));
+    const lang = (u.rows[0] && u.rows[0].lang) || langOf(from.language_code), t = T(lang);
+    return tg.call('sendMessage', { chat_id: from.id, text: t.intro + '\n\n' + t.introMore(groupLink(), '/qorbobo@' + botName()), parse_mode: 'HTML',
+      disable_web_page_preview: true, reply_markup: { inline_keyboard: [[pickButton(lang)]] } });
+  }
   const P = (g, id) => g.players.find((p) => p.id === id);
   const active = (g) => g.players.filter((p) => p.away < 2);
   const to = (x) => (x.thread ? { chat_id: x.chat, message_thread_id: x.thread } : { chat_id: x.chat }); // forum groups: stay in the topic the game started in
@@ -82,7 +93,7 @@ function create(opts) {
     const grp = freshGroup(k);
     try {
       const r = (await q('SELECT title, lang, daily, data FROM qb_groups WHERE chat_id=$1', [k])).rows[0];
-      if (r) { grp.title = r.title || ''; grp.lang = r.lang || 'uz'; grp.daily = !!r.daily; Object.assign(grp.d, r.data || {}); }
+      if (r) { grp.title = r.title || ''; grp.lang = r.lang || 'uz'; grp.daily = !!r.daily; Object.assign(grp.d, r.data || {}); } else { grp.isNew = true; }
     } catch (e) { console.warn('[qorbobo] group', e.message); }
     if (!groups.has(k)) { groups.set(k, grp); }
     return groups.get(k);
@@ -159,6 +170,7 @@ function create(opts) {
     const g = { id, chat, thread: thread || null, lang: lang || 'uz', phase: 'lobby', due: now() + C.lobbyMs, starter: from.id, players: [newPlayer(from)], order: [], mi: 0, r: 0, rounds: 0, msg: null, round: null, used: [], know: {}, seen: {}, dirty: false, edited: now(), created: now() };
     games.set(id, g); byChat.set(chat, id); byUser.set(from.id, id); // taken at once, so two quick /qorbobo make one lobby
     const grp = await group(chat);
+    if (grp.isNew) { grp.isNew = false; stat('qb_group_new'); } // the first lobby this group has ever opened
     if (title) { grp.title = String(title).slice(0, 80); }
     if (!lang) {
       const u = await q('SELECT lang FROM users WHERE id=$1', [from.id]).catch(() => ({ rows: [] }));
@@ -177,7 +189,7 @@ function create(opts) {
     if (P(g, from.id)) { return toast(cb, t.already); }
     if (g.players.length >= C.max) { return toast(cb, t.full); }
     if (byUser.has(from.id)) { return toast(cb, t.elsewhere); }
-    g.players.push(newPlayer(from)); byUser.set(from.id, g.id); g.dirty = true;
+    g.players.push(newPlayer(from)); byUser.set(from.id, g.id); g.dirty = true; stat('qb_join');
     if (g.players.length === C.min) { g.due = Math.min(g.due, now() + C.soonMs); } // enough people: no need to wait five minutes
     return toast(cb, t.joined);
   }
@@ -338,6 +350,11 @@ function create(opts) {
     m.taps++;
     const [, id, where, act] = String(cb.data).split('|'), from = cb.from, lang = langOf(from.language_code), t = T(lang);
     const g = games.get(id);
+    if (where === 'P') { // "play in a group", tapped in the private chat
+      if (!isOpen(from.id)) { return toast(cb, t.old); }
+      toast(cb);
+      return sendIntro(from);
+    }
     if (where === 'E') {
       const old = done.get(id);
       if (act === 'me') { return toast(cb, old ? mine(old, from.id, lang) : t.old, true); }
@@ -347,7 +364,7 @@ function create(opts) {
       if (cur && cur.phase === 'lobby') { return join(cur, cb, t); }
       if (cur) { return toast(cb, t.busyChat); }
       if (byUser.has(from.id)) { return toast(cb, t.elsewhere); }
-      toast(cb);
+      toast(cb); stat('qb_again');
       return openLobby(chat, from, cb.message.chat.title, old ? old.lang : null, cb.message.is_topic_message ? cb.message.message_thread_id : null);
     }
     if (!g) { return toast(cb, t.old); }
@@ -367,10 +384,10 @@ function create(opts) {
     if (!p) { // late? answering is joining: they guess from now on, and are mehmon in the next game
       if (byUser.has(from.id)) { return toast(cb, t.elsewhere); }
       if (g.players.length >= C.cap) { return toast(cb, t.full); }
-      p = newPlayer(from); g.players.push(p); byUser.set(from.id, g.id); fresh = true;
+      p = newPlayer(from); g.players.push(p); byUser.set(from.id, g.id); fresh = true; stat('qb_late');
     }
     const tp = T(p.lang), opt = `${LETTERS[i]}) ${qText(rd.qid, p.lang, '').o[i]}`;
-    p.tapped = true; p.away = 0;
+    p.tapped = true; p.away = 0; stat('qb_answer');
     if (rd.m === p.id) { rd.ans = i; earlyEnd(g); return toast(cb, tp.mehmonPicked(opt)); }
     rd.picks[p.id] = i; earlyEnd(g);
     return toast(cb, fresh ? tp.joinedLate(opt) : tp.picked(opt));
@@ -415,6 +432,7 @@ function create(opts) {
   }
   async function dailySwitch(grp, on, t, thread) {
     grp.daily = on; grp.d.ignored = 0; grp.d.thread = thread || null;
+    if (on) { stat('qb_daily_on'); }
     if (!on) { await api('sendMessage', Object.assign(to({ chat: grp.chat, thread }), { text: t.dailyOff })); } else {
       const few = Object.keys(grp.d.members).length < C.min;
       await api('sendMessage', Object.assign(to({ chat: grp.chat, thread }), { text: t.dailyOn + (few ? '\n\n' + t.dailyNeed(C.min) : ''), reply_markup: { inline_keyboard: [[{ text: t.bDailyJoin, callback_data: 'qd|join|x' }]] } }));
@@ -461,7 +479,7 @@ function create(opts) {
   }
 
   // ── messages: commands in groups, the switch for admins ──
-  const CMD = /^\/(qorbobo_stop|qorbobo|kunsavoli|start)(?:@(\w+))?(?:\s+(\S+))?\s*$/i;
+  const CMD = /^\/(qorbobo_stop|qorbobo|kunsavoli|qstats|start)(?:@(\w+))?(?:\s+(\S+))?\s*$/i;
   function maybe(u) {
     if (u.callback_query) { return /^q[bd]\|/.test(u.callback_query.data || ''); }
     const msg = u.message;
@@ -469,8 +487,8 @@ function create(opts) {
     const c = CMD.exec(msg.text);
     if (!c) { return false; }
     const cmd = c[1].toLowerCase(), grp = msg.chat.type === 'group' || msg.chat.type === 'supergroup';
-    if (cmd === 'start') { return grp && c[3] === 'qb'; }
-    return grp || (msg.chat.type === 'private' && cmd === 'qorbobo');
+    if (cmd === 'start') { return (grp || msg.chat.type === 'private') && c[3] === 'qb'; }
+    return grp || (msg.chat.type === 'private' && (cmd === 'qorbobo' || cmd === 'qstats'));
   }
   async function setMode(v) {
     mode = v;
@@ -483,18 +501,24 @@ function create(opts) {
   async function onMessage(msg) {
     const c = CMD.exec(msg.text), cmd = c[1].toLowerCase(), arg = (c[3] || '').toLowerCase(), from = msg.from, chat = msg.chat.id;
     if (c[2] && botName() && c[2].toLowerCase() !== String(botName()).toLowerCase()) { return false; } // a command for another bot
-    if (cmd === 'start' && (arg !== 'qb' || msg.chat.type === 'private')) { return false; } // only the start that comes from the "play in a group" button is ours
+    if (cmd === 'start' && arg !== 'qb') { return false; } // only the start that comes from a "play in a group" link is ours
     const isArcha = admins.has(String(from.id));
+    if (cmd === 'qstats' && msg.chat.type !== 'private') { return true; }
     if (msg.chat.type === 'private') {
+      if (cmd === 'start') { if (!isOpen(from.id)) { return false; } await sendIntro(from); return true; } // t.me/<bot>?start=qb: the same answer as the button
+      if (cmd === 'qstats' || (cmd === 'qorbobo' && arg === 'stats')) {
+        if (!isArcha) { return false; }
+        await tg.call('sendMessage', { chat_id: chat, text: await statsText(), parse_mode: 'HTML', disable_web_page_preview: true });
+        return true;
+      }
       if (isArcha && ['off', 'test', 'on'].includes(arg)) { await setMode(arg); }
       if (isArcha) {
-        await tg.call('sendMessage', { chat_id: chat, text: `Qorbobo is ${mode.toUpperCase()}.\n\n/qorbobo off: nobody can play\n/qorbobo test: only groups where an Archa admin sends /qorbobo@${botName()}\n/qorbobo on: every group\n\nLive now: ${[...games.values()].filter((g) => g.phase !== 'lobby').length} games, ${[...games.values()].filter((g) => g.phase === 'lobby').length} lobbies. Test groups: ${okGroups.size}.`,
+        await tg.call('sendMessage', { chat_id: chat, text: `Qorbobo is ${mode.toUpperCase()}.\n\n/qorbobo off: nobody can play\n/qorbobo test: only groups where an Archa admin sends /qorbobo@${botName()}\n/qorbobo on: every group\n/qstats: the game's numbers\n\nLive now: ${[...games.values()].filter((g) => g.phase !== 'lobby').length} games, ${[...games.values()].filter((g) => g.phase === 'lobby').length} lobbies. Test groups: ${okGroups.size}.`,
           reply_markup: mode === 'off' ? undefined : { inline_keyboard: [[groupButton(langOf(from.language_code))]] } });
         return true;
       }
       if (mode !== 'on') { return false; }
-      const t = T(langOf(from.language_code));
-      await tg.call('sendMessage', { chat_id: chat, text: t.intro, reply_markup: { inline_keyboard: [[groupButton(langOf(from.language_code))]] } });
+      await sendIntro(from);
       return true;
     }
     if (mode === 'test' && isArcha && !okGroups.has(String(chat))) {
@@ -581,12 +605,49 @@ function create(opts) {
     if (timer) { clearInterval(timer); timer = null; }
     await Promise.all([...games.values()].map((g) => snapshot(g)).concat([...saving.values()], [...groups.values()].filter((x) => x.dirty).map(saveGroup)));
   }
+  // ── /qstats: the game's own numbers, for Archa admins in the private chat ──
+  // Daily counters live in stat_days (written by the server every 30 s); groups come from qb_groups; "live" is this process.
+  async function statsText() {
+    const d0 = dayOf(now()), d1 = dayOf(now() - 86400000);
+    const rows = (await q("SELECT day::text AS day, type, n FROM stat_days WHERE type LIKE 'qb%' AND day >= $1::date", [d1]).catch(() => ({ rows: [] }))).rows;
+    const v = (k, d) => { const r = rows.find((x) => x.type === k && String(x.day).slice(0, 10) === d); return r ? Number(r.n) : 0; };
+    const two = (k) => `${v(k, d0)} (${v(k, d1)})`, pct = (a, b) => (b ? ' ' + Math.round(a / b * 100) + '%' : '');
+    const gr = (await q(`SELECT count(*)::int AS total, count(*) FILTER (WHERE (data->>'games')::int >= 1)::int AS played,
+        count(*) FILTER (WHERE (data->>'games')::int >= 2)::int AS back, count(*) FILTER (WHERE daily)::int AS daily FROM qb_groups /* totals */`).catch(() => ({ rows: [] }))).rows[0] || {};
+    const top = (await q(`SELECT title, data FROM qb_groups /* top */ WHERE (data->>'games')::int >= 1 ORDER BY (data->>'games')::int DESC, updated_at DESC LIMIT 5`).catch(() => ({ rows: [] }))).rows;
+    const live = [...games.values()], n = (x) => Number(x || 0);
+    const lines = [
+      `🎅 <b>Qorbobo</b> · mode ${mode.toUpperCase()}`,
+      '<i>today, with yesterday in brackets (Tashkent time). Counts are up to 30 s behind.</i>',
+      '',
+      '<b>Private chat</b>',
+      `opened "Guruhda o'ynash": ${two('qb_open')}`,
+      '',
+      '<b>Games</b>',
+      `lobbies: ${two('qb_lobby')} · started: ${two('qb_start')}${pct(v('qb_start', d0), v('qb_lobby', d0))} · finished: ${two('qb_finish')}${pct(v('qb_finish', d0), v('qb_start', d0))}`,
+      `not enough players or stopped: ${two('qb_cancel')}`,
+      `joined a lobby: ${two('qb_join')} · joined mid-game: ${two('qb_late')}`,
+      `players in started games: ${two('qb_players')} · answers tapped: ${two('qb_answer')}`,
+      `"play again" taps: ${two('qb_again')}`,
+      '',
+      '<b>Groups</b>',
+      `new: ${two('qb_group_new')} · all time: ${n(gr.total)} · finished a game: ${n(gr.played)} · came back for 2+: ${n(gr.back)}`,
+      `Kun savoli: on in ${n(gr.daily)} · switched on: ${two('qb_daily_on')} · posted: ${two('qb_daily')}`,
+      '',
+      `<b>Live now</b>: ${live.filter((g) => g.phase !== 'lobby').length} games, ${live.filter((g) => g.phase === 'lobby').length} lobbies${mode === 'test' ? ` · test groups: ${okGroups.size}` : ''}`
+    ];
+    if (top.length) {
+      lines.push('', '<b>Top groups</b>');
+      top.forEach((r, i) => { const d = r.data || {}; lines.push(`${i + 1}. ${esc(r.title || 'no name')} · ${n(d.games)} games · tree ${n(d.orn)}/${C.goal}${n(d.streak) >= 2 ? ` · 🔥 ${n(d.streak)}` : ''}`); });
+    }
+    return lines.join('\n');
+  }
   function health() {
     const live = [...games.values()], out = { mode, games: live.filter((g) => g.phase !== 'lobby').length, lobbies: live.filter((g) => g.phase === 'lobby').length, taps: m.taps, worst: m.worst, flood: m.flood };
     m.taps = 0; m.worst = 0; m.flood = 0;
     return out;
   }
-  return { maybe, onUpdate, tick, start, shutdown, health, liveCount: () => games.size, setMode, isOpen, groupLink, groupButton,
+  return { maybe, onUpdate, tick, start, shutdown, health, liveCount: () => games.size, setMode, isOpen, groupLink, groupButton, statsText,
     privateCommand: (lang) => (mode === 'on' ? { command: 'qorbobo', description: T(lang).cmdPrivate } : null), _games: games, _groups: groups, _done: done, config: C, bank: BANK };
 }
 

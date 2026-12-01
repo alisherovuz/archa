@@ -23,6 +23,9 @@ function world(over) {
     if (/DELETE FROM qb_games/.test(s)) { return { rows: [] }; }
     if (/FROM qb_games/.test(s)) { return { rows: [...w.db.games.values()].filter((g) => g.status === 'live' && w.t - g.at < 20 * 60000).map((g) => ({ state: JSON.parse(JSON.stringify(g.state)) })) }; }
     if (/INTO qb_groups/.test(s)) { w.db.groups.set(Number(p[0]), { chat_id: Number(p[0]), title: p[1], lang: p[2], daily: p[3], data: JSON.parse(p[4]) }); return { rows: [] }; }
+    if (/FROM stat_days/.test(s)) { return { rows: Object.keys(w.stats).map((k) => ({ day: new Date(w.t + 5 * 3600000).toISOString().slice(0, 10), type: k, n: w.stats[k] })) }; }
+    if (/qb_groups \/\* totals/.test(s)) { const all = [...w.db.groups.values()]; return { rows: [{ total: all.length, played: all.filter((g) => g.data.games >= 1).length, back: all.filter((g) => g.data.games >= 2).length, daily: all.filter((g) => g.daily).length }] }; }
+    if (/qb_groups \/\* top/.test(s)) { return { rows: [...w.db.groups.values()].filter((g) => g.data.games >= 1).sort((a, b) => b.data.games - a.data.games).slice(0, 5).map((g) => ({ title: g.title, data: g.data })) }; }
     if (/FROM qb_groups WHERE daily/.test(s)) { return { rows: [...w.db.groups.values()].filter((g) => g.daily).map((g) => JSON.parse(JSON.stringify(g))) }; }
     if (/FROM qb_groups/.test(s)) { const g = w.db.groups.get(Number(p[0])); return { rows: g ? [JSON.parse(JSON.stringify(g))] : [] }; }
     throw new Error('unexpected query: ' + s);
@@ -91,7 +94,7 @@ test('switch: off is silent, test works only where an Archa admin started it, on
   await w.cmd(1, boss, '/qorbobo on', 'private');
   assert(w.calls.some((c) => c.method === 'setMyCommands' && c.body.scope.type === 'all_group_chats'));
   await w.cmd(-1, stranger, '/qorbobo'); assert(w.game(-1), 'on: anyone opens it');
-  await w.cmd(50, w.user(51, 'Vali'), '/qorbobo', 'private'); assert(/startgroup=qb/.test(JSON.stringify(w.last('sendMessage', 50))));
+  await w.cmd(51, w.user(51, 'Vali'), '/qorbobo', 'private'); assert(/startgroup=qb/.test(JSON.stringify(w.last('sendMessage', 51))));
 });
 
 test('from the private chat: one button picks a group, and the lobby opens there with that person as the host', async () => {
@@ -99,17 +102,45 @@ test('from the private chat: one button picks a group, and the lobby opens there
   assert(!w.qb.isOpen(50) && !w.qb.isOpen(1) && !w.qb.privateCommand('uz'), 'off: nobody is offered the game');
   await w.cmd(1, boss, '/qorbobo test', 'private');
   assert(w.qb.isOpen(1) && !w.qb.isOpen(50) && !w.qb.privateCommand('uz'), 'test: only Archa admins are offered it');
-  assert(/startgroup=qb/.test(JSON.stringify(w.last('sendMessage', 1).reply_markup)), 'the admin gets the button to try it');
+  assert(/qb\|0\|P\|go/.test(JSON.stringify(w.last('sendMessage', 1).reply_markup)), 'the admin gets the button to try it');
+  await w.tap(1, boss, 'qb|0|P|go'); assert(/startgroup=qb/.test(JSON.stringify(w.last('sendMessage', 1))), 'and a tap on it answers with the group link');
+  assert.strictEqual(await w.tap(50, ali, 'qb|0|P|go'), TEXT.uz.old, 'test: anyone else who somehow taps it gets nothing');
   await w.cmd(-7, ali, '/start@archa_ai qb'); assert(!w.game(-7), 'test: a stranger picking a group gets nothing');
   await w.cmd(-8, boss, '/start@archa_ai qb'); assert(w.game(-8) && w.game(-8).starter === 1, 'the admin picks a group: the lobby opens there');
   await w.cmd(1, boss, '/qorbobo on', 'private');
   assert(w.qb.isOpen(50)); assert.deepStrictEqual(w.qb.privateCommand('uz'), { command: 'qorbobo', description: TEXT.uz.cmdPrivate });
   await w.cmd(50, ali, '/qorbobo', 'private'); const intro = w.last('sendMessage', 50);
-  assert(/guruhni tanlang/.test(intro.text)); assert.deepStrictEqual(intro.reply_markup.inline_keyboard, [[{ text: TEXT.uz.bGroup, url: 'https://t.me/archa_ai?startgroup=qb' }]]);
+  // the answer carries the group link three ways: a link button, the same link in the text, and the command to type
+  assert(/guruhni tanlang/.test(intro.text)); assert.deepStrictEqual(intro.reply_markup.inline_keyboard, [[{ text: TEXT.uz.bPick, url: 'https://t.me/archa_ai?startgroup=qb' }]]);
+  assert(intro.parse_mode === 'HTML' && /<a href="https:\/\/t\.me\/archa_ai\?startgroup=qb">/.test(intro.text) && /<code>\/qorbobo@archa_ai<\/code>/.test(intro.text));
+  // the button under /start is a tap the bot hears: it answers with the same message and counts it
+  assert.deepStrictEqual(w.qb.groupButton('uz'), { text: TEXT.uz.bGroup, callback_data: 'qb|0|P|go' });
+  const opened = w.stats.qb_open; await w.tap(50, ali, 'qb|0|P|go');
+  assert.strictEqual(w.stats.qb_open, opened + 1); assert(/startgroup=qb/.test(w.last('sendMessage', 50).text));
+  // t.me/archa_ai?start=qb (what the app uses on macOS) gives the same answer
+  assert(w.can(50, ali, '/start qb', 'private')); assert.strictEqual(await w.cmd(50, ali, '/start qb', 'private'), true); assert.strictEqual(w.stats.qb_open, opened + 2);
+  assert(!w.can(50, ali, '/start', 'private') && !w.can(50, ali, '/start abcd', 'private'), 'every other private /start stays with Archa');
   await w.cmd(-7, ali, '/start@archa_ai qb'); const g = w.game(-7); assert(g && g.phase === 'lobby' && g.starter === 50, 'picked from the private chat: the lobby is there');
   assert(/Qorbobo<\/b> o'yini/.test(w.last('sendMessage', -7).text));
   await w.cmd(-7, w.user(51, 'Vali'), '/start@archa_ai qb'); assert.strictEqual(w.last('sendMessage', -7).text, TEXT.uz.busyChat, 'picking a group that is already playing says so');
   assert.strictEqual(await w.cmd(-7, ali, '/start'), false, 'a plain /start in a group is not ours');
+});
+
+test('/qstats: the game has its own numbers, for Archa admins only, in the private chat', async () => {
+  const w = world(); await w.boot('on'); const us = U(w, 4), boss = w.user(1, 'Boss'), ali = w.user(50, 'Ali');
+  assert(w.can(1, boss, '/qstats', 'private'));
+  assert.strictEqual(await w.cmd(50, ali, '/qstats', 'private'), false, 'not an admin: left to Archa');
+  assert.strictEqual(await w.cmd(-3, boss, '/qstats'), true); assert(!w.last('sendMessage', -3), 'in a group it stays silent');
+  await w.tap(50, ali, 'qb|0|P|go');                       // one person opens the button
+  const g = await begin(w, -3, us); await whole(w, g, us); // one full game of four in a new group
+  await lobby(w, -4, [us[0]]); await w.run(5 * 60000 + 2000); // and one lobby nobody joined
+  await w.cmd(1, boss, '/qstats', 'private'); const text = w.last('sendMessage', 1).text;
+  for (const line of ['mode ON', 'opened "Guruhda o\'ynash": 1 (0)', 'lobbies: 2 (0) · started: 1 (0) 50% · finished: 1 (0) 100%', 'not enough players or stopped: 1 (0)',
+    'joined a lobby: 3 (0)', 'players in started games: 4 (0)', 'new: 2 (0) · all time: 2 · finished a game: 1 · came back for 2+: 0', 'Live now</b>: 0 games, 0 lobbies', '1. Sinf -3 · 1 games · tree 1/31']) {
+    assert(text.includes(line), 'missing in /qstats: ' + line + '\n' + text);
+  }
+  assert(w.stats.qb_answer >= 8, 'every answer tap is counted');
+  await w.cmd(1, boss, '/qorbobo stats', 'private'); assert(/Qorbobo<\/b> · mode ON/.test(w.last('sendMessage', 1).text), '"/qorbobo stats" is the same thing');
 });
 
 test('lobby: two buttons, starts a minute after the third player, closes alone when too few came', async () => {
