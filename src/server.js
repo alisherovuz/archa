@@ -411,14 +411,17 @@ let landingLive = null;
 const LANDING_SRC = fs.readFileSync(path.join(PUBLIC, 'landing.html'), 'utf8');
 function buildLanding(st) {
   const f = (n) => (n ? Number(n).toLocaleString('en-US') : '—');
-  const html = LANDING_SRC.replace('__USERS__', f(st.users)).replace('__TREES__', f(st.trees)).replace('__GAMES__', f(st.games));
+  const html = LANDING_SRC.replace('__USERS__', f(st.users)).replace('__INSTA__', f(st.insta));
   landingLive = assets.entry(Buffer.from(html), 'text/html; charset=utf-8', 'no-cache');
 }
 function refreshPub() {
   if (pubBusy || Date.now() - pubAt < PUB_EVERY - 1000) { return pubBusy; }
   pubBusy = q(`SELECT (SELECT count(*) FROM users)::int AS users, (SELECT count(*) FROM trees WHERE deleted_at IS NULL)::int AS trees,
              (SELECT count(*) FROM plays WHERE finished_at IS NOT NULL)::int AS games,
-             (SELECT count(*) FROM users WHERE id < 0)::int AS web`)
+             (SELECT count(*) FROM users WHERE id < 0)::int AS web,
+             -- "from Instagram" on the landing page: everyone who plays on the website (Instagram's own browser and phone or
+             -- computer browsers), not counting those who opened the site from inside Telegram
+             (SELECT count(*) FROM users WHERE id < 0 AND (via IS NULL OR via NOT LIKE 'telegram%'))::int AS insta`)
     .then((r) => { pubStats = r.rows[0]; pubAt = Date.now(); try { buildLanding(pubStats); } catch (e) { console.warn('[landing]', e.message); } },
       () => { pubAt = Date.now() - 15 * 1000; })
     .finally(() => { pubBusy = null; });
@@ -431,7 +434,7 @@ route('GET', '/api/public/stats', async () => {
   refreshPub();
   if (!pubStats && pubBusy) { await pubBusy; }
   // the same answer for everyone: the browser may reuse it for 20 s (several tabs, reloads) instead of asking again
-  return Object.assign({ __cache: 'public, max-age=20' }, pubStats || { users: 0, trees: 0, games: 0, web: 0 }, { ig: IGF, qb: QB.isOpen(0) });
+  return Object.assign({ __cache: 'public, max-age=20' }, pubStats || { users: 0, trees: 0, games: 0, web: 0, insta: 0 }, { ig: IGF, qb: QB.isOpen(0) });
 });
 
 route('GET', '/api/peek/:code', async (req, p) => {
