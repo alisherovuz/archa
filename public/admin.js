@@ -66,6 +66,10 @@
       case 'card_open_bot': return ['🎁', 'opened the card maker'];
       case 'card_bot': return ['🎁', 'made a card · ' + esc(d.design) + ' · ' + esc(d.font)];
       case 'card_send': return ['📤', 'sent a card'];
+      case 'tgp_show': return ['✈️', 'saw "save in Telegram" after their first game (website)'];
+      case 'tgc_tap_sheet': return ['✈️', 'tapped "save in Telegram" after their first game'];
+      case 'card_pay_open': return ['⭐', 'opened the Stars payment for premium'];
+      case 'card_paid': return ['💰', 'bought premium for ' + esc(d.stars) + ' ⭐'];
       case 'card_make': return ['🎁', 'made a card on the website'];
       case 'card_share': return ['📤', 'shared a card from the website'];
       case 'card_lock_tg': return ['⭐', 'tapped a premium design on the website → sent to the bot'];
@@ -114,8 +118,8 @@
     return '<h3>🎁 Tabriknoma</h3><div class="kpis">' + [
       ['Made a card', c.makers, '+' + c.makers_today + ' today · ' + pct(c.makers, c.opened) + ' of ' + num(c.opened) + ' who opened it'],
       ['Sent with 📤', c.senders, num(c.sends) + ' cards sent'],
-      ['Came by invite', c.invited, '+' + c.invited_today + ' today'],
-      ['Premium unlocked', c.unlocked, c.unlock + ' invites each'],
+      ['Opened an invite link', c.invited, '+' + c.invited_today + ' today · ' + num(c.invited_new) + ' were new to Archa'],
+      ['Premium', c.unlocked + c.paid, num(c.unlocked) + ' by ' + c.unlock + ' invites · ' + num(c.paid) + ' paid (' + num(c.stars) + ' ⭐)'],
       ['Drawings', c.drawings, 'every design, font and wish change'],
       ['On the website', c.web_makers, num(c.web_shares) + ' shares']
     ].map(function (k) { return '<div class="kpi"><span>' + k[0] + '</span><b>' + num(k[1]) + '</b><i>' + k[2] + '</i></div>'; }).join('') + '</div>' +

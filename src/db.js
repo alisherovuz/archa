@@ -82,6 +82,8 @@ CREATE INDEX IF NOT EXISTS plays_user ON plays (user_id);
 CREATE INDEX IF NOT EXISTS events_type_at ON events (type, at DESC);
 CREATE INDEX IF NOT EXISTS users_source ON users (source);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS card_invites (inviter BIGINT NOT NULL, friend BIGINT NOT NULL, at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (inviter, friend));
+CREATE TABLE IF NOT EXISTS card_premium (user_id BIGINT PRIMARY KEY, stars INT NOT NULL, charge_id TEXT, at TIMESTAMPTZ NOT NULL DEFAULT now());
 CREATE TABLE IF NOT EXISTS broadcasts (
   id SERIAL PRIMARY KEY,
   admin_id BIGINT NOT NULL,

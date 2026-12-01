@@ -903,6 +903,19 @@
     return '<div class="tg-connect"><i><svg viewBox="0 0 24 24" width="18" height="18"><path fill="#fff" d="M21.9 4.3 18.7 19.5c-.2 1-.9 1.3-1.8.8l-4.9-3.6-2.4 2.3c-.3.3-.5.5-1 .5l.3-5 9.1-8.2c.4-.4-.1-.6-.6-.2L6.2 13.2l-4.8-1.5c-1-.3-1-1 .2-1.5L20.5 3c.9-.3 1.6.2 1.4 1.3z"/></svg></i>' +
       '<span>' + txt + '</span><button id="tgc">' + t('tgc.btn') + '</button></div>';
   }
+  /** Right after a website player's first game: one clear sheet offering to keep everything in Telegram (once per browser). */
+  function tgPushSheet(code) {
+    if (!webAccount() || stored('archa_tgp') || document.querySelector('.modal')) { return; }
+    store('archa_tgp', '1');
+    api.event('tgp_show', code);
+    var m = document.createElement('div'); m.className = 'modal';
+    m.innerHTML = '<div class="sheet"><div class="big-ball">✈️</div><h2>' + t('tgp.title') + '</h2><p class="sub">' + t('tgp.sub') + '</p>' +
+      '<button class="btn tg" id="tp1">' + t('tgp.btn') + '</button><button class="link" id="tp2">' + t('fresh.later') + '</button></div>';
+    document.body.appendChild(m);
+    $('#tp1', m).onclick = function () { S.tap(); haptic(); api.event('tgc_tap_sheet', code); m.remove(); tgLogin(); };
+    $('#tp2', m).onclick = function () { m.remove(); };
+    m.onclick = function (e) { if (e.target === m) { m.remove(); } };
+  }
   function bindTgConnect(kind, code) {
     var b = $('#tgc'); if (!b) { return; }
     b.onclick = function () { S.tap(); haptic(); api.event('tgc_tap_' + kind, code); tgLogin(); };
@@ -1063,6 +1076,7 @@
     $('#own').onclick = function () { S.tap(); haptic(); if (me.tree) { ownerView(me.tree); } else { createName(); } };
     $('#chal').onclick = function () { S.tap(); haptic(); shareChallenge(d); };
     bindTgConnect('friend', d.tree.code);
+    if (animate && webAccount()) { setTimeout(function () { tgPushSheet(d.tree.code); }, 3200); }
     if ($('#seeAns')) {
       $('#seeAns').onclick = function () {
         S.tap(); haptic(); this.disabled = true;
