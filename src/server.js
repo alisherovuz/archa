@@ -1300,7 +1300,7 @@ const CT = {
   uz: { ask: '✍️ Tabriknoma kimga? Tabriklamoqchi bo\'lgan odamning ismini yozing, masalan: <i>Madina</i>', design: (n) => `<b>${n}</b> uchun dizaynni tanlang 👇`,
     font: 'Yozuv shriftini tanlang 👇', fonts: ['1 · Klassik', '2 · Qo\'lyozma', '3 · Oddiy'],
     locked: (k, u, l) => `⭐ <b>Premium dizaynlar</b> (4, 5, 6)\n\nOchish uchun ${u} ta do'stingizni taklif qiling: har bir do'stingiz havolangizni ochsa, hisoblanadi.\n\n👥 Taklif qilinganlar: <b>${k}/${u}</b>\n🔗 ${l}`, invite: '📤 Do\'stlarni taklif qilish', inviteText: 'Yaqinlaringizga chiroyli Yangi yil tabriknomasi yasang 🎁', lockBack: '⬅️ Bepul dizayn tanlash', buy: (n) => `⭐ ${n} Stars bilan hoziroq ochish`, payTitle: 'Premium tabriknomalar', payDesc: 'Oltin, Atlas va Kristall archa dizaynlari, cheksiz tabriknoma uchun.', support: 'To\'lov bo\'yicha savolingizni shu yerga yozing, albatta javob beramiz.',
-    joined: (n, k, u) => `🎉 <b>${n}</b> havolangizni ochdi! Taklif: <b>${k}/${u}</b>`, unlocked: '⭐ Tabriklaymiz! Premium dizaynlar ochildi. Endi oltin, atlas va kristall archa dizaynlari sizniki.', unlockedBtn: '🎁 Premium tabriknoma yasash',
+    joined: (n, k, u) => `🎉 <b>${n}</b> havolangizni ochdi! Taklif: <b>${k}/${u}</b>`, unlocked: '⭐ Premium ochildi! Mana tabriknomangiz:', unlockedBtn: '🎁 Premium tabriknoma yasash',
     caption: (bot, id) => `🎄 Yangi yil tabrigi\n\nSiz ham yaqinlaringizga tabrik yasang 👉 https://t.me/${bot}?start=c${id}`,
     done: '✅ Tayyor! «📤 Yuborish» tugmasini bosing va kimga yuborishni tanlang.', send: '📤 Yuborish', inlineTitle: '🎁 Tabriknomani yuborish', inlineMake: '🎁 Tabriknoma yasash',
     b: { wish: '🔄 Boshqa tilak', edit: '✏️ O\'zgartirish', again: '🎁 Yangi tabrik', design: '🎨 Dizayn', font: '🔤 Shrift', sign: '✍️ Imzo', own: '📝 O\'z tilagim', back: '⬅️ Orqaga' }, title: 'Yangi yil tabrigi', makeYours: 'Siz ham tabriknoma yasang',
@@ -1308,7 +1308,7 @@ const CT = {
   ru: { ask: '✍️ Кому открытка? Напишите имя того, кого поздравляете, например: <i>Мадина</i>', design: (n) => `Выберите дизайн для <b>${n}</b> 👇`,
     font: 'Выберите шрифт 👇', fonts: ['1 · Классика', '2 · Рукописный', '3 · Простой'],
     locked: (k, u, l) => `⭐ <b>Премиум-дизайны</b> (4, 5, 6)\n\nЧтобы открыть, пригласите ${u} друзей: засчитывается каждый друг, открывший вашу ссылку.\n\n👥 Приглашено: <b>${k}/${u}</b>\n🔗 ${l}`, invite: '📤 Пригласить друзей', inviteText: 'Сделайте красивую новогоднюю открытку близким 🎁', lockBack: '⬅️ Выбрать бесплатный', buy: (n) => `⭐ Открыть сейчас за ${n} Stars`, payTitle: 'Премиум-открытки', payDesc: 'Дизайны Золото, Атлас и Хрустальная ёлка для неограниченных открыток.', support: 'Напишите вопрос об оплате сюда, мы обязательно ответим.',
-    joined: (n, k, u) => `🎉 <b>${n}</b> открыл(а) вашу ссылку! Приглашено: <b>${k}/${u}</b>`, unlocked: '⭐ Поздравляем! Премиум-дизайны открыты: золото, атлас и хрустальная ёлка теперь ваши.', unlockedBtn: '🎁 Сделать премиум-открытку',
+    joined: (n, k, u) => `🎉 <b>${n}</b> открыл(а) вашу ссылку! Приглашено: <b>${k}/${u}</b>`, unlocked: '⭐ Премиум открыт! Вот ваша открытка:', unlockedBtn: '🎁 Сделать премиум-открытку',
     caption: (bot, id) => `🎄 Новогодняя открытка\n\nСделайте открытку своим близким 👉 https://t.me/${bot}?start=c${id}`,
     done: '✅ Готово! Нажмите «📤 Отправить» и выберите, кому.', send: '📤 Отправить', inlineTitle: '🎁 Отправить открытку', inlineMake: '🎁 Сделать открытку',
     b: { wish: '🔄 Другое пожелание', edit: '✏️ Изменить', again: '🎁 Новая открытка', design: '🎨 Дизайн', font: '🔤 Шрифт', sign: '✍️ Подпись', own: '📝 Свой текст', back: '⬅️ Назад' }, title: 'Новогодняя открытка', makeYours: 'Сделайте свою открытку',
@@ -1316,7 +1316,7 @@ const CT = {
   en: { ask: '✍️ Who is the card for? Type the name of the person you\'re congratulating, e.g. <i>Madina</i>', design: (n) => `Pick a design for <b>${n}</b> 👇`,
     font: 'Pick the lettering 👇', fonts: ['1 · Classic', '2 · Handwritten', '3 · Simple'],
     locked: (k, u, l) => `⭐ <b>Premium designs</b> (4, 5, 6)\n\nTo open them, invite ${u} friends: every friend who opens your link counts.\n\n👥 Invited: <b>${k}/${u}</b>\n🔗 ${l}`, invite: '📤 Invite friends', inviteText: 'Make a beautiful New Year card for your people 🎁', lockBack: '⬅️ Pick a free design', buy: (n) => `⭐ Unlock now for ${n} Stars`, payTitle: 'Premium cards', payDesc: 'Gold, Atlas and Crystal tree designs for unlimited cards.', support: 'Write your payment question here and we will answer.',
-    joined: (n, k, u) => `🎉 <b>${n}</b> opened your link! Invited: <b>${k}/${u}</b>`, unlocked: '⭐ Congrats! Premium designs are open: gold, atlas and the crystal tree are yours now.', unlockedBtn: '🎁 Make a premium card',
+    joined: (n, k, u) => `🎉 <b>${n}</b> opened your link! Invited: <b>${k}/${u}</b>`, unlocked: '⭐ Premium is open! Here is your card:', unlockedBtn: '🎁 Make a premium card',
     caption: (bot, id) => `🎄 A New Year card\n\nMake one for your people too 👉 https://t.me/${bot}?start=c${id}`,
     done: '✅ Done! Tap «📤 Send» and pick who gets it.', send: '📤 Send', inlineTitle: '🎁 Send the card', inlineMake: '🎁 Make a card',
     b: { wish: '🔄 Other wish', edit: '✏️ Edit', again: '🎁 New card', design: '🎨 Design', font: '🔤 Font', sign: '✍️ Signature', own: '📝 My own wish', back: '⬅️ Back' }, title: 'A New Year card', makeYours: 'Make your own card',
@@ -1430,10 +1430,7 @@ async function inviteJoined(inviterId, name) {
   const tx = ct(u.lang), k = await cardFriends(inviterId), need = Cards.Art.UNLOCK;
   if (k > need) { return; } // after unlocking, no more messages for every friend
   await tg.call('sendMessage', { chat_id: inviterId, text: tx.joined(escH(name), Math.min(k, need), need), parse_mode: 'HTML' });
-  if (k === need) {
-    const f = await flowOf(inviterId);
-    await tg.call('sendMessage', { chat_id: inviterId, text: tx.unlocked, reply_markup: { inline_keyboard: [[{ text: tx.unlockedBtn, callback_data: f && f.to ? 'cb' : 'card' }]] } });
-  }
+  if (k === need) { await premiumOpened(inviterId, inviterId, u.lang); }
 }
 /** Buttons under the card messages. Returns true when handled. */
 async function cardCallback(cb) {
@@ -1460,6 +1457,7 @@ async function cardCallback(cb) {
     if (!dz) { return true; }
     if (!dz.free && !(await cardPremium(uid))) {
       const k = await cardFriends(uid);
+      f.want = dz.id; f.at = Date.now(); // after paying or unlocking, the card comes straight in this design
       {
         const link = inviteLink(uid);
         const share = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(tx.inviteText)}`;
@@ -1552,14 +1550,24 @@ async function onPreCheckout(pq) {
   const ok = /^prem:\d+$/.test(pq.invoice_payload || '') && pq.currency === 'XTR' && pq.total_amount >= STAR_PRICE;
   await tg.call('answerPreCheckoutQuery', ok ? { pre_checkout_query_id: pq.id, ok: true } : { pre_checkout_query_id: pq.id, ok: false, error_message: 'Please try again' });
 }
+/** Premium just opened: a card in progress comes back at once in the premium design they tapped (no name or
+ *  design questions again); with no card in progress they go straight to the name question. */
+async function premiumOpened(chatId, userId, lang) {
+  const tx = ct(lang), f = await flowOf(userId);
+  await tg.call('sendMessage', { chat_id: chatId, text: f && f.to ? tx.unlocked : tx.unlocked.split('!')[0] + '!' });
+  if (f && f.to) {
+    f.design = f.want || 'gold'; delete f.want;
+    return cardSend(chatId, userId, f, null);
+  }
+  return cardAsk(chatId, userId, lang);
+}
 async function onPaid(msg) {
   const p = msg.successful_payment;
   await q('INSERT INTO card_premium (user_id, stars, charge_id) VALUES ($1,$2,$3) ON CONFLICT (user_id) DO UPDATE SET stars=card_premium.stars+EXCLUDED.stars, charge_id=EXCLUDED.charge_id',
     [msg.from.id, p.total_amount, p.telegram_payment_charge_id]);
   log({ id: msg.from.id, name: msg.from.first_name }, 'card_paid', null, { stars: p.total_amount, charge: p.telegram_payment_charge_id });
   const lg = (await q('SELECT lang FROM users WHERE id=$1', [msg.from.id])).rows[0];
-  const tx = ct(lg ? lg.lang : 'uz'), f = await flowOf(msg.from.id);
-  await tg.call('sendMessage', { chat_id: msg.chat.id, text: tx.unlocked, reply_markup: { inline_keyboard: [[{ text: tx.unlockedBtn, callback_data: f && f.to ? 'cb' : 'card' }]] } });
+  await premiumOpened(msg.chat.id, msg.from.id, lg ? lg.lang : 'uz');
 }
 async function onUpdate(u) {
   if (u.inline_query) { return onInlineQuery(u.inline_query).catch((e) => console.warn('[inline]', e.message)); }
