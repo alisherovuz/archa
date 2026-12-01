@@ -195,7 +195,33 @@
     $('#jn3', m).onclick = function () { m.remove(); };
   }
 
+  // website players (they come from Instagram): before making their own tree, a follow ask for the account the admin
+  // set with /igfollow. Instagram can't tell us whether they followed, so the Continue button appears after the tap.
+  function igGate(next) {
+    if (tg || stored('archa_igf')) { return next(); }
+    fetch('/api/public/stats').then(function (r) { return r.json(); }).then(function (s) {
+      if (!s || !s.ig) { return next(); }
+      var url = 'https://www.instagram.com/' + encodeURIComponent(s.ig) + '/';
+      api.event('igf_show', s.ig);
+      var m = document.createElement('div'); m.className = 'modal';
+      m.innerHTML = '<div class="sheet"><div class="big-ball">📸</div><h2>' + t('igf.title') + '</h2><p class="sub">' + t('igf.sub', { u: '<b>@' + esc(s.ig) + '</b>' }) + '</p>' +
+        '<a class="btn insta" id="igf1" href="' + url + '" target="_blank" rel="noopener">' + t('igf.btn') + '</a>' +
+        '<div id="igf2"></div><button class="link" id="igf3">' + t('igf.back') + '</button></div>';
+      document.body.appendChild(m);
+      var shown = false;
+      function cont() {
+        if (shown) { return; } shown = true;
+        $('#igf2', m).innerHTML = '<div style="height:12px"></div><button class="btn green" id="igf4">' + t('igf.go') + '</button>';
+        $('#igf4', m).onclick = function () { S.tap(); haptic('ok'); api.event('igf_done', s.ig); store('archa_igf', '1'); m.remove(); next(); };
+      }
+      $('#igf1', m).onclick = function () { S.tap(); api.event('igf_tap', s.ig); setTimeout(cont, 1500); };
+      document.addEventListener('visibilitychange', function () { if (!document.hidden && $('#igf2', m)) { setTimeout(function () { if (m.isConnected && stored('archa_igf_t')) { cont(); } }, 300); } });
+      $('#igf1', m).addEventListener('click', function () { store('archa_igf_t', '1'); });
+      $('#igf3', m).onclick = function () { m.remove(); home(); };
+    }).catch(function () { next(); });
+  }
   function createName() {
+    if (!tg && !createName.igok) { return igGate(function () { createName.igok = true; createName(); }); }
     if (me && me.joinGate && !createName.ok) { return joinGate(function () { createName.ok = true; createName(); }); }
     current = createName; back(home);
     var p = frame('quiz');

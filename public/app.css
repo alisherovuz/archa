@@ -368,3 +368,4 @@ body.cm-open { overflow: hidden; }
 .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
 .row2 .btn { margin-top: 0; padding: 14px 8px; font-size: 16px; text-align: center; text-decoration: none; display: flex; align-items: center; justify-content: center; gap: 6px; }
 .btn.insta + .btn { margin-top: 12px; }
+a.btn { text-decoration: none; text-align: center; box-sizing: border-box; }

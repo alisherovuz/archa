@@ -415,7 +415,7 @@ setInterval(refreshPub, 30 * 1000).unref();
 route('GET', '/api/public/stats', async () => {
   refreshPub();
   if (!pubStats && pubBusy) { await pubBusy; }
-  return pubStats || { users: 0, trees: 0, games: 0, web: 0 };
+  return Object.assign({}, pubStats || { users: 0, trees: 0, games: 0, web: 0 }, { ig: IGF });
 });
 
 route('GET', '/api/peek/:code', async (req, p) => {
@@ -495,6 +495,7 @@ route('POST', '/api/notify-ok', async (req) => {
 // Switched on/off from the bot (/join @channel, /join off). If Telegram can't tell us, people are let through.
 let BOT_ID = Number(String(process.env.BOT_TOKEN || '').split(':')[0]) || 0;
 let JOIN = null; // { chat: '@name', title, url }
+let IGF = null; // Instagram username website players are asked to follow before making a tree (admin /igfollow)
 const joinedUntil = new Map(); // userId → time we trust "is a member" until
 const gated = new Set();       // users who saw the gate, to count who joined because of it
 async function joinCheck(me) {
@@ -940,7 +941,7 @@ route('GET', '/api/admin/tree/:code', async (req, m) => {
 
 // a card picture (JPEG drawn by the app) for the share message and Stories
 // actions only the app sees (Stories, copy link, language sheet …)
-const CLIENT_EVENTS = new Set(['card_open_bot', 'card_make', 'card_share', 'card_lock_tg', 'tgp_show', 'tgc_tap_sheet', 'insta_friend', 'tgc_tap_owner', 'tgc_tap_friend', 'insta_shot', 'insta', 'story', 'copy_link', 'share_sheet', 'error']);
+const CLIENT_EVENTS = new Set(['card_open_bot', 'card_make', 'card_share', 'card_lock_tg', 'tgp_show', 'tgc_tap_sheet', 'insta_friend', 'igf_show', 'igf_tap', 'igf_done', 'tgc_tap_owner', 'tgc_tap_friend', 'insta_shot', 'insta', 'story', 'copy_link', 'share_sheet', 'error']);
 route('POST', '/api/event', async (req) => {
   const me = await auth(req);
   const body = await readBody(req);
@@ -1673,6 +1674,17 @@ async function onUpdate(u) {
     await tg.call('sendMessage', { chat_id: msg.chat.id, text: r.error ? 'Could not count right now, try again in a minute.' : r.text, parse_mode: 'HTML' });
     return;
   }
+  const ic = isAdmin && msg.chat.type === 'private' && /^\/igfollow(?:@\w+)?\s*(\S*)/.exec(msg.text);
+  if (ic) {
+    const arg = ic[1].replace(/^@/, '');
+    if (!arg) { await tg.call('sendMessage', { chat_id: msg.chat.id, text: IGF ? `Instagram follow ask is ON: @${IGF}. Send /igfollow off to stop.` : 'Instagram follow ask is OFF. Send /igfollow @username to ask website players to follow that account before making a tree.' }); return; }
+    if (arg === 'off') { IGF = null; await q("DELETE FROM settings WHERE key='ig_follow'"); await tg.call('sendMessage', { chat_id: msg.chat.id, text: 'Instagram follow ask is OFF ✅' }); return; }
+    if (!/^[A-Za-z0-9._]{1,30}$/.test(arg)) { await tg.call('sendMessage', { chat_id: msg.chat.id, text: 'That doesn\'t look like an Instagram username.' }); return; }
+    IGF = arg; pubAt = 0; // the website picks it up on its next stats read
+    await q("INSERT INTO settings (key, value) VALUES ('ig_follow', $1) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value", [arg]);
+    await tg.call('sendMessage', { chat_id: msg.chat.id, text: `Instagram follow ask is ON: @${arg} ✅\nWebsite players see it before making their own tree. /stats shows how many saw it and tapped.` });
+    return;
+  }
   const jc = isAdmin && /^\/join(?:@\w+)?\s*(\S*)/.exec(msg.text);
   if (jc) {
     const arg = jc[1];
@@ -1952,7 +1964,7 @@ today +${n(u.ig_today)} · last hour +${n(u.ig_hour)}
 Instagram's own browser ${n(u.ig_app)} · opened in Chrome/Safari ${n(u.ig - u.ig_app)}
 other website: Telegram browser ${n(u.tg_browser)} · computer ${n(u.desktop)}
 Instagram story taps today: ${n(p(ev, 'insta').n)} · friends' result stories: ${n(p(ev, 'insta_friend').n)}
-moved to Telegram today: ${n(p(ev, 'web_to_tg').n)}
+moved to Telegram today: ${n(p(ev, 'web_to_tg').n)}\nfollow ask ${IGF ? '@' + IGF + ' ON' : 'OFF'}: seen ${n(p(ev, 'igf_show').n)} · tapped follow ${n(p(ev, 'igf_tap').n)} · went on ${n(p(ev, 'igf_done').n)}
 
 🎄 <b>Game</b>
 trees: ${n(g.trees)} · today +${n(g.trees_today)}
@@ -1996,7 +2008,7 @@ async function setupBot() {
   await tg.call('setChatMenuButton', { menu_button: { type: 'web_app', text: '🎄 Archa', web_app: { url: `${APP_URL}/` } } });
   await tg.call('setMyCommands', { commands: [{ command: 'start', description: '🎄 Archani ochish' }] });
   for (const id of ADMIN_IDS) {
-    await tg.call('setMyCommands', { scope: { type: 'chat', chat_id: Number(id) }, commands: [{ command: 'start', description: '🎄 Archani ochish' }, { command: 'stats', description: '📊 Statistika' }, { command: 'join', description: 'Must-join: /join @kanal yoki /join off' }] });
+    await tg.call('setMyCommands', { scope: { type: 'chat', chat_id: Number(id) }, commands: [{ command: 'start', description: '🎄 Archani ochish' }, { command: 'stats', description: '📊 Statistika' }, { command: 'igfollow', description: 'Instagram follow: /igfollow @name yoki off' }, { command: 'join', description: 'Must-join: /join @kanal yoki /join off' }] });
   }
   await tg.call('setMyCommands', { language_code: 'ru', commands: [{ command: 'start', description: '🎄 Открыть ёлку' }] });
   await tg.call('setMyCommands', { language_code: 'en', commands: [{ command: 'start', description: '🎄 Open the tree' }] });
@@ -2025,6 +2037,8 @@ migrate().then(() => q("SELECT value FROM settings WHERE key='storage_chat'")).t
   if (r.rows[0]) { STORAGE = r.rows[0].value.split(',').filter(Boolean); await cleanStorage().catch((e) => console.warn('[storage]', e.message)); }
   const jr = (await q("SELECT value FROM settings WHERE key='join_channel'")).rows[0];
   if (jr) { try { JOIN = JSON.parse(jr.value); } catch (e) { JOIN = null; } }
+  const ig = (await q("SELECT value FROM settings WHERE key='ig_follow'")).rows[0];
+  if (ig) { IGF = ig.value; }
   server.listen(PORT, () => console.log(`archa listening on :${PORT} (${APP_URL})`));
   setTimeout(() => backfillShortCodes().catch((e) => console.warn('[codes]', e.message)), 60000);
   setInterval(() => backfillShortCodes().catch((e) => console.warn('[codes]', e.message)), 15 * 60000);
