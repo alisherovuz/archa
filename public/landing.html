@@ -77,9 +77,6 @@
     .from .num { font-size: 16px; line-height: 1; letter-spacing: 0; color: var(--ink2); }
     .cap { display: flex; align-items: center; gap: 9px; margin: 8px 0 0; color: var(--ink2); font-size: 16px; }
     .cap b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
-    .more { margin: 22px 0 0; color: var(--muted); font-size: 14px; }
-    .more .num { font-size: 15px; color: var(--ink2); letter-spacing: 0; }
-    .more i { font-style: normal; margin: 0 8px; opacity: .6; }
     .live { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #2fbf86; box-shadow: 0 0 0 0 rgba(47,191,134,.5); animation: pulse 2s infinite; }
     @keyframes pulse { 70% { box-shadow: 0 0 0 6px rgba(47,191,134,0); } 100% { box-shadow: 0 0 0 0 rgba(47,191,134,0); } }
 
@@ -144,7 +141,7 @@
       .proof { margin-bottom: 14px; } .proof .top > .num { font-size: 44px; } .cap { font-size: 14.5px; margin-top: 6px; }
       .top { gap: 4px 12px; } .from { font-size: 14px; } .from .num { font-size: 15px; } .from img { width: 18px; height: 18px; }
       .ctas { flex-direction: column; gap: 0; } .ctas .btn { width: 100%; }
-      .alt { height: 40px; } .more { margin-top: 0; font-size: 13px; } .more .num { font-size: 14px; }
+      .alt { height: 40px; }
       .hero { padding-top: 2px; }
       .stage { height: 500px; align-items: flex-start; padding-top: 8px; } .phone { width: 224px; }
       .orn.r { width: 44px; height: 44px; right: 4%; } .orn.g { left: 4%; }
@@ -182,7 +179,6 @@
           <a class="alt" href="/play" data-play><span data-t="play"></span>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
         </div>
-        <p class="more in4"><b class="num" id="sTrees">__TREES__</b> <span data-t="st.trees"></span><i>·</i><b class="num" id="sGames">__GAMES__</b> <span data-t="st.games"></span></p>
       </div>
       <div class="stage" id="stage">
         <i class="orn r"></i><i class="orn g"></i><i class="orn b"></i>
@@ -211,17 +207,17 @@
       uz: { title: 'Yangi yil archangda<br><em>kim eng tepada?</em>',
         lead: "O'zing haqingda 10 ta savolga javob ber, archangni do'stlaringga yubor. Kim seni yaxshiroq bilsa, o'sha tepada turadi.",
         play: "Brauzerda o'ynash", tg: "Telegramda o'ynash",
-        'st.unit': 'kishi', 'st.insta': 'Instagramdan', 'st.users': "o'ynadi", 'st.trees': 'archa', 'st.games': "o'yin", by: 'Yaratuvchi',
+        'st.unit': 'kishi', 'st.insta': 'Instagramdan', 'st.users': "o'ynadi", by: 'Yaratuvchi',
         since: function (d, h, m) { return '<b>' + (d ? d + ' kun ' : '') + h + ' soat ' + m + ' daqiqada</b> o\'ynadi'; } },
       ru: { title: 'Кто на верхушке<br><em>твоей ёлки?</em>',
         lead: 'Ответь на 10 вопросов о себе и отправь ёлку друзьям. Кто знает тебя лучше всех, тот и наверху.',
         play: 'Играть в браузере', tg: 'Играть в Telegram',
-        'st.unit': 'человек', 'st.insta': 'из Instagram', 'st.users': 'уже сыграли', 'st.trees': 'ёлок', 'st.games': 'игр', by: 'Автор',
+        'st.unit': 'человек', 'st.insta': 'из Instagram', 'st.users': 'уже сыграли', by: 'Автор',
         since: function (d, h, m) { return 'сыграли за <b>' + (d ? d + ' дн. ' : '') + h + ' ч ' + m + ' мин</b>'; } },
       en: { title: "Who's at the top of<br><em>your New Year tree?</em>",
         lead: 'Answer 10 questions about yourself and send your tree to friends. Whoever knows you best ends up on top.',
         play: 'Play in browser', tg: 'Play in Telegram',
-        'st.unit': 'people', 'st.insta': 'from Instagram', 'st.users': 'played already', 'st.trees': 'trees', 'st.games': 'games', by: 'Made by',
+        'st.unit': 'people', 'st.insta': 'from Instagram', 'st.users': 'played already', by: 'Made by',
         since: function (d, h, m) { var p = function (n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); };
           return 'played in <b>' + (d ? p(d, 'day') + ' ' : '') + p(h, 'hour') + ' ' + p(m, 'minute') + '</b>'; } }
     };
@@ -260,7 +256,7 @@
     function fmt(n) { return Number(n).toLocaleString('en-US'); }
     // live numbers: they count up from 0 to the real figure, then keep ticking at the real pace
     // (measured between two fetches) so the page shows people joining right now
-    var shown = {}, real = {}, rate = {}, lastAt = 0, IDS = [['sUsers', 'users'], ['sInsta', 'insta'], ['sTrees', 'trees'], ['sGames', 'games']];
+    var shown = {}, real = {}, rate = {}, lastAt = 0, IDS = [['sUsers', 'users'], ['sInsta', 'insta']];
     function show(id, v) { shown[id] = v; document.getElementById(id).textContent = fmt(Math.floor(v)); }
     // the page arrives with the numbers already in it (put there by the server): start from those, never from 0
     IDS.forEach(function (x) { var v = Number(String(document.getElementById(x[0]).textContent).replace(/[^0-9]/g, '')); if (v) { shown[x[0]] = v; real[x[0]] = v; } });
