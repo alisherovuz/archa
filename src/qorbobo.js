@@ -269,8 +269,12 @@ function create(opts) {
       for (let i = 0; i < g.players.length; i++) {
         const about = g.players[(g.ci + i) % g.players.length], helper = g.players.find((p) => p.target === about.id);
         if (!helper || helper.id === mh.id) { continue; }
+        // the clue must fit at least two possible players, or it would simply name the Qorbobo
+        const what = outcome[helper.id] || 'silent';
+        const fits = g.players.filter((p) => p.id !== mh.id && p.id !== about.id && (outcome[p.id] || 'silent') === what).length;
+        if (fits < 2) { continue; }
         g.ci = (g.ci + i + 1) % g.players.length;
-        extra.push(t.clue(esc(about.name), outcome[helper.id] || 'silent'));
+        extra.push(t.clue(esc(about.name), what));
         break;
       }
     }

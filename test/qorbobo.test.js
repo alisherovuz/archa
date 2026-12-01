@@ -210,6 +210,30 @@ test('a full game of four: scoring by the new rules, clues, final question, grou
   assert(perMin[-1] / 10 < 6, 'about ' + perMin[-1] + ' messages and edits in about ten minutes');
 });
 
+test('a clue never names the Qorbobo: it always fits at least two possible players', async () => {
+  let seed = 5; const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  const w = world({ random: rnd }); await w.boot('on'); let clues = 0;
+  for (let n = 0; n < 40; n++) {
+    const chat = -300 - n, size = 4 + (n % 5), us = Array.from({ length: size }, (_, i) => w.user(n * 100 + i + 5000, 'N' + n + 'x' + i));
+    const g = await lobby(w, chat, us); await w.tap(chat, us[0], `qb|${g.id}|L|go`); await w.run(4000);
+    while (w.game(chat) && g.phase !== 'final') {
+      if (g.phase !== 'round') { await w.run(1000); continue; }
+      const mh = g.round.m, truth = Math.floor(rnd() * 3), picks = {};
+      for (const u of us) { if (u.id === mh) { await w.tap(chat, u, `qb|${g.id}|${g.r}|a${truth}`); } else if (rnd() < 0.85) { picks[u.id] = Math.floor(rnd() * 3); await w.tap(chat, u, `qb|${g.id}|${g.r}|a${picks[u.id]}`); } }
+      await w.run(41000);
+      const txt = w.last('editMessageText', chat).text, c = /Ishora · (\S+): uning Qorbobosi bu raundda (to'g'ri topdi|adashdi|javob bermadi)/.exec(txt);
+      if (c) {
+        clues++;
+        const about = g.players.find((p) => p.name === c[1]), kind = (p) => (picks[p.id] === undefined ? 'javob bermadi' : picks[p.id] === truth ? "to'g'ri topdi" : 'adashdi');
+        const fits = g.players.filter((p) => p.id !== mh && p.id !== about.id && kind(p) === c[2]);
+        assert(fits.length >= 2, 'the clue fits only ' + fits.length); assert(fits.some((p) => p.target === about.id), 'and it is true');
+      }
+    }
+    await w.cmd(chat, us[0], '/qorbobo_stop');
+  }
+  assert(clues > 100, 'clues were given: ' + clues);
+});
+
 test('three players: no clue and no final question; the third player may be Russian', async () => {
   const w = world(); await w.boot('on'); const us = [w.user(10, 'Nurbek'), w.user(11, 'Aziz'), w.user(12, 'Olga', 'ru')];
   const g = await lobby(w, -1, us).catch(() => null) || w.game(-1);
