@@ -1656,7 +1656,9 @@ setInterval(() => { const d = Date.now() - lagAt - 500; if (d > health.lag) { he
 setInterval(() => {
   if (health.reqs) { console.log(`[health] ${health.reqs} req/min · max wait ${health.lag}ms · ${health.slow} slower than 2s · slowest ${health.worst}ms ${health.worstPath}`); }
   // bot buttons feel dead when Telegram's queue of updates for us grows: show it next to the numbers
-  if (process.env.BOT_TOKEN) {
+  if (BOT_POLL && health.updates) { console.log(`[poll] ${health.updates} bot updates/min`); }
+  health.updates = 0;
+  if (process.env.BOT_TOKEN && !BOT_POLL) {
     tg.call('getWebhookInfo', {}).then((w) => { if (w.ok) { const x = w.result; console.log(`[webhook] waiting ${x.pending_update_count} · connections ${x.max_connections || '-'}${x.last_error_message ? ' · last error ' + x.last_error_message + ' ' + Math.round(Date.now() / 1000 - x.last_error_date) + 's ago' : ''}`); } }).catch(() => {});
   }
   Object.assign(health, { lag: 0, slow: 0, worst: 0, worstPath: '', reqs: 0 });
@@ -1799,6 +1801,32 @@ function isDbDown(e) {
 /** Invites counted before card_invites existed (new users whose source is i<inviter>) move into it; harmless to repeat. */
 setTimeout(() => q(`INSERT INTO card_invites (inviter, friend, at) SELECT substr(source, 2)::bigint, id, created_at FROM users
   WHERE source ~ '^i[0-9]{3,15}$' ON CONFLICT DO NOTHING`).then((r) => console.log('[invites] carried over', r.rowCount)).catch((e) => console.warn('[invites]', e.message)), 20000).unref();
+const BOT_UPDATES = ['message', 'callback_query', 'my_chat_member', 'inline_query', 'pre_checkout_query'];
+const BOT_POLL = process.env.BOT_POLL !== '0';
+let pollOffset = 0, pollRunning = false;
+/** Long polling: ask Telegram for up to 100 updates at a time and handle each without waiting for the others. */
+async function pollUpdates() {
+  if (pollRunning) { return; }
+  pollRunning = true;
+  for (;;) {
+    let j;
+    try {
+      const res = await fetch(`https://api.telegram.org/bot${process.env.BOT_TOKEN}/getUpdates`, {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ offset: pollOffset, limit: 100, timeout: 20, allowed_updates: BOT_UPDATES }),
+        signal: AbortSignal.timeout(30000)
+      });
+      j = await res.json();
+    } catch (e) { console.warn('[poll]', e.message); await sleep(1000); continue; }
+    // 409: the previous version is still polling for a few seconds during a deploy
+    if (!j.ok) { if (j.error_code !== 409) { console.warn('[poll]', j.description); } await sleep(j.error_code === 409 ? 1500 : 3000); continue; }
+    for (const u of j.result) {
+      pollOffset = Math.max(pollOffset, u.update_id + 1);
+      onUpdate(u).catch((e) => console.warn('[bot]', e.message));
+    }
+    health.updates = (health.updates || 0) + j.result.length;
+  }
+}
 async function setupBot() {
   if (!process.env.BOT_TOKEN) { return; }
   // the real username comes from Telegram, so share links always point at this bot
@@ -1810,9 +1838,18 @@ async function setupBot() {
   }
   // inline mode is switched on in @BotFather; look again every 5 min so the Send button upgrades without a restart
   if (!setupBot.watch) { setupBot.watch = setInterval(() => tg.call('getMe', {}).then((m) => { if (m.ok && !!m.result.supports_inline_queries !== INLINE) { INLINE = !!m.result.supports_inline_queries; console.log('[bot] inline mode', INLINE ? 'on' : 'off'); } }).catch(() => {}), 5 * 60000); setupBot.watch.unref(); }
-  if (!WEBHOOK_SECRET || !/^https:/.test(APP_URL)) { return; }
-  const r = await tg.call('setWebhook', { url: `${APP_URL}/bot/${WEBHOOK_SECRET}`, secret_token: WEBHOOK_SECRET, allowed_updates: ['message', 'callback_query', 'my_chat_member', 'inline_query', 'pre_checkout_query'], max_connections: 100 });
-  console.log('[bot] webhook', r.ok ? 'set' : r.description);
+  if (BOT_POLL) {
+    // updates are pulled straight from Telegram: the webhook went through the hosting proxy, which slow picture
+    // uploads clogged at peak, so button presses arrived after Telegram's 15 s limit (786 updates waiting)
+    const d = await tg.call('deleteWebhook', { drop_pending_updates: false });
+    console.log('[bot] polling for updates', d.ok ? '' : d.description);
+    pollUpdates();
+  } else {
+    if (!WEBHOOK_SECRET || !/^https:/.test(APP_URL)) { return; }
+    const r = await tg.call('setWebhook', { url: `${APP_URL}/bot/${WEBHOOK_SECRET}`, secret_token: WEBHOOK_SECRET, allowed_updates: BOT_UPDATES, max_connections: 100 });
+    console.log('[bot] webhook', r.ok ? 'set' : r.description);
+  }
+  if (!/^https:/.test(APP_URL)) { return; }
   await tg.call('setChatMenuButton', { menu_button: { type: 'web_app', text: '🎄 Archa', web_app: { url: `${APP_URL}/` } } });
   await tg.call('setMyCommands', { commands: [{ command: 'start', description: '🎄 Archani ochish' }] });
   for (const id of ADMIN_IDS) {
