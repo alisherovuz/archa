@@ -2052,7 +2052,8 @@ sent with 📤: ${n(p(ev, 'card_send').n)} · website cards: ${n(p(ev, 'card_mak
 invite opens: ${n(c.inv)} · today +${n(c.inv_today)}
 premium: ${n(c.unlocked)} by invites · ${n(c.paid)} paid (${n(c.stars)} ⭐) · ${n(p(ev, 'card_pay_open').n)} payment opens today
 
-🎅 <b>Qorbobo today</b>
+🎅 <b>Qorbobo today</b> (more in /qstats)
+opened the button: ${n(p(ev, 'qb_open').n)} · new groups: ${n(p(ev, 'qb_group_new').n)}
 lobbies: ${n(p(ev, 'qb_lobby').n)} · started: ${n(p(ev, 'qb_start').n)} (${pct(p(ev, 'qb_start').n, p(ev, 'qb_lobby').n)}) · finished: ${n(p(ev, 'qb_finish').n)} (${pct(p(ev, 'qb_finish').n, p(ev, 'qb_start').n)})
 players: ${n(p(ev, 'qb_players').n)} · daily questions posted: ${n(p(ev, 'qb_daily').n)}`;
     botStatsCache = { text }; botStatsAt = Date.now();
