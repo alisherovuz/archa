@@ -1655,6 +1655,10 @@ let lagAt = Date.now();
 setInterval(() => { const d = Date.now() - lagAt - 500; if (d > health.lag) { health.lag = d; } lagAt = Date.now(); }, 500).unref();
 setInterval(() => {
   if (health.reqs) { console.log(`[health] ${health.reqs} req/min · max wait ${health.lag}ms · ${health.slow} slower than 2s · slowest ${health.worst}ms ${health.worstPath}`); }
+  // bot buttons feel dead when Telegram's queue of updates for us grows: show it next to the numbers
+  if (process.env.BOT_TOKEN) {
+    tg.call('getWebhookInfo', {}).then((w) => { if (w.ok) { const x = w.result; console.log(`[webhook] waiting ${x.pending_update_count} · connections ${x.max_connections || '-'}${x.last_error_message ? ' · last error ' + x.last_error_message + ' ' + Math.round(Date.now() / 1000 - x.last_error_date) + 's ago' : ''}`); } }).catch(() => {});
+  }
   Object.assign(health, { lag: 0, slow: 0, worst: 0, worstPath: '', reqs: 0 });
 }, 60000).unref();
 
@@ -1807,7 +1811,7 @@ async function setupBot() {
   // inline mode is switched on in @BotFather; look again every 5 min so the Send button upgrades without a restart
   if (!setupBot.watch) { setupBot.watch = setInterval(() => tg.call('getMe', {}).then((m) => { if (m.ok && !!m.result.supports_inline_queries !== INLINE) { INLINE = !!m.result.supports_inline_queries; console.log('[bot] inline mode', INLINE ? 'on' : 'off'); } }).catch(() => {}), 5 * 60000); setupBot.watch.unref(); }
   if (!WEBHOOK_SECRET || !/^https:/.test(APP_URL)) { return; }
-  const r = await tg.call('setWebhook', { url: `${APP_URL}/bot/${WEBHOOK_SECRET}`, secret_token: WEBHOOK_SECRET, allowed_updates: ['message', 'callback_query', 'my_chat_member', 'inline_query', 'pre_checkout_query'] });
+  const r = await tg.call('setWebhook', { url: `${APP_URL}/bot/${WEBHOOK_SECRET}`, secret_token: WEBHOOK_SECRET, allowed_updates: ['message', 'callback_query', 'my_chat_member', 'inline_query', 'pre_checkout_query'], max_connections: 100 });
   console.log('[bot] webhook', r.ok ? 'set' : r.description);
   await tg.call('setChatMenuButton', { menu_button: { type: 'web_app', text: '🎄 Archa', web_app: { url: `${APP_URL}/` } } });
   await tg.call('setMyCommands', { commands: [{ command: 'start', description: '🎄 Archani ochish' }] });
