@@ -243,7 +243,7 @@ function log(user, type, tree, data) {
   if (eventBuf.length > 5000) { eventBuf.splice(0, eventBuf.length - 5000); }
 }
 // Qorbobo, the group game: its own module, given only what it needs, so it can move to its own bot later
-const QB = require('./qorbobo').create({ tg, q, admins: ADMIN_IDS, langOf, botName: () => BOT_USERNAME, appLink: () => deepLink(),
+const QB = require('./qorbobo').create({ tg, q, admins: ADMIN_IDS, langOf, botName: () => BOT_USERNAME, appLink: () => deepLink(), onMode: () => privateCommands(),
   stat: (type, n) => statDelta.set(type, (statDelta.get(type) || 0) + (n || 1)) });
 async function flushEvents() {
   if (!eventBuf.length) { return; }
@@ -487,7 +487,7 @@ route('POST', '/api/me', async (req) => {
   // a tree link: send the tree along, so the phone doesn't have to ask a second time
   const open = start ? await treeView(me, start).catch(() => null) : null;
   return { __cookie: me.web ? `archa_in=1; Path=/; Max-Age=${365 * 86400}; Secure; SameSite=Lax` : undefined,
-    user: { id: me.id, name: me.name, lang: u.lang, langSet: u.lang_set, canNotify: u.can_notify, web: !!me.web }, tree: t ? t.code : null, bot: BOT_USERNAME, link: me.web ? SHARE_URL : deepLink(), open, joinGate: !!JOIN && !me.web };
+    user: { id: me.id, name: me.name, lang: u.lang, langSet: u.lang_set, canNotify: u.can_notify, web: !!me.web }, tree: t ? t.code : null, bot: BOT_USERNAME, qb: !me.web && QB.isOpen(me.id), link: me.web ? SHARE_URL : deepLink(), open, joinGate: !!JOIN && !me.web };
 });
 
 route('POST', '/api/lang', async (req) => {
@@ -1779,6 +1779,8 @@ async function onUpdate(u) {
   }
   const rows = [[{ text: btn, web_app: { url } }]];
   if (!m[1] || url === `${APP_URL}/`) { rows.push([{ text: ct(saved.rows[0].lang).start, callback_data: 'card' }]); }
+  // the group game, once it is switched on: one tap, pick a group, and the lobby opens there
+  if (msg.chat.type === 'private' && QB.isOpen(msg.from.id) && (!m[1] || url === `${APP_URL}/`)) { rows.push([QB.groupButton(saved.rows[0].lang)]); }
   await tg.call('sendMessage', { chat_id: msg.chat.id, text, reply_markup: { inline_keyboard: rows } });
 }
 
@@ -2059,6 +2061,15 @@ players: ${n(p(ev, 'qb_players').n)} · daily questions posted: ${n(p(ev, 'qb_da
   return botStatsBusy;
 }
 
+/** The command menu in the bot's private chat: the tree, and the group game while it is switched on. */
+const START_CMD = { uz: '🎄 Archani ochish', ru: '🎄 Открыть ёлку', en: '🎄 Open the tree' };
+async function privateCommands(only) {
+  for (const lg of only ? [only] : ['uz', 'ru', 'en']) {
+    const commands = [{ command: 'start', description: START_CMD[lg] }], extra = QB.privateCommand(lg);
+    if (extra) { commands.push(extra); }
+    await tg.call('setMyCommands', lg === 'uz' ? { commands } : { language_code: lg, commands });
+  }
+}
 async function setupBot() {
   if (!process.env.BOT_TOKEN) { return; }
   // the real username comes from Telegram, so share links always point at this bot
@@ -2083,12 +2094,11 @@ async function setupBot() {
   }
   if (!/^https:/.test(APP_URL)) { return; }
   await tg.call('setChatMenuButton', { menu_button: { type: 'web_app', text: '🎄 Archa', web_app: { url: `${APP_URL}/` } } });
-  await tg.call('setMyCommands', { commands: [{ command: 'start', description: '🎄 Archani ochish' }] });
+  await privateCommands('uz');
   for (const id of ADMIN_IDS) {
     await tg.call('setMyCommands', { scope: { type: 'chat', chat_id: Number(id) }, commands: [{ command: 'start', description: '🎄 Archani ochish' }, { command: 'stats', description: '📊 Statistika' }, { command: 'igfollow', description: 'Instagram follow: /igfollow @name yoki off' }, { command: 'join', description: 'Must-join: /join @kanal yoki /join off' }, { command: 'qorbobo', description: 'Qorbobo: /qorbobo off | test | on' }] });
   }
-  await tg.call('setMyCommands', { language_code: 'ru', commands: [{ command: 'start', description: '🎄 Открыть ёлку' }] });
-  await tg.call('setMyCommands', { language_code: 'en', commands: [{ command: 'start', description: '🎄 Open the tree' }] });
+  await privateCommands('ru'); await privateCommands('en');
   const ABOUT = {
     uz: "Do'stlaring seni qanchalik biladi? Yangi yil archasida tekshirib ko'ramiz ;)",
     ru: 'Кто из друзей знает тебя лучше всех? Проверим на новогодней ёлке ;)',
@@ -2128,6 +2138,5 @@ migrate().then(() => q("SELECT value FROM settings WHERE key='storage_chat'")).t
   setInterval(() => flushEvents().catch((e) => console.warn('[log]', e.message)), 1000);
   // a restart mid-broadcast picks up where it stopped; nobody gets it twice
   q("SELECT id FROM broadcasts WHERE status='sending'").then((r) => r.rows.forEach((b) => runBroadcast(b.id).catch((e) => console.warn('[broadcast]', e.message))));
-  setupBot().catch((e) => console.warn('[bot] setup', e.message));
-  QB.start().catch((e) => console.warn('[qorbobo] start', e.message));
+  QB.start().catch((e) => console.warn('[qorbobo] start', e.message)).then(() => setupBot()).catch((e) => console.warn('[bot] setup', e.message));
 }).catch((e) => { console.error('migration failed', e); process.exit(1); });

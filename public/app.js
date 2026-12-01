@@ -136,6 +136,13 @@
     toast(t('error'));
   }
 
+  // ── Qorbobo, the group game: one tap, Telegram asks which group, and the lobby opens there ──
+  function qbButton() { return tg && me && me.qb ? '<button class="btn ghost-card" id="qbplay">' + t('home.qb') + '</button>' : ''; }
+  function qbBind() {
+    var b = $('#qbplay'); if (!b) { return; }
+    b.onclick = function () { S.tap(); haptic(); try { tg.openTelegramLink('https://t.me/' + (me.bot || 'archa_ai') + '?startgroup=qb'); } catch (e) {} };
+  }
+
   // ── home ──────────────────────────────────────────────────────────────────
   function home() {
     current = home; back(null);
@@ -145,11 +152,12 @@
     p.innerHTML = '<p class="sub">' + t('home.sub') + '</p>' +
       '<button class="btn" id="go">' + t('home.cta') + '</button>' +
       (webHome ? '<div class="row2"><a class="btn tg half" id="hometg" href="/go" target="_blank" rel="noopener">✈️ Telegram</a><button class="btn ghost-card half" id="mkcard">🎁 ' + t('card.title') + '</button></div>'
-               : '<button class="btn ghost-card" id="mkcard">' + t('home.card') + '</button>') +
+               : '<button class="btn ghost-card" id="mkcard">' + t('home.card') + '</button>' + qbButton()) +
       '<p class="small">' + t('home.time') + (webHome ? '' : '<br>' + t(me && me.joinGate ? 'trust.gate' : 'trust')) + '</p>' +
       (window.ARCHA_DEMO ? '<button class="link" id="demoFriend">' + ({ uz: 'Do\'st sifatida o\'ynab ko\'rish →', ru: 'Попробовать как друг →', en: 'Try it as a friend →' })[I18N.get()] + '</button>' : '');
     $('#go').onclick = function () { S.unlock(); S.tap(); haptic(); createName(); };
     $('#mkcard').onclick = function () { S.unlock(); S.tap(); haptic(); cardMaker(); };
+    qbBind();
     if (!tg && me.user && me.user.id <= 0 || !tg && me.user && me.user.anon) {
       // the website is also the landing page (people come from LinkedIn, Instagram, Telegram posts):
       // what it is, how many already played, play here or open the bot
@@ -416,7 +424,7 @@
         : instaBtn + '<div class="row2"><button class="btn half" id="share">📤 ' + t('web.sendShort') + '</button><button class="btn ghost-card half" id="copy">🔗 ' + t('web.copyShort') + '</button></div>') +
         '<div class="board-title">' + t('owner.board') + '</div>' + boardHtml(d) +
         tgConnectHtml('owner', d.board.length) +
-        '<button class="btn ghost-card" id="mkcard">' + t('home.card') + '</button>' +
+        '<button class="btn ghost-card" id="mkcard">' + t('home.card') + '</button>' + qbButton() +
         '<button class="link" id="edit">' + t('owner.edit') + '</button>' +
         '<button class="link" id="down" style="margin-top:8px">' + t('owner.down') + '</button>';
       bindBoard(p, d);
@@ -432,6 +440,7 @@
       $('#down').onclick = function () { confirmDown(code); };
       bindTgConnect('owner', code);
       $('#mkcard').onclick = function () { S.tap(); haptic(); cardMaker(); };
+      qbBind();
       if (fresh) { setTimeout(function () { freshShare(d); }, 900); }
     }).catch(fail);
   }
