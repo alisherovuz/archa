@@ -219,11 +219,23 @@ async function auth(req) {
 /** Records one action for the admin feed. Never blocks or breaks the request. */
 // Events are collected in memory and written once a second as one insert, not one insert per action.
 let eventBuf = [];
+// daily counts per event type, kept in a tiny table: /stats reads these instead of counting the huge events table
+const statDelta = new Map();
+async function flushStats() {
+  if (!statDelta.size) { return; }
+  const rows = [...statDelta]; statDelta.clear();
+  const day = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Tashkent' });
+  await q(`INSERT INTO stat_days (day, type, n) SELECT $1::date, x->>0, (x->>1)::int FROM jsonb_array_elements($2::jsonb) x
+           ON CONFLICT (day, type) DO UPDATE SET n = stat_days.n + EXCLUDED.n`, [day, JSON.stringify(rows)])
+    .catch((e) => { console.warn('[stats]', e.message); for (const [k, v] of rows) { statDelta.set(k, (statDelta.get(k) || 0) + v); } });
+}
+setInterval(() => { flushStats(); }, 30000).unref();
 function log(user, type, tree, data) {
   // Postgres refuses half an emoji (a lone surrogate, e.g. a name cut mid-emoji) and \u0000 inside json:
   // clean every string first, so a batch never fails
   const fix = (v) => (typeof v === 'string' ? v.toWellFormed().replace(/\u0000/g, '') : v);
   eventBuf.push([user ? user.id : null, user ? fix(user.name) : null, type, tree || null, data ? JSON.stringify(data, (k, v) => fix(v)) : null]);
+  statDelta.set(type, (statDelta.get(type) || 0) + 1);
   if (eventBuf.length > 5000) { eventBuf.splice(0, eventBuf.length - 5000); }
 }
 async function flushEvents() {
@@ -1293,7 +1305,7 @@ async function flowOf(uid) {
 }
 process.once('SIGTERM', () => {
   const quit = setTimeout(() => process.exit(0), 4000);
-  saveFlows(true).finally(() => { clearTimeout(quit); process.exit(0); });
+  Promise.all([saveFlows(true), flushStats()]).finally(() => { clearTimeout(quit); process.exit(0); });
 });
 const pickerIds = {}; // locked/open → Telegram file_id of the designs sheet (drawn once)
 const CT = {
@@ -1631,6 +1643,11 @@ async function onUpdate(u) {
     }
   }
   const isAdmin = ADMIN_IDS.has(String(msg.from.id));
+  if (isAdmin && msg.chat.type === 'private' && /^\/stat(s|istics)?(@\w+)?$/.test(msg.text)) {
+    const r = await botStats().catch((e) => ({ error: e.message }));
+    await tg.call('sendMessage', { chat_id: msg.chat.id, text: r.error ? 'Could not count right now, try again in a minute.' : r.text, parse_mode: 'HTML' });
+    return;
+  }
   const jc = isAdmin && /^\/join(?:@\w+)?\s*(\S*)/.exec(msg.text);
   if (jc) {
     const arg = jc[1];
@@ -1865,6 +1882,62 @@ async function pollUpdates() {
     health.updates = (health.updates || 0) + j.result.length;
   }
 }
+/** /stats for admins in the bot: a few cheap counts (users table, indexed events, small card tables), counted
+ *  once and reused for 60 s, so pressing it often never adds load at peak. */
+let botStatsCache = null, botStatsAt = 0, botStatsBusy = null;
+async function botStats() {
+  if (botStatsCache && Date.now() - botStatsAt < 60000) { return botStatsCache; }
+  if (botStatsBusy) { return botStatsBusy; }
+  const DAY0 = "(date_trunc('day', now() AT TIME ZONE 'Asia/Tashkent') AT TIME ZONE 'Asia/Tashkent')";
+  botStatsBusy = (async () => {
+    const u = (await q(`SELECT count(*)::int AS total,
+        count(*) FILTER (WHERE created_at >= ${DAY0})::int AS today,
+        count(*) FILTER (WHERE created_at > now() - interval '1 hour')::int AS hour,
+        count(*) FILTER (WHERE id < 0)::int AS web,
+        count(*) FILTER (WHERE id < 0 AND created_at >= ${DAY0})::int AS web_today,
+        count(*) FILTER (WHERE id < 0 AND via LIKE 'instagram%')::int AS ig,
+        count(*) FILTER (WHERE id < 0 AND via LIKE 'instagram%' AND created_at >= ${DAY0})::int AS ig_today,
+        count(*) FILTER (WHERE id < 0 AND via LIKE 'instagram%' AND created_at > now() - interval '1 hour')::int AS ig_hour
+      FROM users`)).rows[0];
+    const g = (await q(`SELECT (SELECT count(*) FROM trees WHERE deleted_at IS NULL)::int AS trees,
+        (SELECT count(*) FROM trees WHERE created_at >= ${DAY0})::int AS trees_today,
+        (SELECT count(*) FROM plays WHERE finished_at IS NOT NULL)::int AS games,
+        (SELECT count(*) FROM plays WHERE finished_at >= ${DAY0})::int AS games_today`)).rows[0];
+    const e = (await q("SELECT type, n FROM stat_days WHERE day = (now() AT TIME ZONE 'Asia/Tashkent')::date")).rows;
+    const ev = {}; for (const x of e) { ev[x.type] = { n: x.n, people: x.n }; }
+    const c = (await q(`SELECT (SELECT count(*) FROM card_invites)::int AS inv, (SELECT count(*) FROM card_invites WHERE at >= ${DAY0})::int AS inv_today,
+        (SELECT count(*) FROM (SELECT inviter FROM card_invites GROUP BY inviter HAVING count(*) >= ${Cards.Art.UNLOCK}) x)::int AS unlocked,
+        (SELECT count(*) FROM card_premium)::int AS paid, (SELECT coalesce(sum(stars), 0) FROM card_premium)::int AS stars`)).rows[0];
+    const n = (x) => Number(x || 0).toLocaleString('en-US'), p = (o, k) => (o[k] ? o[k] : { n: 0, people: 0 });
+    const pct = (a, b) => (b ? Math.round(a / b * 100) + '%' : '—');
+    const when = new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Tashkent', hour: '2-digit', minute: '2-digit' });
+    const text = `📊 <b>Archa · ${when}</b>
+
+👥 <b>Users</b>: ${n(u.total)}
+today +${n(u.today)} · last hour +${n(u.hour)}
+
+📸 <b>Instagram & website</b>
+website: ${n(u.web)} (${pct(u.web, u.total)}) · today +${n(u.web_today)}
+Instagram app: ${n(u.ig)} · today +${n(u.ig_today)} · last hour +${n(u.ig_hour)}
+story taps today: ${n(p(ev, 'insta').n)} · friends' result stories: ${n(p(ev, 'insta_friend').n)}
+moved to Telegram today: ${n(p(ev, 'web_to_tg').n)}
+
+🎄 <b>Game</b>
+trees: ${n(g.trees)} · today +${n(g.trees_today)}
+games: ${n(g.games)} · today +${n(g.games_today)}
+shared by message today: ${n(p(ev, 'share').n)}
+
+🎁 <b>Tabriknoma today</b>
+opened maker: ${n(p(ev, 'card_open_bot').n)} · cards drawn: ${n(p(ev, 'card_bot').n)}
+sent with 📤: ${n(p(ev, 'card_send').n)} · website cards: ${n(p(ev, 'card_make').n)}
+invite opens: ${n(c.inv)} · today +${n(c.inv_today)}
+premium: ${n(c.unlocked)} by invites · ${n(c.paid)} paid (${n(c.stars)} ⭐) · ${n(p(ev, 'card_pay_open').n)} payment opens today${new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Tashkent' }) !== '2026-12-01' ? '' : '\n\n<i>Today\'s activity counts started at 10:45 (before that they weren\'t kept separately)</i>'}`;
+    botStatsCache = { text }; botStatsAt = Date.now();
+    return botStatsCache;
+  })().finally(() => { botStatsBusy = null; });
+  return botStatsBusy;
+}
+
 async function setupBot() {
   if (!process.env.BOT_TOKEN) { return; }
   // the real username comes from Telegram, so share links always point at this bot
@@ -1891,7 +1964,7 @@ async function setupBot() {
   await tg.call('setChatMenuButton', { menu_button: { type: 'web_app', text: '🎄 Archa', web_app: { url: `${APP_URL}/` } } });
   await tg.call('setMyCommands', { commands: [{ command: 'start', description: '🎄 Archani ochish' }] });
   for (const id of ADMIN_IDS) {
-    await tg.call('setMyCommands', { scope: { type: 'chat', chat_id: Number(id) }, commands: [{ command: 'start', description: '🎄 Archani ochish' }, { command: 'join', description: 'Must-join: /join @kanal yoki /join off' }] });
+    await tg.call('setMyCommands', { scope: { type: 'chat', chat_id: Number(id) }, commands: [{ command: 'start', description: '🎄 Archani ochish' }, { command: 'stats', description: '📊 Statistika' }, { command: 'join', description: 'Must-join: /join @kanal yoki /join off' }] });
   }
   await tg.call('setMyCommands', { language_code: 'ru', commands: [{ command: 'start', description: '🎄 Открыть ёлку' }] });
   await tg.call('setMyCommands', { language_code: 'en', commands: [{ command: 'start', description: '🎄 Open the tree' }] });
