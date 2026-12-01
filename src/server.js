@@ -5,7 +5,7 @@ const path = require('path');
 const crypto = require('crypto');
 const zlib = require('zlib');
 const assets = require('./assets');
-const { migrate, q } = require('./db');
+const { migrate, q, dbStats } = require('./db');
 const tg = require('./telegram');
 const QUESTIONS = require('../public/questions.js');
 
@@ -230,7 +230,11 @@ async function flushStats() {
     .catch((e) => { console.warn('[stats]', e.message); for (const [k, v] of rows) { statDelta.set(k, (statDelta.get(k) || 0) + v); } });
 }
 setInterval(() => { flushStats(); }, 30000).unref();
+// Counted every day in stat_days, but not kept as rows: these four were about two thirds of the activity log
+// (3 million rows a day) and every one of them can be read from the plays table. The log is for the rarer things.
+const COUNT_ONLY = new Set(['tree_view', 'play_start', 'play_resume', 'play_finish']);
 function log(user, type, tree, data) {
+  if (COUNT_ONLY.has(type)) { statDelta.set(type, (statDelta.get(type) || 0) + 1); return; }
   // Postgres refuses half an emoji (a lone surrogate, e.g. a name cut mid-emoji) and \u0000 inside json:
   // clean every string first, so a batch never fails
   const fix = (v) => (typeof v === 'string' ? v.toWellFormed().replace(/\u0000/g, '') : v);
@@ -816,8 +820,8 @@ async function adminStats() {
       (SELECT count(*) FROM plays WHERE finished_at IS NOT NULL)::int AS plays_finished,
       (SELECT count(*) FROM plays WHERE wish IS NOT NULL)::int AS wishes,
       (SELECT round(avg(score)::numeric, 1) FROM plays WHERE finished_at IS NOT NULL) AS avg_score,
-      (SELECT count(*) FROM events WHERE type='share')::int AS shares,
-      (SELECT count(*) FROM events WHERE type='story')::int AS stories,
+      (SELECT coalesce(sum(n), 0) FROM stat_days WHERE type='share')::int AS shares,
+      (SELECT coalesce(sum(n), 0) FROM stat_days WHERE type='story')::int AS stories,
       (SELECT count(*) FROM users WHERE can_notify)::int AS can_notify,
       (SELECT count(*) FROM users WHERE id < 0)::int AS web_users,
       (SELECT count(*) FROM users WHERE id < 0 AND created_at > now() - interval '24 hours')::int AS web_today,
@@ -833,7 +837,7 @@ async function adminStats() {
   const funnel = await one(`SELECT
       (SELECT count(*) FROM users)::int AS opened,
       (SELECT count(DISTINCT owner_id) FROM trees)::int AS made_tree,
-      (SELECT count(*) FROM events WHERE type IN ('share','story','insta'))::int AS shared,
+      (SELECT coalesce(sum(n), 0) FROM stat_days WHERE type IN ('share','story','insta'))::int AS shared,
       (SELECT count(DISTINCT user_id) FROM plays WHERE finished_at IS NOT NULL)::int AS played,
       (SELECT count(*) FROM users WHERE source IS NOT NULL AND source <> 'direct')::int AS via_link,
       (SELECT count(*) FROM users u WHERE source IS NOT NULL AND source <> 'direct' AND EXISTS (SELECT 1 FROM trees t WHERE t.owner_id=u.id AND t.deleted_at IS NULL))::int AS via_link_made_tree,
@@ -857,9 +861,9 @@ async function adminStats() {
   const cards = await one(`SELECT
       (SELECT count(DISTINCT user_id) FROM events WHERE type='card_open_bot')::int AS opened,
       (SELECT count(DISTINCT user_id) FROM events WHERE type='card_bot')::int AS makers,
-      (SELECT count(*) FROM events WHERE type='card_bot')::int AS drawings,
+      (SELECT coalesce(sum(n), 0) FROM stat_days WHERE type='card_bot')::int AS drawings,
       (SELECT count(DISTINCT user_id) FROM events WHERE type='card_bot' AND ${DAY('at')} = ${TODAY})::int AS makers_today,
-      (SELECT count(*) FROM events WHERE type='card_send')::int AS sends,
+      (SELECT coalesce(sum(n), 0) FROM stat_days WHERE type='card_send')::int AS sends,
       (SELECT count(DISTINCT user_id) FROM events WHERE type='card_send')::int AS senders,
       (SELECT count(*) FROM card_invites)::int AS invited,
       (SELECT count(*) FROM card_invites WHERE ${DAY('at')} = ${TODAY})::int AS invited_today,
@@ -868,7 +872,7 @@ async function adminStats() {
       (SELECT count(*) FROM card_premium)::int AS paid,
       (SELECT coalesce(sum(stars), 0) FROM card_premium)::int AS stars,
       (SELECT count(DISTINCT user_id) FROM events WHERE type='card_make')::int AS web_makers,
-      (SELECT count(*) FROM events WHERE type='card_share')::int AS web_shares`);
+      (SELECT coalesce(sum(n), 0) FROM stat_days WHERE type='card_share')::int AS web_shares`);
   cards.unlock = Cards.Art.UNLOCK;
   cards.designs = (await q(`SELECT data->>'design' AS design, count(DISTINCT user_id)::int AS people FROM events WHERE type='card_bot' GROUP BY 1 ORDER BY 2 DESC`)).rows;
   cards.inviters = (await q(`WITH i AS (SELECT inviter AS id, count(*)::int AS n FROM card_invites GROUP BY 1 ORDER BY 2 DESC LIMIT 5)
@@ -1073,6 +1077,10 @@ async function telegramPhoto(imageId, note) {
 
 // ── follow-up: friends who played but have no tree yet get one nudge to make their own ──
 const NUDGE_AFTER_MIN = Number(process.env.NUDGE_AFTER_MIN || 10);
+// how many people one sweep (once a minute) may nudge. It was 30, while about 600 games finish a minute at peak,
+// so most players without a tree never got their "you scored 8/10, now make yours" message.
+const NUDGE_BATCH = Math.max(1, Math.min(600, Number(process.env.NUDGE_BATCH || 240)));
+let nudgeBusy = false;
 function imageSweep() {
   const now = Date.now();
   for (const [id, x] of IMAGES) { if (now - x.at > IMG_TTL) { dropImage(id); } }
@@ -1083,14 +1091,24 @@ async function nudgeSweep() {
       FROM plays p JOIN users u ON u.id=p.user_id JOIN trees t ON t.id=p.tree_id
       WHERE p.finished_at IS NOT NULL AND p.finished_at < now() - make_interval(mins => $1) AND p.finished_at > now() - interval '2 hours'
         AND u.can_notify AND u.nudged_at IS NULL AND NOT EXISTS (SELECT 1 FROM trees mine WHERE mine.owner_id=u.id)
-      ORDER BY u.id, p.finished_at DESC LIMIT 30`, [NUDGE_AFTER_MIN])).rows;
-  for (const u of due) {
+      ORDER BY u.id, p.finished_at DESC LIMIT ${NUDGE_BATCH}`, [NUDGE_AFTER_MIN])).rows;
+  const one = async (u) => {
     // claim first, so two server instances never message the same person twice
     const claimed = (await q('UPDATE users SET nudged_at=now() WHERE id=$1 AND nudged_at IS NULL RETURNING id', [u.id])).rows[0];
-    if (!claimed) { continue; }
+    if (!claimed) { return; }
     const tx = L(u.lang);
     const r = await sendUser({ chat_id: u.id, text: tx.nudge(u.owner_name, u.score), reply_markup: { inline_keyboard: [[{ text: tx.nudgeBtn, web_app: { url: `${APP_URL}/?make=1` } }]] } });
     log({ id: Number(u.id), name: u.first_name }, r.ok ? 'nudge' : 'nudge_fail', u.code, r.ok ? { owner: u.owner_name, score: u.score } : { error: r.description });
+    return r;
+  };
+  // ten at a time, about ten a second at most: well under Telegram's 30 messages a second, and it stops for this
+  // minute as soon as Telegram says "too many requests" (the people left over are picked up by the next sweep)
+  for (let i = 0; i < due.length; i += 10) {
+    const t0 = Date.now();
+    const res = await Promise.all(due.slice(i, i + 10).map((u) => one(u).catch(() => null)));
+    if (res.some((r) => r && r.error_code === 429)) { break; }
+    const wait = 1000 - (Date.now() - t0);
+    if (wait > 0 && i + 10 < due.length) { await sleep(wait); }
   }
 }
 
@@ -1762,6 +1780,8 @@ setInterval(() => { const d = Date.now() - lagAt - 500; if (d > health.lag) { he
 setInterval(() => {
   if (health.reqs) {
     const top = [...health.slowBy].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, n]) => `${k} ×${n}`).join(', ');
+    const d = dbStats();
+    console.log(`[db] ${d.n} queries/min · avg ${d.avg}ms · ${d.slow} over 1s · slowest ${d.max}ms · up to ${d.waiting} waiting for a free connection (${d.busy} of ${d.size} in use)`);
     console.log(`[health] ${health.reqs} req/min · max wait ${health.lag}ms · ${health.slow} slower than 2s${top ? ' (' + top + ')' : ''} · slowest ${health.worst}ms ${health.worstPath} · ${health.gone} dropped by the phone mid-request · ${IMAGES.size} pictures ${Math.round(imgBytes / 1048576)} MB`);
   }
   // bot buttons feel dead when Telegram's queue of updates for us grows: show it next to the numbers
@@ -2069,7 +2089,11 @@ migrate().then(() => q("SELECT value FROM settings WHERE key='storage_chat'")).t
   server.listen(PORT, () => console.log(`archa listening on :${PORT} (${APP_URL})`));
   setTimeout(() => backfillShortCodes().catch((e) => console.warn('[codes]', e.message)), 60000);
   setInterval(() => backfillShortCodes().catch((e) => console.warn('[codes]', e.message)), 15 * 60000);
-  setInterval(() => nudgeSweep().catch((e) => console.warn('[nudge]', e.message)), 60 * 1000);
+  setInterval(() => {
+    if (nudgeBusy) { return; } // the last sweep is still sending
+    nudgeBusy = true;
+    nudgeSweep().catch((e) => console.warn('[nudge]', e.message)).finally(() => { nudgeBusy = false; });
+  }, 60 * 1000);
   setInterval(imageSweep, 5 * 60 * 1000);
   setInterval(() => flushEvents().catch((e) => console.warn('[log]', e.message)), 1000);
   // a restart mid-broadcast picks up where it stopped; nobody gets it twice

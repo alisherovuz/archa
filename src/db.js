@@ -136,6 +136,24 @@ async function migrate() {
   } finally { c.release(); }
 }
 
-function q(text, params) { return pool.query(text, params); }
+// Every query is timed from the moment it is asked for (so waiting for a free connection counts): the health line
+// shows once a minute whether requests are slow because of the database, and whether the pool is too small.
+const stat = { n: 0, ms: 0, slow: 0, max: 0, waiting: 0, busy: 0 };
+function q(text, params) {
+  const t0 = Date.now();
+  if (pool.waitingCount > stat.waiting) { stat.waiting = pool.waitingCount; }
+  const used = pool.totalCount - pool.idleCount;
+  if (used > stat.busy) { stat.busy = used; }
+  const done = () => { const ms = Date.now() - t0; stat.n++; stat.ms += ms; if (ms > 1000) { stat.slow++; } if (ms > stat.max) { stat.max = ms; } };
+  const p = pool.query(text, params);
+  p.then(done, done);
+  return p;
+}
+/** The last minute's numbers, then starts counting again. */
+function dbStats() {
+  const out = { n: stat.n, avg: stat.n ? Math.round(stat.ms / stat.n) : 0, slow: stat.slow, max: stat.max, waiting: stat.waiting, busy: stat.busy, size: pool.options.max };
+  Object.assign(stat, { n: 0, ms: 0, slow: 0, max: 0, waiting: 0, busy: 0 });
+  return out;
+}
 
-module.exports = { pool, migrate, q };
+module.exports = { pool, migrate, q, dbStats };
