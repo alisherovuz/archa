@@ -109,6 +109,10 @@ CREATE TABLE IF NOT EXISTS broadcast_sends (
   PRIMARY KEY (broadcast_id, user_id)
 );
 ALTER TABLE broadcast_sends ADD COLUMN IF NOT EXISTS at TIMESTAMPTZ NOT NULL DEFAULT now();
+ALTER TABLE broadcasts ADD COLUMN IF NOT EXISTS max INT NOT NULL DEFAULT 0;
+CREATE TABLE IF NOT EXISTS qb_games (id TEXT PRIMARY KEY, chat_id BIGINT NOT NULL, status TEXT NOT NULL DEFAULT 'live', state JSONB NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS qb_games_live ON qb_games (updated_at) WHERE status = 'live';
+CREATE TABLE IF NOT EXISTS qb_groups (chat_id BIGINT PRIMARY KEY, title TEXT, lang TEXT, daily BOOLEAN NOT NULL DEFAULT FALSE, data JSONB NOT NULL DEFAULT '{}', updated_at TIMESTAMPTZ NOT NULL DEFAULT now());
 `;
 
 /** Runs the schema one statement at a time. Anything already in place is skipped without touching the table
