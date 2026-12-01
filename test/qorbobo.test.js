@@ -124,6 +124,11 @@ test('from the private chat: one button picks a group, and the lobby opens there
   assert(/Qorbobo<\/b> o'yini/.test(w.last('sendMessage', -7).text));
   await w.cmd(-7, w.user(51, 'Vali'), '/start@archa_ai qb'); assert.strictEqual(w.last('sendMessage', -7).text, TEXT.uz.busyChat, 'picking a group that is already playing says so');
   assert.strictEqual(await w.cmd(-7, ali, '/start'), false, 'a plain /start in a group is not ours');
+  // a start addressed to the bot in a group, with the parameter lost on the way: it can only mean the game
+  assert(w.can(-9, ali, '/start@archa_ai') && !w.can(-9, ali, '/start') && !w.can(-9, ali, '/start@other_bot abc'));
+  assert.strictEqual(await w.cmd(-9, ali, '/start@other_bot'), false, "another bot's start is not ours");
+  await w.cmd(-9, w.user(52, 'Olim'), '/start@archa_ai'); assert(w.game(-9) && w.game(-9).starter === 52, '/start@archa_ai in a group opens the lobby');
+  assert(!w.can(52, w.user(52, 'Olim'), '/start@archa_ai', 'private'), 'in the private chat a bare start stays with Archa');
 });
 
 test('/qstats: the game has its own numbers, for Archa admins only, in the private chat', async () => {

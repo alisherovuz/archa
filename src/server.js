@@ -1754,6 +1754,9 @@ async function onUpdate(u) {
     await tg.call('sendMessage', { chat_id: msg.chat.id, text: `Must-join is ON ✅ ${JOIN.title} (${JOIN.chat}).\nPeople must join it before making their own tree. Playing friends' trees stays open.\n/join off turns it off.` });
     return;
   }
+  // everything below answers with "open the app" buttons, which Telegram allows only in a private chat: in a group they
+  // fail with BUTTON_TYPE_INVALID and nobody sees anything. The only thing Archa does in groups is the Qorbobo game.
+  if (msg.chat.type !== 'private') { return; }
   const typed = /^\s*(\d{5,6})\s*$/.exec(msg.text) || /^\s*([A-Za-z0-9]{7})\s*$/.exec(msg.text);
   if (typed && !/^\//.test(msg.text)) {
     const tries = (codeTries.get(msg.from.id) || []).filter((x) => Date.now() - x < 3600000);

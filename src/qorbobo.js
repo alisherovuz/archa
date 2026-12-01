@@ -487,7 +487,9 @@ function create(opts) {
     const c = CMD.exec(msg.text);
     if (!c) { return false; }
     const cmd = c[1].toLowerCase(), grp = msg.chat.type === 'group' || msg.chat.type === 'supergroup';
-    if (cmd === 'start') { return (grp || msg.chat.type === 'private') && c[3] === 'qb'; }
+    // a start with our "qb" parameter anywhere, and in a group also a bare /start@<this bot>: Telegram apps sometimes
+    // drop the parameter of an "add to group" link, and a start addressed to the bot in a group can only mean the game
+    if (cmd === 'start') { return c[3] === 'qb' ? (grp || msg.chat.type === 'private') : (grp && !c[3] && !!c[2]); }
     return grp || (msg.chat.type === 'private' && (cmd === 'qorbobo' || cmd === 'qstats'));
   }
   async function setMode(v) {
@@ -501,7 +503,7 @@ function create(opts) {
   async function onMessage(msg) {
     const c = CMD.exec(msg.text), cmd = c[1].toLowerCase(), arg = (c[3] || '').toLowerCase(), from = msg.from, chat = msg.chat.id;
     if (c[2] && botName() && c[2].toLowerCase() !== String(botName()).toLowerCase()) { return false; } // a command for another bot
-    if (cmd === 'start' && arg !== 'qb') { return false; } // only the start that comes from a "play in a group" link is ours
+    if (cmd === 'start' && arg !== 'qb' && !(msg.chat.type !== 'private' && !arg && c[2])) { return false; } // "start qb", or /start@<this bot> in a group
     const isArcha = admins.has(String(from.id));
     if (cmd === 'qstats' && msg.chat.type !== 'private') { return true; }
     if (msg.chat.type === 'private') {
