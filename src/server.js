@@ -512,9 +512,10 @@ let IGF = null; // Instagram username website players are asked to follow before
 const joinedUntil = new Map(); // userId → time we trust "is a member" until
 const gated = new Set();       // users who saw the gate, to count who joined because of it
 async function joinCheck(me) {
-  if (!JOIN || me.web) { return { ok: true }; }
+  const j = JOIN; // the admin can switch the gate off while we wait for Telegram, so keep our own copy
+  if (!j || me.web) { return { ok: true }; }
   if ((joinedUntil.get(me.id) || 0) > Date.now()) { return { ok: true }; }
-  const r = await tg.call('getChatMember', { chat_id: JOIN.chat, user_id: me.id });
+  const r = await tg.call('getChatMember', { chat_id: j.chat, user_id: me.id });
   // bot not admin there / Telegram hiccup / PARTICIPANT_ID_INVALID (Telegram can't see that person in the channel):
   // never block on our own problem, and don't ask Telegram again for 30 min (thousands of these a minute at peak)
   if (!r.ok) { joinedUntil.set(me.id, Date.now() + 30 * 60000); return { ok: true }; }
@@ -522,11 +523,12 @@ async function joinCheck(me) {
   const member = ['member', 'administrator', 'creator'].includes(st) || (st === 'restricted' && r.result.is_member);
   if (member) {
     joinedUntil.set(me.id, Date.now() + 30 * 60000);
-    if (gated.delete(me.id)) { log(me, 'join_ok', null, { channel: JOIN.chat }); }
+    if (gated.delete(me.id)) { log(me, 'join_ok', null, { channel: j.chat }); }
     return { ok: true };
   }
-  if (!gated.has(me.id)) { gated.add(me.id); log(me, 'join_gate', null, { channel: JOIN.chat }); }
-  return { ok: false, channel: JOIN.title, url: JOIN.url };
+  if (!JOIN) { return { ok: true }; } // switched off meanwhile: nobody is held back
+  if (!gated.has(me.id)) { gated.add(me.id); log(me, 'join_gate', null, { channel: j.chat }); }
+  return { ok: false, channel: j.title, url: j.url };
 }
 route('GET', '/api/join', async (req) => joinCheck(await auth(req)));
 
