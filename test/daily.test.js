@@ -20,6 +20,9 @@ function world(over) {
     if (/SELECT name, score FROM plays/.test(s)) { return { rows: w.tops.has(p[0]) ? [w.tops.get(p[0])] : [] }; }
     if (/UPDATE users SET can_notify=FALSE/.test(s)) { w.gone.push(...p[0]); return { rows: [] }; }
     if (/FROM trees t JOIN users u/.test(s)) { return { rows: w.ownTree ? [w.ownTree] : [] }; }
+    if (/SELECT DISTINCT ON \(t.owner_id\)/.test(s)) { w.pages = (w.pages || 0) + 1; return { rows: (w.allOwners || []).filter((o) => o.owner_id > p[0]).slice(0, p[1]).map((o) => ({ owner_id: String(o.owner_id), tree_id: o.tree_id, code: o.code })) }; }
+    if (/SELECT id, lang FROM users WHERE id = ANY/.test(s)) { return { rows: (w.allOwners || []).filter((o) => p[0].map(String).includes(String(o.owner_id)) && !o.off).map((o) => ({ id: String(o.owner_id), lang: o.lang })) }; }
+    if (/FROM plays WHERE tree_id = ANY/.test(s)) { w.since = p[1]; return { rows: (w.allOwners || []).filter((o) => p[0].includes(o.tree_id) && o.st).map((o) => Object.assign({ tree_id: o.tree_id }, o.st)) }; }
     throw new Error('unexpected query: ' + s);
   };
   w.tg = { call: async (method, body) => {
@@ -29,7 +32,7 @@ function world(over) {
     return { ok: true, result: { message_id: 1 } };
   } };
   w.boot = async () => {
-    w.d = create({ q: w.q, tg: w.tg, admins: new Set(['1']), extraButton: (lang) => (lang === 'en' ? null : { text: 'QB ' + lang, callback_data: 'qb|0|P|go' }), now: () => w.t, sleep: async (ms) => { w.t += ms; await new Promise((r) => setImmediate(r)); }, stat: (k, n) => { w.stats[k] = (w.stats[k] || 0) + (n || 1); },
+    w.d = create({ q: w.q, tg: w.tg, admins: new Set(['1']), extraButton: (lang) => (lang === 'en' ? null : { text: 'QB ' + lang, callback_data: 'qb|0|P|go' }), now: () => w.t, sleep: w.clock ? (ms) => new Promise((r) => w.timers.push([w.t + ms, r])) : async (ms) => { w.t += ms; await new Promise((r) => setImmediate(r)); }, stat: (k, n) => { w.stats[k] = (w.stats[k] || 0) + (n || 1); },
       appUrl: () => 'https://archa.site', rate: 3, users: () => w.users });
     await w.d.load();
     return w.d;
@@ -38,7 +41,8 @@ function world(over) {
   w.sent = () => w.calls.filter((c) => c.method === 'sendMessage' && c.body.chat_id !== 1);
   w.toAdmin = () => w.calls.filter((c) => c.method === 'sendMessage' && c.body.chat_id === 1).map((c) => c.body.text);
   /** runs the half-minute tick until the clock passes ms, letting the sending finish */
-  w.run = async (ms) => { const end = w.t + ms; while (w.t < end) { await w.d.tick(); for (let i = 0; i < 400; i++) { await new Promise((r) => setImmediate(r)); } w.t += 30000; } };
+  w.timers = [];
+  w.run = async (ms) => { const end = w.t + ms; while (w.t < end) { await w.d.tick(); for (let i = 0; i < 400; i++) { await new Promise((r) => setImmediate(r)); } w.t += w.clock ? 1000 : 30000; const due = w.timers.filter((x) => x[0] <= w.t); w.timers = w.timers.filter((x) => x[0] > w.t); due.forEach((x) => x[1]()); } };
   return w;
 }
 const owners = (n, base) => Array.from({ length: n }, (_, i) => ({ owner_id: String((base || 100) + i), tree_id: 1000 + i, code: 'T' + i, lang: ['uz', 'ru', 'en'][i % 3], n: i + 1 }));
@@ -158,6 +162,68 @@ test('/morning test shows the admin the message in three languages, from their o
   await w.boot(); await w.say('/morning test');
   const mine = w.calls.filter((c) => c.method === 'sendMessage' && c.body.chat_id === 1);
   assert.strictEqual(mine.length, 3); assert(/Dilnoza \(10\/10\)/.test(mine[0].body.text) && /MINE123/.test(mine[0].body.reply_markup.inline_keyboard[0][0].web_app.url));
+});
+
+test('the tree recap: every owner once, their own numbers, a verdict and a tip; empty trees get a push; picks up after a restart; no morning message that day', async () => {
+  const st = (n, night, top, topSc, low, lowSc, avg) => ({ n, night, top, top_sc: topSc, low, low_sc: lowSc, avg });
+  const all = [];
+  for (let i = 0; i < 450; i++) {
+    const o = { owner_id: 1000 + i, tree_id: 5000 + i, code: 'R' + i, lang: ['uz', 'ru', 'en'][i % 3] };
+    if (i % 5 === 0) { o.st = st(18, 5, 'Aziz', 10, 'Jasur', 3, 7.2); }
+    else if (i % 5 === 1) { o.st = st(6, 0, 'Madina', 6, 'Sardor', 5, 5.333); }
+    else if (i % 5 === 2) { o.st = st(1, 1, 'Dilnoza', 9, 'Dilnoza', 9, 9); }
+    else if (i % 5 === 3) { o.st = st(4, 0, 'Bek', 9, 'Lola', 8, 8.5); }
+    if (i === 7) { o.off = true; } // can't be messaged: skipped
+    all.push(o);
+  }
+  const w = world({ t: at('2026-12-03', 7, 0), allOwners: all, clock: true });
+  w.blocked.add(1004); w.slowOnce.add(1010);
+  await w.boot();
+  await w.say('/morning on');
+  let r = w.toAdmin().pop();
+  await w.say('/recap 08:00');
+  r = w.toAdmin().pop(); assert(/Planned for 2026-12-03 08:00/.test(r) && /morning message is skipped/.test(r), r);
+  await w.say('/recap test');
+  const tests = w.calls.filter((c) => c.body.chat_id === 1 && /^\[test/.test(c.body.text || ''));
+  assert.strictEqual(tests.length, 9, 'five in Uzbek, two each in Russian and English');
+  assert(/\[test · uz · empty tree\]\n\n🎄 archang hali bo'm-bo'sh turibdi\n/.test(tests[4].body.text));
+  await w.run(59 * 60000); assert.strictEqual(w.sent().length, 0, 'nothing before 08:00');
+  await w.run(90000); // 08:00, sending, three a second here
+  const half = w.sent().length; assert(half > 0 && half < 449, 'sending: ' + half);
+  // a restart in the middle: a new copy picks up from the saved place
+  w.d = null; // the old process is gone
+  const w2 = Object.assign(world({ t: w.t, allOwners: all, clock: true }), { settings: w.settings, calls: w.calls }); w2.blocked.add(1004);
+  await w2.boot(); await w2.run(10 * 60000);
+  const sent = w2.sent(), ids = sent.map((c) => c.body.chat_id);
+  { const seen = new Set(), dup = ids.filter((x) => seen.has(x) || !seen.add(x)).filter((x) => x !== 1010); // 1010 was asked to slow down once, then sent
+    assert(dup.length <= 3, 'a restart can repeat at most the one second of messages that was in flight: ' + dup); }
+  assert.strictEqual(new Set(ids).size, 449, 'everyone but the one who cannot be messaged');
+  assert(!ids.includes(1007));
+  const by = (id) => sent.filter((c) => c.body.chat_id === id).pop().body;
+  assert.strictEqual(by(1000).text, "🎄 archangning hisoboti keldi!\n\n18 ta do'sting o'ynadi (kechasi +5)\nseni eng yaxshi biladi: Aziz, 10/10\neng kam biladi: Jasur, 3/10\no'rtacha: 7.2/10\n\nyomon emas, lekin hali ochilmagan sirlaring bor ekan 😎\n\nmaslahat: Jasur bilan bir choy ichib, yaxshilab gaplashib ol 😂");
+  assert(/лучше всех тебя знает: Madina, 6\/10/.test(by(1001).text) && /в среднем: 5\.3\/10/.test(by(1001).text) && /наполовину/.test(by(1001).text), by(1001).text);
+  assert(/one loyal friend so far: Dilnoza got 9\/10/.test(by(1002).text) && !/overnight/.test(by(1002).text), by(1002).text);
+  assert(!/knows you least|хуже всех|eng kam/.test(by(1003).text), 'with only 4 friends who all did well, no "knows you least" shame line... ' + by(1003).text);
+  assert(/^🎄 archang hali bo'm-bo'sh turibdi\n/.test(by(1009).text) && by(1009).reply_markup.inline_keyboard.length === 1, 'an empty tree: the push, only the tree button');
+  assert.strictEqual(by(1000).reply_markup.inline_keyboard[1][0].text, 'QB uz', 'friends play: the game button too');
+  assert.strictEqual(by(1000).reply_markup.inline_keyboard[0][0].web_app.url, 'https://archa.site/?t=R0&from=recap');
+  assert.deepStrictEqual([...w.gone, ...w2.gone], [1004], 'blocked: never messaged again');
+  assert.strictEqual(w2.since, '2026-12-02T19:00:00.000Z', '"overnight" means since midnight Tashkent time');
+  assert(w2.toAdmin().some((x) => /Tree recap sent: 448 owners · 1 could not be reached/.test(x)), w2.toAdmin().join('\n'));
+  assert(!w2.queries.some((x) => /WITH night/.test(x)), 'no morning message on the recap day');
+});
+
+test('/recap stop halts it, /recap now carries on from there', async () => {
+  const all = Array.from({ length: 600 }, (_, i) => ({ owner_id: 2000 + i, tree_id: 6000 + i, code: 'S' + i, lang: 'uz' }));
+  const w = world({ t: at('2026-12-03', 14, 0), allOwners: all, clock: true });
+  await w.boot();
+  await w.say('/recap now'); await w.run(10000);
+  const before = w.sent().length; assert(before > 0 && before < 600, 'partly sent: ' + before);
+  await w.say('/recap stop'); const atStop = w.sent().length; await w.run(10 * 60000);
+  const stopped = w.sent().length; assert(stopped < 600 && stopped <= atStop + 3, 'stopped before the end: ' + stopped);
+  await w.say('/recap now'); await w.run(10 * 60000);
+  const ids = w.sent().map((c) => c.body.chat_id);
+  assert.strictEqual(ids.length, 600); assert.strictEqual(new Set(ids).size, 600, 'carried on, nobody twice');
 });
 
 (async () => {

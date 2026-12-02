@@ -222,7 +222,7 @@ let eventBuf = [];
 // daily counts per event type, kept in a tiny table: /stats reads these instead of counting the huge events table
 const statDelta = new Map();
 // the growth numbers are also kept per hour, so the daily report can compare today with yesterday at the same time
-const HOURLY = new Set(['new_user', 'tree_create', 'play_start', 'play_finish', 'share', 'copy_link', 'story', 'insta', 'bot_start', 'web_to_tg', 'join_gate', 'join_ok', 'igf_tap', 'igf_done', 'qb_start', 'qb_finish', 'morning_sent', 'morning_open']);
+const HOURLY = new Set(['new_user', 'tree_create', 'play_start', 'play_finish', 'share', 'copy_link', 'story', 'insta', 'bot_start', 'web_to_tg', 'join_gate', 'join_ok', 'igf_tap', 'igf_done', 'qb_start', 'qb_finish', 'morning_sent', 'morning_open', 'recap_sent', 'recap_open']);
 const hourDelta = new Map();
 function bump(type, n) {
   statDelta.set(type, (statDelta.get(type) || 0) + (n || 1));
@@ -252,7 +252,7 @@ async function flushStats() {
 setInterval(() => { flushStats(); }, 30000).unref();
 // Counted every day in stat_days, but not kept as rows: these four were about two thirds of the activity log
 // (3 million rows a day) and every one of them can be read from the plays table. The log is for the rarer things.
-const COUNT_ONLY = new Set(['tree_view', 'play_start', 'play_resume', 'play_finish', 'qb_tree', 'morning_open']);
+const COUNT_ONLY = new Set(['tree_view', 'play_start', 'play_resume', 'play_finish', 'qb_tree', 'morning_open', 'recap_open']);
 function log(user, type, tree, data) {
   if (COUNT_ONLY.has(type)) { bump(type); return; }
   // Postgres refuses half an emoji (a lone surrogate, e.g. a name cut mid-emoji) and \u0000 inside json:
@@ -270,7 +270,8 @@ const QB = require('./qorbobo').create({ tg, q, admins: ADMIN_IDS, langOf, botNa
 const Partners = require('./partners').create({ q, tg, botId: () => BOT_ID, stat: (type, n) => bump(type, n), admins: ADMIN_IDS });
 const Daily = require('./daily').create({ q, tg, admins: ADMIN_IDS, stat: (type, n) => bump(type, n), appUrl: () => APP_URL,
   extraButton: (lang) => (QB.privateCommand(lang) ? QB.groupButton(lang) : null), // "🎅 Guruhda o'ynash" under the tree button while the game is on
-  busy: () => QB.liveCount() > 0, rate: Number(process.env.BCAST_RATE || 20), ready: () => indexReady('plays_finished'),
+  // half speed only when many group games run: since the game paces its own messages (PR 16), a few dozen games use ~3 a second
+  busy: () => QB.liveCount() > 50, rate: Number(process.env.BCAST_RATE || 20), ready: () => indexReady('plays_finished'),
   users: () => (pubStats ? pubStats.users : 0) });
 async function flushEvents() {
   if (!eventBuf.length) { return; }
@@ -1075,7 +1076,7 @@ route('GET', '/api/admin/tree/:code', async (req, m) => {
 
 // a card picture (JPEG drawn by the app) for the share message and Stories
 // actions only the app sees (Stories, copy link, language sheet …)
-const CLIENT_EVENTS = new Set(['card_open_bot', 'card_make', 'card_share', 'card_lock_tg', 'tgp_show', 'tgc_tap_sheet', 'insta_friend', 'igf_show', 'igf_tap', 'igf_done', 'tgc_tap_owner', 'tgc_tap_friend', 'insta_shot', 'insta', 'story', 'copy_link', 'share_sheet', 'error', 'qb_tree', 'morning_open']);
+const CLIENT_EVENTS = new Set(['card_open_bot', 'card_make', 'card_share', 'card_lock_tg', 'tgp_show', 'tgc_tap_sheet', 'insta_friend', 'igf_show', 'igf_tap', 'igf_done', 'tgc_tap_owner', 'tgc_tap_friend', 'insta_shot', 'insta', 'story', 'copy_link', 'share_sheet', 'error', 'qb_tree', 'morning_open', 'recap_open']);
 route('POST', '/api/event', async (req) => {
   const me = await auth(req);
   const body = await readBody(req);
@@ -1875,7 +1876,7 @@ async function onUpdate(u) {
     await tg.call('sendMessage', { chat_id: msg.chat.id, text: r.error ? 'Could not count right now, try again in a minute.' : r.text, parse_mode: 'HTML' });
     return;
   }
-  if (isAdmin && msg.chat.type === 'private' && /^\/(today|morning)\b/.test(msg.text) && await Daily.command(msg)) { return; }
+  if (isAdmin && msg.chat.type === 'private' && /^\/(today|morning|recap)\b/.test(msg.text) && await Daily.command(msg)) { return; }
   if (isAdmin && msg.chat.type === 'private' && /^\/partner\b/.test(msg.text) && await Partners.command(msg)) { return; }
   // a partner channel's own admins see their numbers live with /hisobot
   if (msg.chat.type === 'private' && /^\/hisobot\b/.test(msg.text || '') && await Partners.ownerCommand(msg).catch(() => false)) { return; }
