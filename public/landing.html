@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="uz">
+<html lang="uz" data-m="__M__" data-mat="__MAT__" data-mjs="__MJS__">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -114,6 +114,19 @@
     .by a { display: inline-flex; align-items: center; gap: 7px; color: var(--ink2); font-weight: 600; }
     .by img { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; display: block; box-shadow: 0 0 0 1.5px #fff, 0 0 0 2.5px rgba(15,27,45,.14); }
 
+    /* the million tree (only while the celebration is switched on): the phone gives its place to a 3D tree with a counter above it */
+    .m3d { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; opacity: 0; transition: opacity .7s; pointer-events: none; }
+    .m3d[hidden] { display: none; }
+    .stage.m-on .m3d { opacity: 1; pointer-events: auto; }
+    .stage.m-on .float, .stage.m-on .shadow, .stage.m-on .orn { display: none; }
+    .mcount { flex: none; min-height: 104px; padding-top: 4px; text-align: center; font-family: Nunito, var(--font); font-weight: 800; font-size: 17px; line-height: 1.25; color: var(--ink2); }
+    .mcount b { display: block; font-weight: 900; font-size: clamp(42px, 4.6vw, 60px); line-height: 1.05; letter-spacing: -.03em; color: var(--ink); font-variant-numeric: tabular-nums; }
+    .mcount span { display: block; min-height: 21px; }
+    .mcount.gold b { color: #e39a00; background: linear-gradient(180deg, #ffcf3f 10%, #e08f00 90%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; animation: mpop .8s cubic-bezier(.2, 1.7, .3, 1) both; }
+    .mcount.gold #mpost { color: var(--ink); font-size: 19px; }
+    @keyframes mpop { from { transform: scale(.55); opacity: 0; } }
+    .mcanvas { flex: 1; width: 100%; min-height: 0; }
+
     .in1, .in2, .in3, .in4 { animation: rise .7s cubic-bezier(.2,.7,.2,1) both; }
     .in2 { animation-delay: .08s; } .in3 { animation-delay: .16s; } .in4 { animation-delay: .24s; }
     @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
@@ -144,6 +157,7 @@
       .alt { height: 40px; }
       .hero { padding-top: 2px; }
       .stage { height: 500px; align-items: flex-start; padding-top: 8px; } .phone { width: 224px; }
+      .stage.m-on { height: 540px; } .mcount { min-height: 92px; font-size: 15.5px; } .mcount b { font-size: 42px; }
       .orn.r { width: 44px; height: 44px; right: 4%; } .orn.g { left: 4%; }
       footer .wrap { justify-content: center; text-align: center; }
     }
@@ -183,6 +197,7 @@
       <div class="stage" id="stage">
         <i class="orn r"></i><i class="orn g"></i><i class="orn b"></i>
         <div class="shadow"></div>
+        <div class="m3d" id="m3d" hidden><div class="mcount" id="mcount"><span id="mpre"></span><b id="mnum"></b><span id="mpost"></span></div><div class="mcanvas" id="mcanvas"></div></div>
         <div class="float">
           <div class="phone" id="phone">
             <i class="edge"></i><i class="edge"></i><i class="edge"></i><i class="edge"></i>
@@ -208,16 +223,19 @@
         lead: "O'zing haqingda 10 ta savolga javob ber, archangni do'stlaringga yubor. Kim seni yaxshiroq bilsa, o'sha tepada turadi.",
         play: "Brauzerda o'ynash", tg: "Telegramda o'ynash",
         'st.unit': 'kishi', 'st.insta': 'Instagramdan', 'st.users': "o'ynadi", by: 'Yaratuvchi',
+        m: { wait: ['1 000 000 ga yana', 'kishi qoldi'], fill: ['yana', 'kishi!'], done: "1 000 000 kishi o'ynadi! Rahmat!" },
         since: function (d, h, m) { return '<b>' + (d ? d + ' kun ' : '') + h + ' soat ' + m + ' daqiqada</b> o\'ynadi'; } },
       ru: { title: 'Кто на верхушке<br><em>твоей ёлки?</em>',
         lead: 'Ответь на 10 вопросов о себе и отправь ёлку друзьям. Кто знает тебя лучше всех, тот и наверху.',
         play: 'Играть в браузере', tg: 'Играть в Telegram',
         'st.unit': 'человек', 'st.insta': 'из Instagram', 'st.users': 'уже сыграли', by: 'Автор',
+        m: { wait: ['До 1 000 000 осталось', ''], fill: ['осталось всего', ''], done: 'Нас уже 1 000 000! Спасибо!' },
         since: function (d, h, m) { return 'сыграли за <b>' + (d ? d + ' дн. ' : '') + h + ' ч ' + m + ' мин</b>'; } },
       en: { title: "Who's at the top of<br><em>your New Year tree?</em>",
         lead: 'Answer 10 questions about yourself and send your tree to friends. Whoever knows you best ends up on top.',
         play: 'Play in browser', tg: 'Play in Telegram',
         'st.unit': 'people', 'st.insta': 'from Instagram', 'st.users': 'played already', by: 'Made by',
+        m: { wait: ['', 'more to reach 1,000,000'], fill: ['only', 'to go!'], done: '1,000,000 players! Thank you!' },
         since: function (d, h, m) { var p = function (n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); };
           return 'played in <b>' + (d ? p(d, 'day') + ' ' : '') + p(h, 'hour') + ' ' + p(m, 'minute') + '</b>'; } }
     };
@@ -236,13 +254,63 @@
       if (v !== sinceWas) { sinceWas = v; sinceText.innerHTML = v; }
     }
 
+    // ── the million tree ──
+    // Three states, the same for every visitor because they all come from the one player count:
+    //   waiting (more than 1,000 to go): a bare tree, a grey star, the counter
+    //   filling (the last 1,000): ornaments fall on, bottom to top
+    //   one million: the star lights up. The server says when (mAt); the page never decides that from its own ticking.
+    // ?million=demo plays the whole thing in half a minute; =wait, =done and =party show single states. For trying it out.
+    var root = document.documentElement, mDemo = qs.get('million'), stageEl = document.getElementById('stage');
+    var M = { on: (root.getAttribute('data-m') === 'on' || !!mDemo) && !matchMedia('(prefers-reduced-motion: reduce)').matches, api: null, popped: false, started: false, first: false, demoLeft: null,
+      reached: mDemo === 'demo' || mDemo === 'wait' ? false : (Number(root.getAttribute('data-mat')) > 0 || mDemo === 'party' || mDemo === 'done') };
+    var mEl = { box: document.getElementById('m3d'), count: document.getElementById('mcount'), pre: document.getElementById('mpre'), num: document.getElementById('mnum'), post: document.getElementById('mpost'), canvas: document.getElementById('mcanvas') };
+    function mFmt(n) { var s = Math.floor(n).toLocaleString('en-US'); return lang === 'en' ? s : s.replace(/,/g, '\u00a0'); }
+    function mLeft() {
+      if (M.demoLeft != null) { return Math.max(0, Math.ceil(M.demoLeft)); }
+      var u = shown ? Math.floor(shown.sUsers || real.sUsers || 0) : 0; // (the first call comes before the numbers are read)
+      return u ? Math.max(1, 1000000 - u) : null; // never 0 by the page's own counting: the last step is the server's
+    }
+    function mRender() {
+      if (!M.on || !T[lang]) { return; }
+      var d = T[lang].m, left = mLeft();
+      if (M.reached) { mEl.count.className = M.popped ? 'mcount gold' : 'mcount'; mEl.pre.textContent = ''; mEl.num.textContent = mFmt(1000000); mEl.post.textContent = M.popped ? d.done : ''; return; }
+      if (left == null) { return; }
+      var w = left <= 1000 ? d.fill : d.wait;
+      mEl.count.className = 'mcount'; mEl.pre.textContent = w[0]; mEl.num.textContent = mFmt(left); mEl.post.textContent = w[1];
+    }
+    function mUpdate() {
+      if (!M.on) { return; }
+      if (M.api && M.reached && !M.started) {
+        M.started = true;
+        var seen = mDemo === 'done'; if (!mDemo) { try { seen = localStorage.getItem('archa_m') === '1'; } catch (e) {} }
+        if (seen) { M.api.done(); M.popped = true; } // a later visit: the full tree, the star already lit
+        else { M.api.celebrate(function () { M.popped = true; mRender(); }, function () { if (!mDemo) { try { localStorage.setItem('archa_m', '1'); } catch (e) {} } }); }
+      } else if (M.api && !M.reached) {
+        var left = mLeft();
+        if (left != null) { M.api.setOrnaments(left <= 1000 ? Math.round(M.api.total * (1000 - left) / 1000) : 0, !M.first); M.first = true; }
+      }
+      mRender();
+    }
+    function mOff() { M.no = true; M.on = false; stageEl.classList.remove('m-on'); mEl.box.hidden = true; } // no 3D on this phone: the phone picture stays
+    function mStart() {
+      mEl.box.hidden = false;
+      var s = document.createElement('script'); s.async = true; s.src = root.getAttribute('data-mjs') || '/million.js';
+      s.onload = function () {
+        try { M.api = ArchaMillion.mount(mEl.canvas, { light: innerWidth < 700, onLost: mOff }); } catch (e) { return mOff(); }
+        stageEl.classList.add('m-on'); mUpdate();
+      };
+      s.onerror = mOff;
+      document.head.appendChild(s);
+      if (mDemo === 'demo') { M.demoLeft = 1250; setInterval(function () { if (!M.api || M.reached) { return; } M.demoLeft -= 9; if (M.demoLeft <= 0) { M.demoLeft = 0; M.reached = true; } mUpdate(); }, 200); }
+    }
+
     function apply(l, swap) {
       lang = l; var d = T[l];
       document.documentElement.lang = l;
       document.querySelectorAll('[data-t]').forEach(function (el) { var v = d[el.getAttribute('data-t')]; if (typeof v === 'string') { el.innerHTML = v; } });
       document.querySelectorAll('#flags button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-l') === l); });
       document.querySelectorAll('[data-play]').forEach(function (a) { a.href = '/play?lang=' + l; });
-      sinceWas = ''; since();
+      sinceWas = ''; since(); mRender();
       document.title = 'Archa — ' + d.title.replace(/<br>/g, ' ').replace(/<[^>]+>/g, '');
       var src = '/shots/top-' + l + '.webp';
       if (swap) { shot.style.opacity = 0; setTimeout(function () { shot.src = src; shot.style.opacity = 1; }, 180); } else { shot.src = src; }
@@ -257,7 +325,7 @@
     // live numbers: they count up from 0 to the real figure, then keep ticking at the real pace
     // (measured between two fetches) so the page shows people joining right now
     var shown = {}, real = {}, rate = {}, lastAt = 0, IDS = [['sUsers', 'users'], ['sInsta', 'insta']];
-    function show(id, v) { shown[id] = v; document.getElementById(id).textContent = fmt(Math.floor(v)); }
+    function show(id, v) { shown[id] = v; document.getElementById(id).textContent = fmt(Math.floor(v)); if (id === 'sUsers') { mUpdate(); } }
     // the page arrives with the numbers already in it (put there by the server): start from those, never from 0
     IDS.forEach(function (x) { var v = Number(String(document.getElementById(x[0]).textContent).replace(/[^0-9]/g, '')); if (v) { shown[x[0]] = v; real[x[0]] = v; } });
     function animate(id, from, to, dur) {
@@ -276,6 +344,11 @@
           else if (v > shown[id]) { animate(id, shown[id], v, 800); }
         });
         lastAt = now;
+        // switched on while this page was already open: the tree comes in without a reload
+        if (s.m && !M.on && !M.no && !mDemo && !matchMedia('(prefers-reduced-motion: reduce)').matches) { M.on = true; if (s.mAt) { M.reached = true; } mStart(); mRender(); }
+        if (M.on && s.mAt && !M.reached && mDemo !== 'demo' && mDemo !== 'wait') { M.reached = true; mUpdate(); }
+        // the last stretch: ask every 5 seconds, so the star lights within seconds of the real moment
+        if (M.on && !M.reached && !mDemo && s.users >= 995000 && !load.fast) { load.fast = setInterval(function () { if (M.reached) { clearInterval(load.fast); } else if (!document.hidden) { load(); } }, 5000); }
       }).catch(function () {});
     }
     // ask once a minute, and only while the page is actually on screen (a tab left open in the background asked
@@ -287,9 +360,13 @@
     setInterval(function () {
       IDS.forEach(function (x) {
         var id = x[0]; if (!rate[id] || shown[id] == null) { return; }
-        var next = shown[id] + rate[id]; if (next < real[id] + rate[id] * 60) { show(id, next); }
+        var next = shown[id] + rate[id];
+        if (id === 'sUsers' && M.on && !M.reached && next > 999999) { next = 999999; } // the million itself is announced by the server, never guessed
+        if (next < real[id] + rate[id] * 60) { show(id, next); }
       });
     }, 1000);
+
+    if (M.on) { mStart(); }
 
     var phone = document.getElementById('phone');
     if (matchMedia('(hover: hover)').matches && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
