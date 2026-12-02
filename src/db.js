@@ -4,7 +4,9 @@ const { Pool } = require('pg');
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   ssl: process.env.PGSSL === '1' ? { rejectUnauthorized: false } : undefined,
-  max: 8, // the database allows 20; 5 were all busy at peak (16k requests a minute) and requests queued for seconds
+  // the database allows 20 (3 kept for its own admin, 2-3 used by the host's monitoring). 5, then 8, were all busy at
+  // peak: at 30k requests a minute up to 2,400 queries waited for a free connection and answers took seconds
+  max: 13,
   statement_timeout: 15000, // one slow query must never tie up the database for minutes
   // writes don't wait for the disk flush: at peak every write queued behind WAL sync. A database crash could lose
   // the last fraction of a second of answers, never corrupt anything; worth it for a game
