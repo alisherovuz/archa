@@ -35,7 +35,7 @@ function world() {
   };
   w.tg = { call: async (method, body) => {
     w.calls.push({ method, body });
-    if (method === 'getChat') { return body.chat_id === '@partner' || body.chat_id === CH ? { ok: true, result: { id: CH, title: 'Partner Kanal', username: 'partner' } } : { ok: false }; }
+    if (method === 'getChat') { return body.chat_id === '@partner' || String(body.chat_id) === String(CH) ? { ok: true, result: { id: CH, title: 'Partner Kanal', username: 'partner' } } : { ok: false }; }
     if (method === 'getChatMember') {
       if (body.user_id === 999) { return w.botAdmin ? { ok: true, result: { status: 'administrator', can_invite_users: w.canInvite } } : { ok: true, result: { status: 'left' } }; }
       if (w.tgDown) { return { ok: false, description: 'Bad Request: PARTICIPANT_ID_INVALID' }; }
@@ -136,6 +136,14 @@ test('/hisobot: the partner channel admins see their numbers in Uzbek; anyone el
   const r = w.calls.filter((c) => c.method === 'sendMessage' && c.body.chat_id === 4242).pop().body.text;
   assert(/Qo'shildi: <b>2<\/b> ta \(kelishuv: 20,000\)/.test(r) && /qolganlar: 1 ta \(50%\)/.test(r) && /Hisob: 140 so'm/.test(r) && /Odam yuborilyapti/.test(r), r);
   assert.strictEqual(await w.p.ownerCommand({ chat: { id: 5 }, from: { id: 5 }, text: '/hisobot' }), false, 'not an admin there');
+});
+
+test('a private channel (no @name) is added by its id, and people are sent through the bot\'s own link', async () => {
+  const w = world(); w.botAdmin = true; await w.boot();
+  const ok = await w.say('/partner ' + CH + ' 70000 limit 5000');
+  assert(/Partner Kanal<\/b> is a partner/.test(ok), ok);
+  assert.deepStrictEqual(await w.p.gate(1), { ok: false, channel: 'Partner Kanal', url: OURS });
+  await w.member(1, 'left', 'member', OURS); assert.strictEqual(w.joins.size, 1);
 });
 
 (async () => {
