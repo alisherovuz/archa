@@ -1982,7 +1982,7 @@ setInterval(() => {
   // bot buttons feel dead when Telegram's queue of updates for us grows: show it next to the numbers
   if (BOT_POLL && health.updates) { console.log(`[poll] ${health.updates} bot updates/min`); }
   const qh = QB.health();
-  if (qh.games || qh.lobbies || qh.taps) { console.log(`[qorbobo] ${qh.mode} · ${qh.games} games and ${qh.lobbies} lobbies live · ${qh.taps} taps/min · slowest answer ${qh.worst}ms · ${qh.flood} slow-downs from Telegram`); }
+  if (qh.games || qh.lobbies || qh.taps) { console.log(`[qorbobo] ${qh.mode} · ${qh.games} games and ${qh.lobbies} lobbies live · ${qh.taps} taps/min · slowest answer ${qh.worst}ms · ${qh.flood} slow-downs from Telegram${qh.waited ? ` · busy: messages waited up to ${(qh.waited / 1000).toFixed(1)}s, ${qh.skipped} extras skipped` : ''}`); }
   health.updates = 0;
   if (process.env.BOT_TOKEN && !BOT_POLL) {
     tg.call('getWebhookInfo', {}).then((w) => { if (w.ok) { const x = w.result; console.log(`[webhook] waiting ${x.pending_update_count} · connections ${x.max_connections || '-'}${x.last_error_message ? ' · last error ' + x.last_error_message + ' ' + Math.round(Date.now() / 1000 - x.last_error_date) + 's ago' : ''}`); } }).catch(() => {});
