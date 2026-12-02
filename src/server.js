@@ -5,7 +5,7 @@ const path = require('path');
 const crypto = require('crypto');
 const zlib = require('zlib');
 const assets = require('./assets');
-const { migrate, q, dbStats } = require('./db');
+const { migrate, q, dbStats, buildIndexes, indexReady } = require('./db');
 const tg = require('./telegram');
 const QUESTIONS = require('../public/questions.js');
 
@@ -425,8 +425,19 @@ function millionCheck(users) {
 function buildLanding(st) {
   const f = (n) => (n ? Number(n).toLocaleString('en-US') : '—');
   const html = LANDING_SRC.replace('__USERS__', f(st.users)).replace('__INSTA__', f(st.insta))
-    .replace('__M__', millionOn() ? 'on' : '').replace('__MAT__', MILLION.at || '').replace('__MJS__', MJS_PATH);
+    .replace('__RATE__', pubPace ? pubPace.join(',') : '').replace('__M__', millionOn() ? 'on' : '').replace('__MAT__', MILLION.at || '').replace('__MJS__', MJS_PATH);
   landingLive = assets.entry(Buffer.from(html), 'text/html; charset=utf-8', 'no-cache');
+}
+// the pace of new players per second [everyone, from Instagram], measured between two counts. The landing page gets it
+// with the numbers and ticks at it from its first second (it used to stand still for a minute, measuring the pace itself).
+let pubPace = null, pacePrev = null;
+function paceFrom(row) {
+  const now = Date.now();
+  if (pacePrev && now - pacePrev.at >= 10000) {
+    const dt = (now - pacePrev.at) / 1000, per = (a, b) => Math.max(0, Math.round((a - b) / dt * 100) / 100);
+    pubPace = [per(row.users, pacePrev.users), per(row.insta, pacePrev.insta)];
+  }
+  if (!pacePrev || now - pacePrev.at >= 10000) { pacePrev = { users: row.users, insta: row.insta, at: now }; }
 }
 function refreshPub() {
   if (pubBusy || Date.now() - pubAt < PUB_EVERY - 1000) { return pubBusy; }
@@ -436,7 +447,7 @@ function refreshPub() {
              -- "from Instagram" on the landing page: everyone who plays on the website (Instagram's own browser and phone or
              -- computer browsers), not counting those who opened the site from inside Telegram
              (SELECT count(*) FROM users WHERE id < 0 AND (via IS NULL OR via NOT LIKE 'telegram%'))::int AS insta`)
-    .then((r) => { pubStats = r.rows[0]; pubAt = Date.now(); millionCheck(pubStats.users); try { buildLanding(pubStats); } catch (e) { console.warn('[landing]', e.message); } },
+    .then((r) => { pubStats = r.rows[0]; pubAt = Date.now(); paceFrom(pubStats); millionCheck(pubStats.users); try { buildLanding(pubStats); } catch (e) { console.warn('[landing]', e.message); } },
       () => { pubAt = Date.now() - 15 * 1000; })
     .finally(() => { pubBusy = null; });
   return pubBusy;
@@ -444,6 +455,12 @@ function refreshPub() {
 buildLanding({}); // until the first count (a few seconds after start): dashes, never zeros
 setTimeout(refreshPub, 3000).unref();
 setInterval(refreshPub, PUB_EVERY).unref();
+// after a restart the pace is unknown until the second count a minute later: one extra count at 20 s gives it sooner
+setTimeout(() => {
+  if (pubPace) { return; }
+  q("SELECT count(*)::int AS users, (count(*) FILTER (WHERE id < 0 AND (via IS NULL OR via NOT LIKE 'telegram%')))::int AS insta FROM users")
+    .then((r) => { paceFrom(r.rows[0]); if (pubStats) { try { buildLanding(pubStats); } catch (e) { /* the next count rebuilds it */ } } }).catch(() => {});
+}, 20000).unref();
 // the last stretch before the million: one light count every 5 seconds, so the page lights the star within seconds of the
 // real moment, not up to a minute late. Only between 995,000 and the million, and only while the celebration is on.
 let fastBusy = false;
@@ -459,7 +476,7 @@ route('GET', '/api/public/stats', async () => {
   refreshPub();
   if (!pubStats && pubBusy) { await pubBusy; }
   // the same answer for everyone: the browser may reuse it for 20 s (several tabs, reloads) instead of asking again
-  return Object.assign({ __cache: millionNear() ? 'public, max-age=3' : 'public, max-age=20' }, pubStats || { users: 0, trees: 0, games: 0, web: 0, insta: 0 }, { ig: IGF, qb: QB.isOpen(0), m: millionOn(), mAt: MILLION.at || undefined });
+  return Object.assign({ __cache: millionNear() ? 'public, max-age=3' : 'public, max-age=20' }, pubStats || { users: 0, trees: 0, games: 0, web: 0, insta: 0 }, { ig: IGF, qb: QB.isOpen(0), rate: pubPace || undefined, m: millionOn(), mAt: MILLION.at || undefined });
 });
 
 route('GET', '/api/peek/:code', async (req, p) => {
@@ -621,6 +638,14 @@ async function treeView(me, code) {
 }
 
 const webStarts = new Map(); // tree|ip|browser → times a new web player started there (last 24h)
+// each friend's question order, kept from the start of their game: every answer used to read it first (two queries
+// per answer, ten answers a game). Changes only at the start and on a retry, both here
+const qorders = new Map();
+const QO_TTL = 30 * 60000;
+function rememberOrder(treeId, userId, order) {
+  if (qorders.size > 200000) { qorders.clear(); }
+  qorders.set(treeId + '|' + userId, { o: order, at: Date.now() });
+}
 route('POST', '/api/trees/:code/start', async (req, m) => {
   const me = await auth(req);
   const t = await getTree(m.code);
@@ -645,9 +670,12 @@ route('POST', '/api/trees/:code/start', async (req, m) => {
   }
   // every friend gets the questions in their own order, so "press the 2nd button on question 3" can't be passed around
   const order = shuffle([...Array(t.questions.length).keys()]);
-  await q('INSERT INTO plays (tree_id, user_id, name, qorder) VALUES ($1,$2,$3,$4) ON CONFLICT (tree_id, user_id) DO NOTHING', [t.id, me.id, me.name, JSON.stringify(order)]);
-  const p = (await q('SELECT answers, score, finished_at, qorder FROM plays WHERE tree_id=$1 AND user_id=$2', [t.id, me.id])).rows[0];
+  // one query for a new game and for coming back to one (it used to be an insert and then a read)
+  const p = (await q(`INSERT INTO plays (tree_id, user_id, name, qorder) VALUES ($1,$2,$3,$4)
+                      ON CONFLICT (tree_id, user_id) DO UPDATE SET qorder = COALESCE(plays.qorder, EXCLUDED.qorder)
+                      RETURNING answers, score, finished_at, qorder`, [t.id, me.id, me.name, JSON.stringify(order)])).rows[0];
   const ord = p.qorder || t.questions.map((_, i) => i);
+  rememberOrder(t.id, me.id, ord);
   log(me, p.answers.length ? 'play_resume' : 'play_start', t.code, { owner: t.owner_name, progress: p.answers.length || undefined });
   return { questions: ord.map((i) => t.questions[i].q), progress: p.answers.length, score: p.score, finished: !!p.finished_at };
 });
@@ -676,6 +704,7 @@ route('POST', '/api/trees/:code/retry', async (req, m) => {
   const p = (await q(`UPDATE plays SET answers='[]', score=0, finished_at=NULL, retried=TRUE, qorder=$3
                       WHERE tree_id=$1 AND user_id=$2 AND finished_at IS NOT NULL AND NOT retried AND NOT revealed RETURNING score`, [t.id, me.id, JSON.stringify(order)])).rows[0];
   if (!p) { throw new HttpError(409, 'no retry left'); }
+  rememberOrder(t.id, me.id, order);
   dropBoard(t.id);
   log(me, 'retry', t.code, { owner: t.owner_name });
   return { questions: order.map((i) => t.questions[i].q), progress: 0, score: 0 };
@@ -687,20 +716,28 @@ route('POST', '/api/trees/:code/answer', async (req, m) => {
   const t = await getTree(m.code);
   const i = Number(body.i), o = Number(body.o);
   if (!Number.isInteger(i) || i < 0 || i >= ROUNDS) { throw new HttpError(400, 'bad index'); }
-  const pl = (await q('SELECT qorder FROM plays WHERE tree_id=$1 AND user_id=$2', [t.id, me.id])).rows[0];
-  if (!pl) { throw new HttpError(409, 'not started'); }
-  const tq = t.questions[(pl.qorder || [])[i] ?? i];
+  const key = t.id + '|' + me.id, kept = qorders.get(key);
+  let ord = kept && Date.now() - kept.at < QO_TTL ? kept.o : null;
+  if (!ord) {
+    const pl = (await q('SELECT qorder FROM plays WHERE tree_id=$1 AND user_id=$2', [t.id, me.id])).rows[0];
+    if (!pl) { throw new HttpError(409, 'not started'); }
+    ord = pl.qorder || t.questions.map((_, k) => k);
+    rememberOrder(t.id, me.id, ord);
+  }
+  const tq = t.questions[ord[i] ?? i];
   if (!Number.isInteger(o) || o < 0 || o >= QUESTIONS.optionCount(tq.q)) { throw new HttpError(400, 'bad option'); }
   const correct = tq.a === o;
   // only the next unanswered question can be answered: no going back, no double submits
-  const r = await q(`UPDATE plays SET answers = answers || $3::jsonb, score = score + $4
+  // the last answer also closes the game, in the same write (it used to be a second update)
+  const r = await q(`UPDATE plays SET answers = answers || $3::jsonb, score = score + $4,
+                       finished_at = CASE WHEN jsonb_array_length(answers) + 1 >= $6 THEN now() ELSE finished_at END
                      WHERE tree_id=$1 AND user_id=$2 AND finished_at IS NULL AND jsonb_array_length(answers)=$5
-                     RETURNING id, score, jsonb_array_length(answers) AS n`, [t.id, me.id, JSON.stringify([o]), correct ? 1 : 0, i]);
-  if (!r.rows[0]) { throw new HttpError(409, 'already answered'); }
+                     RETURNING id, score, jsonb_array_length(answers) AS n`, [t.id, me.id, JSON.stringify([o]), correct ? 1 : 0, i, ROUNDS]);
+  if (!r.rows[0]) { qorders.delete(key); throw new HttpError(409, 'already answered'); }
   const out = { correct }; // the right answer is never revealed, so it can't be passed on
   // single answers aren't logged anymore (10 rows per game); the play row already holds every answer
   if (r.rows[0].n === ROUNDS) {
-    await q('UPDATE plays SET finished_at=now() WHERE id=$1', [r.rows[0].id]);
+    qorders.delete(key);
     dropBoard(t.id);
     const rows = await board(t.id);
     let meRow = rows.find((x) => Number(x.user_id) === me.id);
@@ -1120,10 +1157,14 @@ function imageSweep() {
 }
 
 async function nudgeSweep() {
-  const due = (await q(`SELECT DISTINCT ON (u.id) u.id, u.first_name, u.lang, p.score, t.owner_name, t.code
-      FROM plays p JOIN users u ON u.id=p.user_id JOIN trees t ON t.id=p.tree_id
-      WHERE p.finished_at IS NOT NULL AND p.finished_at < now() - make_interval(mins => $1) AND p.finished_at > now() - interval '2 hours'
-        AND u.can_notify AND u.nudged_at IS NULL AND NOT EXISTS (SELECT 1 FROM trees mine WHERE mine.owner_id=u.id)
+  // without plays_finished this walked the whole plays table every minute: wait for the index (built in the background)
+  if (!indexReady('plays_finished')) { return; }
+  const due = (await q(`WITH recent AS MATERIALIZED (
+        SELECT user_id, tree_id, score, finished_at FROM plays
+        WHERE finished_at IS NOT NULL AND finished_at < now() - make_interval(mins => $1) AND finished_at > now() - interval '2 hours')
+      SELECT DISTINCT ON (u.id) u.id, u.first_name, u.lang, p.score, t.owner_name, t.code
+      FROM recent p JOIN users u ON u.id=p.user_id JOIN trees t ON t.id=p.tree_id
+      WHERE u.can_notify AND u.nudged_at IS NULL AND NOT EXISTS (SELECT 1 FROM trees mine WHERE mine.owner_id=u.id)
       ORDER BY u.id, p.finished_at DESC LIMIT ${NUDGE_BATCH}`, [NUDGE_AFTER_MIN])).rows;
   const one = async (u) => {
     // claim first, so two server instances never message the same person twice
@@ -1161,9 +1202,10 @@ const AUDIENCES = {
           AND (SELECT count(*) FROM plays p WHERE p.tree_id=t.id AND p.finished_at IS NOT NULL AND p.user_id > 0) >= 3)
           AND NOT EXISTS (SELECT 1 FROM broadcast_sends s2 JOIN broadcasts b2 ON b2.id=s2.broadcast_id WHERE s2.user_id=u.id AND b2.audience='circle' AND b2.status <> 'sending')`
 };
-const QB_BTN = { uz: '➕ Guruhga qo\'shish', ru: '➕ Добавить в группу', en: '➕ Add to a group' };
+// the game invite uses the game's own button (it explains three ways into a group). A startgroup link button does
+// nothing in Telegram for Mac when it sits in the bot's own chat (bugs.telegram.org/c/47140)
 const bcastButton = (b, lang) => (b.audience === 'circle'
-  ? { text: QB_BTN[lang] || QB_BTN.uz, url: `https://t.me/${BOT_USERNAME}?startgroup=qb` }
+  ? QB.groupButton(lang)
   : { text: BCAST_BTN[lang] || BCAST_BTN.uz, web_app: { url: APP_URL } });
 const BCAST_BTN = { uz: '🎄 Archaga kirish', ru: '🎄 Открыть Archa', en: '🎄 Open Archa' };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -2184,6 +2226,7 @@ migrate().then(() => q("SELECT value FROM settings WHERE key='storage_chat'")).t
   for (const r of (await q("SELECT key, value FROM settings WHERE key IN ('million', 'million_at')")).rows) { if (r.key === 'million') { MILLION.on = r.value === 'on'; } else { MILLION.at = Number(r.value) || 0; } }
   server.listen(PORT, () => console.log(`archa listening on :${PORT} (${APP_URL})`));
   setTimeout(() => backfillShortCodes().catch((e) => console.warn('[codes]', e.message)), 60000);
+  setTimeout(() => buildIndexes().catch((e) => console.warn('[db] index build:', e.message)), 60000);
   setInterval(() => backfillShortCodes().catch((e) => console.warn('[codes]', e.message)), 15 * 60000);
   setInterval(() => {
     if (nudgeBusy) { return; } // the last sweep is still sending

@@ -296,7 +296,9 @@ test('Telegram says slow down or the bot is removed: one retry, then the game le
   await w.tap(-1, us[0], `qb|${g.id}|L|go`); await w.run(8000);
   assert.strictEqual(g.phase, 'round', 'the question went out on the second try'); assert.strictEqual(w.qb.health().flood, 1);
   w.fail = (method) => (method === 'sendMessage' || method === 'editMessageText' ? { ok: false, error_code: 403, description: 'Forbidden: bot was kicked from the supergroup chat' } : null);
-  await w.run(31000); assert(!w.game(-1), 'the bot was removed: the game is dropped'); w.fail = null;
+  // nobody has tapped the first question yet, so the game waits: it finds out when it calls the players again
+  await w.run(31000); assert(w.game(-1), 'a silent first question waits');
+  await w.run(120000); assert(!w.game(-1), 'the bot was removed: the game is dropped'); w.fail = null;
   await w.cmd(-2, us[0], '/qorbobo'); assert(w.game(-2), 'its players are free again');
 });
 
@@ -350,14 +352,54 @@ test('a small game grows: a third person answering a duel gets their own turns, 
   assert.strictEqual(g2.rounds, 12, 'never more than 12 questions'); assert.strictEqual(g2.order.length, 6, 'the rotation stops growing at six');
 });
 
-test('a game that starts to an empty room: two silent questions, then a short note and a button, no scoreboard of zeros', async () => {
+test('a game that starts to an empty room: the first question waits ten minutes, calls everyone once, then a short note and a button', async () => {
   const w = world(); await w.boot('on'); const [a, b, c] = U(w, 3);
   const g = await lobby(w, -1, [a, b, c]); await w.run(34000); assert.strictEqual(g.phase, 'round');
-  await w.run(100000);
+  const posted = w.calls.length;
+  await w.run(9 * 60000);
+  assert(w.game(-1) && g.r === 0 && g.phase === 'round', 'still waiting on the first question after nine minutes');
+  assert(g.players.every((p) => p.away === 0), 'nobody is counted as away while the room is empty');
+  const wakes = w.calls.slice(posted).filter((x) => x.method === 'sendMessage' && x.body.chat_id === -1);
+  assert.strictEqual(wakes.length, 1, 'one reminder, not one every half minute');
+  assert(wakes[0].body.text.includes('tg://user?id=10') && wakes[0].body.text.includes('tg://user?id=12') && /kutyapti/.test(wakes[0].body.text), wakes[0].body.text);
+  assert.strictEqual(wakes[0].body.reply_parameters.message_id, g.msg, 'under the question it points to');
+  await w.run(3 * 60000);
   assert(!w.game(-1)); const note = w.last('sendMessage', -1);
   assert.strictEqual(note.text, TEXT.uz.nobodyHere); assert.deepStrictEqual(note.reply_markup.inline_keyboard.flat().map((x) => x.text), [TEXT.uz.bAgain]);
-  assert.strictEqual(w.stats.qb_dead, 1); assert.strictEqual(w.db.groups.get(-1).data.games, 0, 'it does not count as a game');
+  assert.strictEqual(w.stats.qb_dead, 1); assert.strictEqual(w.stats.qb_wait, 1); assert(!w.stats.qb_wait_ok);
+  assert.strictEqual(w.db.groups.get(-1).data.games, 0, 'it does not count as a game');
   await w.tap(-1, a, `qb|${g.id}|E|again`); assert(w.game(-1) && w.game(-1).phase === 'lobby', 'one tap starts over');
+});
+
+test('a duel whose players walked away: the first question waits, calls them back, and the game is played when they come', async () => {
+  const w = world(); await w.boot('on'); const [a, b] = U(w, 2);
+  const g = await lobby(w, -1, [a, b]); await w.run(34000); assert.strictEqual(g.phase, 'round');
+  await w.run(4 * 60000);
+  assert(w.game(-1) && g.r === 0, 'four silent minutes and the duel is still there');
+  assert(/kutyapti/.test(w.last('sendMessage', -1).text), 'they were called back');
+  const r = g.r; await w.tap(-1, a, `qb|${g.id}|${r}|a0`); await w.tap(-1, b, `qb|${g.id}|${r}|a0`);
+  await w.run(4000); assert.strictEqual(g.r, 1, 'the first question is answered and the game moves on');
+  await whole(w, g, [a, b]);
+  const end = w.last('sendMessage', -1); assert(/G'olib/.test(end.text), 'a real ending with a winner: ' + end.text);
+  assert.strictEqual(w.stats.qb_wait, 1); assert.strictEqual(w.stats.qb_wait_ok, 1); assert(!w.stats.qb_dead);
+  assert.strictEqual(w.db.groups.get(-1).data.games, 1);
+});
+
+test('a duel where the guest misses one question: a second chance, not the end of the game', async () => {
+  const w = world(); await w.boot('on'); const [a, b] = U(w, 2);
+  const g = await begin(w, -1, [a, b]);
+  await ask(w, g, [a, b], [0, 0]); assert.strictEqual(g.r, 1); assert.strictEqual(g.phase, 'round', 'the second question is open');
+  const guest = g.round.m, guesser = guest === a.id ? b : a;
+  await w.tap(-1, guesser, `qb|${g.id}|${g.r}|a0`); await w.run(31000);
+  assert(w.game(-1), 'one missed question does not end a duel');
+  assert.strictEqual(g.players.find((p) => p.id === guest).away, 1, 'counted once, like a missed guess');
+  assert.strictEqual(g.phase, 'round'); assert.strictEqual(g.r, 2); assert.strictEqual(g.round.m, guesser.id, 'the other one is the guest next');
+  await whole(w, g, [a, b]);
+  assert(/G'olib/.test(w.last('sendMessage', -1).text) && !w.stats.qb_dead);
+  // and two missed questions in a row still end it, as before
+  const w2 = world(); await w2.boot('on'); const [c, d] = U(w2, 2);
+  const g2 = await begin(w2, -2, [c, d]); await ask(w2, g2, [c, d], [0, 0]);
+  await w2.run(5 * 60000); assert(!w2.game(-2), 'both gone for good: the game ends');
 });
 
 test('Kun savoli: two known players are enough, a tap says how many are missing, and waiting groups never block ready ones', async () => {
