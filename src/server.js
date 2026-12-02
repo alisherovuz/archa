@@ -425,8 +425,19 @@ function millionCheck(users) {
 function buildLanding(st) {
   const f = (n) => (n ? Number(n).toLocaleString('en-US') : '—');
   const html = LANDING_SRC.replace('__USERS__', f(st.users)).replace('__INSTA__', f(st.insta))
-    .replace('__M__', millionOn() ? 'on' : '').replace('__MAT__', MILLION.at || '').replace('__MJS__', MJS_PATH);
+    .replace('__RATE__', pubPace ? pubPace.join(',') : '').replace('__M__', millionOn() ? 'on' : '').replace('__MAT__', MILLION.at || '').replace('__MJS__', MJS_PATH);
   landingLive = assets.entry(Buffer.from(html), 'text/html; charset=utf-8', 'no-cache');
+}
+// the pace of new players per second [everyone, from Instagram], measured between two counts. The landing page gets it
+// with the numbers and ticks at it from its first second (it used to stand still for a minute, measuring the pace itself).
+let pubPace = null, pacePrev = null;
+function paceFrom(row) {
+  const now = Date.now();
+  if (pacePrev && now - pacePrev.at >= 10000) {
+    const dt = (now - pacePrev.at) / 1000, per = (a, b) => Math.max(0, Math.round((a - b) / dt * 100) / 100);
+    pubPace = [per(row.users, pacePrev.users), per(row.insta, pacePrev.insta)];
+  }
+  if (!pacePrev || now - pacePrev.at >= 10000) { pacePrev = { users: row.users, insta: row.insta, at: now }; }
 }
 function refreshPub() {
   if (pubBusy || Date.now() - pubAt < PUB_EVERY - 1000) { return pubBusy; }
@@ -436,7 +447,7 @@ function refreshPub() {
              -- "from Instagram" on the landing page: everyone who plays on the website (Instagram's own browser and phone or
              -- computer browsers), not counting those who opened the site from inside Telegram
              (SELECT count(*) FROM users WHERE id < 0 AND (via IS NULL OR via NOT LIKE 'telegram%'))::int AS insta`)
-    .then((r) => { pubStats = r.rows[0]; pubAt = Date.now(); millionCheck(pubStats.users); try { buildLanding(pubStats); } catch (e) { console.warn('[landing]', e.message); } },
+    .then((r) => { pubStats = r.rows[0]; pubAt = Date.now(); paceFrom(pubStats); millionCheck(pubStats.users); try { buildLanding(pubStats); } catch (e) { console.warn('[landing]', e.message); } },
       () => { pubAt = Date.now() - 15 * 1000; })
     .finally(() => { pubBusy = null; });
   return pubBusy;
@@ -444,6 +455,12 @@ function refreshPub() {
 buildLanding({}); // until the first count (a few seconds after start): dashes, never zeros
 setTimeout(refreshPub, 3000).unref();
 setInterval(refreshPub, PUB_EVERY).unref();
+// after a restart the pace is unknown until the second count a minute later: one extra count at 20 s gives it sooner
+setTimeout(() => {
+  if (pubPace) { return; }
+  q("SELECT count(*)::int AS users, (count(*) FILTER (WHERE id < 0 AND (via IS NULL OR via NOT LIKE 'telegram%')))::int AS insta FROM users")
+    .then((r) => { paceFrom(r.rows[0]); if (pubStats) { try { buildLanding(pubStats); } catch (e) { /* the next count rebuilds it */ } } }).catch(() => {});
+}, 20000).unref();
 // the last stretch before the million: one light count every 5 seconds, so the page lights the star within seconds of the
 // real moment, not up to a minute late. Only between 995,000 and the million, and only while the celebration is on.
 let fastBusy = false;
@@ -459,7 +476,7 @@ route('GET', '/api/public/stats', async () => {
   refreshPub();
   if (!pubStats && pubBusy) { await pubBusy; }
   // the same answer for everyone: the browser may reuse it for 20 s (several tabs, reloads) instead of asking again
-  return Object.assign({ __cache: millionNear() ? 'public, max-age=3' : 'public, max-age=20' }, pubStats || { users: 0, trees: 0, games: 0, web: 0, insta: 0 }, { ig: IGF, qb: QB.isOpen(0), m: millionOn(), mAt: MILLION.at || undefined });
+  return Object.assign({ __cache: millionNear() ? 'public, max-age=3' : 'public, max-age=20' }, pubStats || { users: 0, trees: 0, games: 0, web: 0, insta: 0 }, { ig: IGF, qb: QB.isOpen(0), rate: pubPace || undefined, m: millionOn(), mAt: MILLION.at || undefined });
 });
 
 route('GET', '/api/peek/:code', async (req, p) => {

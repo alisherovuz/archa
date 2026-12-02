@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="uz" data-m="__M__" data-mat="__MAT__" data-mjs="__MJS__">
+<html lang="uz" data-rate="__RATE__" data-m="__M__" data-mat="__MAT__" data-mjs="__MJS__">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -333,18 +333,21 @@
       var t0 = performance.now();
       (function step(t) { var k = Math.min(1, (t - t0) / dur); k = 1 - Math.pow(1 - k, 3); show(id, from + (to - from) * k); if (k < 1) { requestAnimationFrame(step); } })(t0);
     }
+    // the pace comes with the page (measured by the server), so the numbers move from the first second
+    (root.getAttribute('data-rate') || '').split(',').forEach(function (v, i) { if (Number(v) > 0 && IDS[i]) { rate[IDS[i][0]] = Number(v); } });
     function load(first) {
       fetch('/api/public/stats').then(function (r) { return r.json(); }).then(function (s) {
         if (!s || !s.users) { return; }
         var now = Date.now(), dt = lastAt ? (now - lastAt) / 1000 : 0;
         IDS.forEach(function (x) {
           var id = x[0], v = Number(s[x[1]]) || 0;
-          if (dt > 5 && real[id] != null && v > real[id]) { rate[id] = (v - real[id]) / dt; }
+          if (!s.rate && dt > 5 && real[id] != null && v > real[id]) { rate[id] = (v - real[id]) / dt; }
           real[id] = v;
           if (shown[id] == null) { animate(id, Math.floor(v * 0.9), v, 1200); } // only if the page had no number in it
           else if (v > shown[id]) { animate(id, shown[id], v, 800); }
         });
         lastAt = now;
+        if (s.rate) { IDS.forEach(function (x, i) { if (Number(s.rate[i]) > 0) { rate[x[0]] = Number(s.rate[i]); } }); }
         // switched on while this page was already open: the tree comes in without a reload
         if (s.m && !M.on && !M.no && !mDemo && !matchMedia('(prefers-reduced-motion: reduce)').matches) { M.on = true; if (s.mAt) { M.reached = true; } mStart(); mRender(); }
         if (M.on && s.mAt && !M.reached && mDemo !== 'demo' && mDemo !== 'wait') { M.reached = true; mUpdate(); }
@@ -357,15 +360,18 @@
     load();
     setInterval(function () { if (!document.hidden) { load(); } }, 60000);
     document.addEventListener('visibilitychange', function () { if (!document.hidden && Date.now() - lastAt > 60000) { load(); } });
-    // between fetches: add the measured pace every second, never running more than a minute ahead of the real count
+    // between fetches: keep adding at the measured pace, five times a second so it reads as people arriving one by one,
+    // never running more than a minute ahead of the real count
+    var tickAt = Date.now();
     setInterval(function () {
+      var now = Date.now(), dt = Math.min(2, (now - tickAt) / 1000); tickAt = now;
       IDS.forEach(function (x) {
         var id = x[0]; if (!rate[id] || shown[id] == null) { return; }
-        var next = shown[id] + rate[id];
+        var next = shown[id] + rate[id] * dt;
         if (id === 'sUsers' && M.on && !M.reached && next > 999999) { next = 999999; } // the million itself is announced by the server, never guessed
         if (next < real[id] + rate[id] * 60) { show(id, next); }
       });
-    }, 1000);
+    }, 200);
 
     if (M.on) { mStart(); }
 
