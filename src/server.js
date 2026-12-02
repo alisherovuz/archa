@@ -221,30 +221,54 @@ async function auth(req) {
 let eventBuf = [];
 // daily counts per event type, kept in a tiny table: /stats reads these instead of counting the huge events table
 const statDelta = new Map();
+// the growth numbers are also kept per hour, so the daily report can compare today with yesterday at the same time
+const HOURLY = new Set(['new_user', 'tree_create', 'play_start', 'play_finish', 'share', 'copy_link', 'story', 'insta', 'bot_start', 'web_to_tg', 'join_gate', 'join_ok', 'igf_tap', 'igf_done', 'qb_start', 'qb_finish', 'morning_sent', 'morning_open']);
+const hourDelta = new Map();
+function bump(type, n) {
+  statDelta.set(type, (statDelta.get(type) || 0) + (n || 1));
+  if (HOURLY.has(type)) { hourDelta.set(type, (hourDelta.get(type) || 0) + (n || 1)); }
+}
+/** Tashkent date and hour, e.g. { day: '2026-12-02', hour: 21, min: 40 } */
+function tashNow(at) {
+  const d = new Date((at || Date.now()) + 5 * 3600000);
+  return { day: d.toISOString().slice(0, 10), hour: d.getUTCHours(), min: d.getUTCMinutes() };
+}
 async function flushStats() {
-  if (!statDelta.size) { return; }
+  if (!statDelta.size && !hourDelta.size) { return; }
   const rows = [...statDelta]; statDelta.clear();
-  const day = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Tashkent' });
-  await q(`INSERT INTO stat_days (day, type, n) SELECT $1::date, x->>0, (x->>1)::int FROM jsonb_array_elements($2::jsonb) x
-           ON CONFLICT (day, type) DO UPDATE SET n = stat_days.n + EXCLUDED.n`, [day, JSON.stringify(rows)])
-    .catch((e) => { console.warn('[stats]', e.message); for (const [k, v] of rows) { statDelta.set(k, (statDelta.get(k) || 0) + v); } });
+  const hrows = [...hourDelta]; hourDelta.clear();
+  const now = tashNow();
+  if (rows.length) {
+    await q(`INSERT INTO stat_days (day, type, n) SELECT $1::date, x->>0, (x->>1)::int FROM jsonb_array_elements($2::jsonb) x
+             ON CONFLICT (day, type) DO UPDATE SET n = stat_days.n + EXCLUDED.n`, [now.day, JSON.stringify(rows)])
+      .catch((e) => { console.warn('[stats]', e.message); for (const [k, v] of rows) { statDelta.set(k, (statDelta.get(k) || 0) + v); } });
+  }
+  if (hrows.length) {
+    await q(`INSERT INTO stat_hours (day, hour, type, n) SELECT $1::date, $2, x->>0, (x->>1)::bigint FROM jsonb_array_elements($3::jsonb) x
+             ON CONFLICT (day, hour, type) DO UPDATE SET n = stat_hours.n + EXCLUDED.n`, [now.day, now.hour, JSON.stringify(hrows)])
+      .catch((e) => { console.warn('[stats]', e.message); for (const [k, v] of hrows) { hourDelta.set(k, (hourDelta.get(k) || 0) + v); } });
+  }
 }
 setInterval(() => { flushStats(); }, 30000).unref();
 // Counted every day in stat_days, but not kept as rows: these four were about two thirds of the activity log
 // (3 million rows a day) and every one of them can be read from the plays table. The log is for the rarer things.
-const COUNT_ONLY = new Set(['tree_view', 'play_start', 'play_resume', 'play_finish', 'qb_tree']);
+const COUNT_ONLY = new Set(['tree_view', 'play_start', 'play_resume', 'play_finish', 'qb_tree', 'morning_open']);
 function log(user, type, tree, data) {
-  if (COUNT_ONLY.has(type)) { statDelta.set(type, (statDelta.get(type) || 0) + 1); return; }
+  if (COUNT_ONLY.has(type)) { bump(type); return; }
   // Postgres refuses half an emoji (a lone surrogate, e.g. a name cut mid-emoji) and \u0000 inside json:
   // clean every string first, so a batch never fails
   const fix = (v) => (typeof v === 'string' ? v.toWellFormed().replace(/\u0000/g, '') : v);
   eventBuf.push([user ? user.id : null, user ? fix(user.name) : null, type, tree || null, data ? JSON.stringify(data, (k, v) => fix(v)) : null]);
-  statDelta.set(type, (statDelta.get(type) || 0) + 1);
+  bump(type);
   if (eventBuf.length > 5000) { eventBuf.splice(0, eventBuf.length - 5000); }
 }
 // Qorbobo, the group game: its own module, given only what it needs, so it can move to its own bot later
 const QB = require('./qorbobo').create({ tg, q, admins: ADMIN_IDS, langOf, botName: () => BOT_USERNAME, appLink: () => deepLink('qorbobo'), // the game's own way into the app, so arrivals from the game can be counted onMode: () => privateCommands(),
-  stat: (type, n) => statDelta.set(type, (statDelta.get(type) || 0) + (n || 1)) });
+  stat: (type, n) => bump(type, n) });
+// the day in numbers (/today, and by itself at 23:58) and the morning message to owners whose tree was played overnight
+const Daily = require('./daily').create({ q, tg, admins: ADMIN_IDS, stat: (type, n) => bump(type, n), appUrl: () => APP_URL,
+  busy: () => QB.liveCount() > 0, rate: Number(process.env.BCAST_RATE || 20), ready: () => indexReady('plays_finished'),
+  users: () => (pubStats ? pubStats.users : 0) });
 async function flushEvents() {
   if (!eventBuf.length) { return; }
   const batch = eventBuf.splice(0, 500), vals = [], params = [];
@@ -439,18 +463,35 @@ function paceFrom(row) {
   }
   if (!pacePrev || now - pacePrev.at >= 10000) { pacePrev = { users: row.users, insta: row.insta, at: now }; }
 }
+// The landing and the app show only players and players from Instagram: one pass over users each minute (it used to
+// be three passes over users plus full counts of trees and plays). Trees and games, which no page shows any more,
+// are counted every 15 minutes for the stats answer.
+let bigAt = 0, bigTotals = { trees: 0, games: 0 };
 function refreshPub() {
   if (pubBusy || Date.now() - pubAt < PUB_EVERY - 1000) { return pubBusy; }
-  pubBusy = q(`SELECT (SELECT count(*) FROM users)::int AS users, (SELECT count(*) FROM trees WHERE deleted_at IS NULL)::int AS trees,
-             (SELECT count(*) FROM plays WHERE finished_at IS NOT NULL)::int AS games,
-             (SELECT count(*) FROM users WHERE id < 0)::int AS web,
-             -- "from Instagram" on the landing page: everyone who plays on the website (Instagram's own browser and phone or
-             -- computer browsers), not counting those who opened the site from inside Telegram
-             (SELECT count(*) FROM users WHERE id < 0 AND (via IS NULL OR via NOT LIKE 'telegram%'))::int AS insta`)
-    .then((r) => { pubStats = r.rows[0]; pubAt = Date.now(); paceFrom(pubStats); millionCheck(pubStats.users); try { buildLanding(pubStats); } catch (e) { console.warn('[landing]', e.message); } },
-      () => { pubAt = Date.now() - 15 * 1000; })
+  const big = Date.now() - bigAt > 15 * 60000;
+  pubBusy = Promise.all([
+    q(`SELECT count(*)::int AS users, (count(*) FILTER (WHERE id < 0))::int AS web,
+              -- "from Instagram" on the landing page: everyone who plays on the website (Instagram's own browser and phone or
+              -- computer browsers), not counting those who opened the site from inside Telegram
+              (count(*) FILTER (WHERE id < 0 AND (via IS NULL OR via NOT LIKE 'telegram%')))::int AS insta FROM users`),
+    big ? q(`SELECT (SELECT count(*) FROM trees WHERE deleted_at IS NULL)::int AS trees, (SELECT count(*) FROM plays WHERE finished_at IS NOT NULL)::int AS games`)
+      .then((r) => { bigTotals = r.rows[0]; bigAt = Date.now(); }, () => {}) : null
+  ]).then(([r]) => {
+    pubStats = Object.assign({}, r.rows[0], bigTotals); pubAt = Date.now();
+    paceFrom(pubStats); millionCheck(pubStats.users); snapUsers(pubStats.users);
+    try { buildLanding(pubStats); } catch (e) { console.warn('[landing]', e.message); }
+  }, () => { pubAt = Date.now() - 15 * 1000; })
     .finally(() => { pubBusy = null; });
   return pubBusy;
+}
+// the number of players at the first count of every hour: "players today" and "yesterday by this time" come from these
+let snapHour = '';
+function snapUsers(n) {
+  const t = tashNow(), key = t.day + ' ' + t.hour;
+  if (key === snapHour || !n) { return; }
+  q(`INSERT INTO stat_hours (day, hour, type, n) VALUES ($1, $2, 'users', $3) ON CONFLICT (day, hour, type) DO NOTHING`, [t.day, t.hour, n])
+    .then(() => { snapHour = key; }, () => {});
 }
 buildLanding({}); // until the first count (a few seconds after start): dashes, never zeros
 setTimeout(refreshPub, 3000).unref();
@@ -1024,7 +1065,7 @@ route('GET', '/api/admin/tree/:code', async (req, m) => {
 
 // a card picture (JPEG drawn by the app) for the share message and Stories
 // actions only the app sees (Stories, copy link, language sheet …)
-const CLIENT_EVENTS = new Set(['card_open_bot', 'card_make', 'card_share', 'card_lock_tg', 'tgp_show', 'tgc_tap_sheet', 'insta_friend', 'igf_show', 'igf_tap', 'igf_done', 'tgc_tap_owner', 'tgc_tap_friend', 'insta_shot', 'insta', 'story', 'copy_link', 'share_sheet', 'error', 'qb_tree']);
+const CLIENT_EVENTS = new Set(['card_open_bot', 'card_make', 'card_share', 'card_lock_tg', 'tgp_show', 'tgc_tap_sheet', 'insta_friend', 'igf_show', 'igf_tap', 'igf_done', 'tgc_tap_owner', 'tgc_tap_friend', 'insta_shot', 'insta', 'story', 'copy_link', 'share_sheet', 'error', 'qb_tree', 'morning_open']);
 route('POST', '/api/event', async (req) => {
   const me = await auth(req);
   const body = await readBody(req);
@@ -1804,6 +1845,7 @@ async function onUpdate(u) {
     await tg.call('sendMessage', { chat_id: msg.chat.id, text: r.error ? 'Could not count right now, try again in a minute.' : r.text, parse_mode: 'HTML' });
     return;
   }
+  if (isAdmin && msg.chat.type === 'private' && /^\/(today|morning)\b/.test(msg.text) && await Daily.command(msg)) { return; }
   const mc = isAdmin && msg.chat.type === 'private' && /^\/million(?:@\w+)?\s*(\S*)/.exec(msg.text);
   if (mc) {
     const arg = mc[1].toLowerCase();
@@ -2227,6 +2269,7 @@ migrate().then(() => q("SELECT value FROM settings WHERE key='storage_chat'")).t
   server.listen(PORT, () => console.log(`archa listening on :${PORT} (${APP_URL})`));
   setTimeout(() => backfillShortCodes().catch((e) => console.warn('[codes]', e.message)), 60000);
   setTimeout(() => buildIndexes().catch((e) => console.warn('[db] index build:', e.message)), 60000);
+  Daily.load().catch((e) => console.warn('[daily] load', e.message)).then(() => setInterval(() => Daily.tick().catch((e) => console.warn('[daily]', e.message)), 30000));
   setInterval(() => backfillShortCodes().catch((e) => console.warn('[codes]', e.message)), 15 * 60000);
   setInterval(() => {
     if (nudgeBusy) { return; } // the last sweep is still sending

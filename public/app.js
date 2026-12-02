@@ -1281,6 +1281,8 @@
     function start(m) {
       me = m;
       if (fromGame) { fromGame = false; api.event('qb_tree'); }
+      // opened from the morning message: counted, so the report can say how many came back with it
+      if (new URLSearchParams(location.search).get('from') === 'morning') { api.event('morning_open'); }
       I18N.set(m.user.lang);
       // a friend's link: straight in, in the tree's language (changeable with the chip)
       if (new URLSearchParams(location.search).get('make') === '1' && !m.tree) { I18N.set(m.user.lang); return createName(); }

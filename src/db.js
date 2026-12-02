@@ -118,6 +118,9 @@ ALTER TABLE broadcast_sends ADD COLUMN IF NOT EXISTS at TIMESTAMPTZ NOT NULL DEF
 ALTER TABLE broadcasts ADD COLUMN IF NOT EXISTS max INT NOT NULL DEFAULT 0;
 CREATE TABLE IF NOT EXISTS qb_games (id TEXT PRIMARY KEY, chat_id BIGINT NOT NULL, status TEXT NOT NULL DEFAULT 'live', state JSONB NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT now());
 CREATE INDEX IF NOT EXISTS qb_games_live ON qb_games (updated_at) WHERE status = 'live';
+-- the same counts per hour (Tashkent time), for "today against yesterday at this hour"; type 'users' holds the
+-- total number of players at the first count of each hour
+CREATE TABLE IF NOT EXISTS stat_hours (day DATE NOT NULL, hour SMALLINT NOT NULL, type TEXT NOT NULL, n BIGINT NOT NULL DEFAULT 0, PRIMARY KEY (day, hour, type));
 CREATE TABLE IF NOT EXISTS qb_groups (chat_id BIGINT PRIMARY KEY, title TEXT, lang TEXT, daily BOOLEAN NOT NULL DEFAULT FALSE, data JSONB NOT NULL DEFAULT '{}', updated_at TIMESTAMPTZ NOT NULL DEFAULT now());
 `;
 
