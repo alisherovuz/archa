@@ -166,4 +166,32 @@ function dbStats() {
   return out;
 }
 
-module.exports = { pool, migrate, q, dbStats };
+// Indexes on the big tables are built in the background, CONCURRENTLY, so answers keep being saved while they are
+// made (a plain CREATE INDEX on plays, 1.6 million rows, would hold every answer for seconds). One extra connection,
+// no time limit; an interrupted build leaves an invalid index, which is dropped and built again.
+const LATE_INDEXES = [
+  // the nudge sweep looks for games finished in the last two hours. Without this it walked the whole plays table
+  // (800 MB) once a minute and was cut off at the 15 s limit every time, holding a connection the whole while
+  ['plays_finished', 'CREATE INDEX CONCURRENTLY IF NOT EXISTS plays_finished ON plays (finished_at) WHERE finished_at IS NOT NULL']
+];
+const ready = new Set();
+async function buildIndexes() {
+  const { Client } = require('pg');
+  const c = new Client({ connectionString: process.env.DATABASE_URL, ssl: process.env.PGSSL === '1' ? { rejectUnauthorized: false } : undefined });
+  await c.connect();
+  try {
+    await c.query("SET statement_timeout = 0"); await c.query("SET lock_timeout = '10s'");
+    for (const [name, sql] of LATE_INDEXES) {
+      const st = (await c.query('SELECT i.indisvalid AS ok FROM pg_class x JOIN pg_index i ON i.indexrelid = x.oid WHERE x.relname = $1', [name])).rows[0];
+      if (st && st.ok) { ready.add(name); continue; }
+      if (st) { await c.query(`DROP INDEX CONCURRENTLY IF EXISTS ${name}`); }
+      const t0 = Date.now();
+      await c.query(sql);
+      ready.add(name);
+      console.log(`[db] index ${name} built in ${Math.round((Date.now() - t0) / 1000)} s`);
+    }
+  } finally { await c.end().catch(() => {}); }
+}
+const indexReady = (name) => ready.has(name);
+
+module.exports = { pool, migrate, q, dbStats, buildIndexes, indexReady };

@@ -21,7 +21,11 @@ const LETTERS = ['A', 'B', 'C', 'D'];
 //   lobbyMs 15'  a group is rarely online together within five minutes
 //   soonMs 30"   lobbies that waited two minutes started to an empty room: one game in five died with no answers
 //   growMs/soonMaxMs: someone joining during the countdown gets 10 more seconds, but the wait never passes a minute
-const DEF = { lobbyMs: 15 * 60000, soonMs: 30000, growMs: 10000, soonMaxMs: 60000, roundMs: 30000, graceMs: 3000, pauseMs: 6000, min: 2, max: 10, cap: 20, goal: 31, maxRounds: 12 };
+// After the evening of 2 December: 46% of two-player games died with nobody answering (6% with three or more).
+//   firstWaitMs 10'  the first question stays open until somebody taps, up to ten minutes: whoever opened the lobby
+//                    has often left the chat by the time a second person joins
+//   wakeMs 2'        after two silent minutes, one short message calls the players by name again
+const DEF = { lobbyMs: 15 * 60000, soonMs: 30000, growMs: 10000, soonMaxMs: 60000, roundMs: 30000, graceMs: 3000, pauseMs: 6000, firstWaitMs: 10 * 60000, wakeMs: 2 * 60000, min: 2, max: 10, cap: 20, goal: 31, maxRounds: 12 };
 
 function create(opts) {
   const tg = opts.tg, q = opts.q, stat = opts.stat || (() => {}), admins = opts.admins || new Set();
@@ -270,6 +274,7 @@ function create(opts) {
     const r = await api('sendMessage', Object.assign(to(g), { text: roundText(g, false), parse_mode: 'HTML', reply_markup: kbRound(g) }));
     if (!r.ok) { if (gone(r)) { forget(g); snapshot(g, 'cancelled'); return; } g.phase = 'pause'; g.due = now() + 5000; g.fail = (g.fail || 0) + 1; if (g.fail > 3) { forget(g); snapshot(g, 'cancelled'); } return; }
     g.fail = 0; g.msg = r.result.message_id; g.phase = 'round';
+    if (g.r === 0 && !g.waitFrom) { g.waitFrom = now(); }
     g.due = now() + C.roundMs; g.round.half = now() + Math.floor(C.roundMs / 2); // the clock starts when the message is really there
   }
   async function counter(g) {
@@ -281,14 +286,32 @@ function create(opts) {
     if (g.round.ans === null) { return; }
     if (active(g).every((p) => p.id === g.round.m || g.round.picks[p.id] !== undefined)) { g.due = Math.min(g.due, now() + C.graceMs); }
   }
+  const mentions = (g) => g.players.map((p) => `<a href="tg://user?id=${p.id}">${esc(p.name)}</a>`).join(', ');
   async function reveal(g) {
     if (g.phase !== 'round') { return; }
+    // the first question and not one tap yet: the room is empty, not the players asleep. Keep the question open
+    // (half a minute at a time, up to ten), call everyone by name once after two minutes, and count nobody as away
+    const rd0 = g.round;
+    if (g.r === 0 && rd0.ans === null && !Object.keys(rd0.picks).length && g.waitFrom && now() - g.waitFrom < C.firstWaitMs) {
+      if (!g.waited) { g.waited = true; stat('qb_wait'); }
+      g.due = now() + C.roundMs; rd0.half = 0;
+      if (!g.woke && now() - g.waitFrom >= C.wakeMs) {
+        g.woke = true;
+        const w = await api('sendMessage', Object.assign(to(g), { text: T(g.lang).wake(mentions(g)), parse_mode: 'HTML', reply_parameters: { message_id: g.msg, allow_sending_without_reply: true } }));
+        if (!w.ok && gone(w)) { forget(g); snapshot(g, 'cancelled'); return; } // removed from the group meanwhile
+      }
+      snapshot(g);
+      return;
+    }
+    if (g.waited && g.r === 0 && (rd0.ans !== null || Object.keys(rd0.picks).length)) { stat('qb_wait_ok'); } // somebody came after all
     g.phase = 'reveal'; // taps from here on are too late
     const t = T(g.lang), rd = g.round, mh = P(g, rd.m), qq = qText(rd.qid, g.lang, esc(mh.name));
     for (const p of g.players) { if (p.tapped) { p.away = 0; } else { p.away++; } }
     const lines = [t.roundHead(g.r + 1, g.rounds, esc(mh.name)), `<b>${qq.q}</b>`, ''];
     if (rd.ans === null) {
-      mh.away = 2; // skipped as mehmon until they tap something again
+      // skipped as mehmon until they tap something again. Not in a duel: there it ended the game on the spot,
+      // so one missed question gets a second chance (two in a row and they are away, like anyone else)
+      if (g.players.length >= 3) { mh.away = 2; }
       lines.push(t.noAnswer(esc(mh.name)));
     } else {
       lines.push(t.answer(esc(mh.name), `${LETTERS[rd.ans]}) ${esc(qq.o[rd.ans])}`));
@@ -672,6 +695,7 @@ function create(opts) {
       '<b>Games</b>',
       `lobbies: ${two('qb_lobby')} · started: ${two('qb_start')}${pct(v('qb_start', d0), v('qb_lobby', d0))} · finished: ${two('qb_finish')}${pct(v('qb_finish', d0), v('qb_start', d0))}`,
       `two-player games: ${two('qb_duel')} · started but nobody answered: ${two('qb_dead')}`,
+      `first question waited for players: ${two('qb_wait')} · got going after the wait: ${two('qb_wait_ok')}`,
       `lobbies nobody joined, or stopped: ${two('qb_cancel')}`,
       `joined a lobby: ${two('qb_join')} · joined mid-game: ${two('qb_late')}`,
       `players in started games: ${two('qb_players')} · answers tapped: ${two('qb_answer')}`,
