@@ -1674,6 +1674,10 @@ async function onUpdate(u) {
   const msg = u.message;
   if (msg && msg.successful_payment && msg.from) { return onPaid(msg); }
   if (!msg || !msg.text || !msg.from) { return; }
+  // Archa's own chat is private. In a group the only thing it does is the Qorbobo game (handled above), so everything else
+  // from a group stops here: where the bot was made an admin it is handed every message people write, and each one used to
+  // save its sender as an Archa user and try to answer with the private welcome (refused by Telegram: BUTTON_TYPE_INVALID).
+  if (msg.chat.type !== 'private') { return; }
   if (/^\/paysupport(@\w+)?$/.test(msg.text)) {
     const lg = (await q('SELECT lang FROM users WHERE id=$1', [msg.from.id])).rows[0];
     return tg.call('sendMessage', { chat_id: msg.chat.id, text: ct(lg ? lg.lang : 'uz').support });
@@ -1757,9 +1761,6 @@ async function onUpdate(u) {
     await tg.call('sendMessage', { chat_id: msg.chat.id, text: `Must-join is ON ✅ ${JOIN.title} (${JOIN.chat}).\nPeople must join it before making their own tree. Playing friends' trees stays open.\n/join off turns it off.` });
     return;
   }
-  // everything below answers with "open the app" buttons, which Telegram allows only in a private chat: in a group they
-  // fail with BUTTON_TYPE_INVALID and nobody sees anything. The only thing Archa does in groups is the Qorbobo game.
-  if (msg.chat.type !== 'private') { return; }
   const typed = /^\s*(\d{5,6})\s*$/.exec(msg.text) || /^\s*([A-Za-z0-9]{7})\s*$/.exec(msg.text);
   if (typed && !/^\//.test(msg.text)) {
     const tries = (codeTries.get(msg.from.id) || []).filter((x) => Date.now() - x < 3600000);
