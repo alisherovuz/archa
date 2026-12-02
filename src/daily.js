@@ -29,6 +29,63 @@ const pct = (a, b) => (b > 0 ? `${a >= b ? '+' : ''}${Math.round((a / b - 1) * 1
 const ratio = (a, b, d) => (b > 0 ? (a / b).toFixed(d === undefined ? 2 : d) : '-');
 const share = (a, b) => (b > 0 ? Math.round((a / b) * 100) + '%' : '-');
 
+// ── the tree recap: one message to every tree owner, about their whole tree, a bit cheeky ──
+// s = { n, night, top, topSc, low, lowSc, avg }, pick = a number that chooses among the tips, the same for one person
+const RECAP = {
+  uz: {
+    head: '🎄 archangning hisoboti keldi!',
+    played: (s) => `👥 ${s.n} ta do'sting o'ynadi` + (s.night && s.night < s.n ? ` (kechasi yana +${s.night} 🔥)` : ''),
+    top: (s) => `🏆 seni eng yaxshi biladi: ${s.top} (${s.topSc}/10)`,
+    low: (s) => `🙈 eng kam biladi: ${s.low} (${s.lowSc}/10)`,
+    avg: (s) => `📊 o'rtacha: ${s.avg}/10`,
+    one: (s) => `bitta sodiq do'sting bor ekan 🫡 ${s.top} ${s.topSc}/10 topdi. endi qolganlarini ham chaqir!`,
+    verdict: ["sen juda sirli odamsan 🕵️ yoki do'stlaring soxta 😅", "hmm 🤔 do'stlaring seni yarim-yorti bilishadi", "yomon emas 😎 lekin hali ochilmagan sirlaring bor ekan", "do'stlaring seni juda zo'r bilishadi 🔥 shunday do'stlarni asra!"],
+    tipLow: (s) => `💡 maslahat: ${s.low} bilan bir choy ichib, yaxshilab gaplashib ol 😂`,
+    tips: ["💡 maslahat: telefonni bir chetga qo'yib, do'stlaring bilan ko'proq vaqt o'tkaz 🫶", "💡 maslahat: 10/10 topganlarni qadrla, soxtalaridan uzoqroq yur 😂", "💡 maslahat: shu hafta eng yaqin do'stingga \"rahmat\" deb yoz, xursand bo'ladi 🥹", "💡 maslahat: hali o'ynamaganlarga ham tashla, kim seni rostdan bilishini ko'rasan 👀"],
+    empty: "🎄 archang hali bo'm-bo'sh turibdi 🥲\n\nbirinchi bo'lib kim o'ynar ekan? havolani 2-3 ta do'stingga tashla, kim seni rostdan yaxshi bilishini bilib olasan ;)",
+    btn: '🎄 Archamni ochish'
+  },
+  ru: {
+    head: '🎄 отчёт по твоей ёлке готов!',
+    played: (s) => `👥 твою ёлку прошли друзья: ${s.n}` + (s.night && s.night < s.n ? ` (за ночь ещё +${s.night} 🔥)` : ''),
+    top: (s) => `🏆 лучше всех тебя знает: ${s.top} (${s.topSc}/10)`,
+    low: (s) => `🙈 хуже всех: ${s.low} (${s.lowSc}/10)`,
+    avg: (s) => `📊 в среднем: ${s.avg}/10`,
+    one: (s) => `у тебя один верный друг 🫡 ${s.top} угадал ${s.topSc}/10. зови остальных!`,
+    verdict: ['ты очень загадочный человек 🕵️ или друзья ненастоящие 😅', 'хмм 🤔 друзья знают тебя наполовину', 'неплохо 😎 но у тебя ещё есть секреты', 'друзья знают тебя отлично 🔥 береги таких!'],
+    tipLow: (s) => `💡 совет: выпей чаю с ${s.low} и поговорите по душам 😂`,
+    tips: ['💡 совет: отложи телефон и проведи больше времени с друзьями 🫶', '💡 совет: цени тех, кто угадал 10/10, а от фейковых держись подальше 😂', '💡 совет: напиши лучшему другу «спасибо» на этой неделе, ему будет приятно 🥹', '💡 совет: отправь ёлку тем, кто ещё не прошёл, и узнаешь, кто тебя правда знает 👀'],
+    empty: '🎄 твоя ёлка пока пустая 🥲\n\nкто пройдёт её первым? отправь ссылку 2-3 друзьям и узнай, кто тебя правда знает ;)',
+    btn: '🎄 Открыть мою ёлку'
+  },
+  en: {
+    head: '🎄 your tree report is here!',
+    played: (s) => `👥 ${s.n === 1 ? '1 friend' : s.n + ' friends'} played your tree` + (s.night && s.night < s.n ? ` (+${s.night} overnight 🔥)` : ''),
+    top: (s) => `🏆 knows you best: ${s.top} (${s.topSc}/10)`,
+    low: (s) => `🙈 knows you least: ${s.low} (${s.lowSc}/10)`,
+    avg: (s) => `📊 average: ${s.avg}/10`,
+    one: (s) => `one loyal friend so far 🫡 ${s.top} got ${s.topSc}/10. now call the rest!`,
+    verdict: ['you are a total mystery 🕵️ or your friends are fake 😅', 'hmm 🤔 your friends know you about halfway', 'not bad 😎 but you still have some secrets', 'your friends know you really well 🔥 keep them close!'],
+    tipLow: (s) => `💡 tip: grab a tea with ${s.low} and have a real talk 😂`,
+    tips: ['💡 tip: put the phone down and spend more time with your friends 🫶', '💡 tip: value the ones who got 10/10, stay away from the fake ones 😂', '💡 tip: text your closest friend "thank you" this week, it will make their day 🥹', '💡 tip: send your tree to the ones who have not played yet, see who really knows you 👀'],
+    empty: '🎄 your tree is still empty 🥲\n\nwho plays it first? send the link to 2 or 3 friends and find out who really knows you ;)',
+    btn: '🎄 Open my tree'
+  }
+};
+function recapText(lang, s, pick) {
+  const t = RECAP[lang] || RECAP.uz;
+  if (!s || !s.n) { return t.empty; }
+  if (s.n === 1) { return [t.head, '', t.played(s), '', t.one(s)].join('\n'); }
+  const lines = [t.head, '', t.played(s), t.top(s)];
+  const showLow = s.n >= 3 && s.low && s.lowSc < s.topSc && s.lowSc <= 6; // 8/10 is no reason to tease anyone
+  if (showLow) { lines.push(t.low(s)); }
+  lines.push(t.avg(s), '');
+  const a = Number(s.avg);
+  lines.push(t.verdict[a >= 8 ? 3 : a >= 6 ? 2 : a >= 4 ? 1 : 0]);
+  lines.push('', showLow && s.lowSc <= 3 ? t.tipLow(s) : t.tips[pick % t.tips.length]);
+  return lines.join('\n');
+}
+
 function tashNow(at) {
   const d = new Date(at + 5 * 3600000);
   return { day: d.toISOString().slice(0, 10), hour: d.getUTCHours(), min: d.getUTCMinutes() };
@@ -51,21 +108,24 @@ function create(opts) {
   let run = null; // { day, from, cut, last, sent, fail, total, done }
   let reportDay = '';
   let running = false;
+  let recap = null; // { at, last, sent, fail, done, stopped }: the one-off tree recap to every owner
+  let recapRunning = false;
 
   const save = (key, v) => q('INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value', [key, JSON.stringify(v)]);
   async function load() {
-    for (const r of (await q("SELECT key, value FROM settings WHERE key IN ('morning', 'morning_run', 'report_day')")).rows) {
+    for (const r of (await q("SELECT key, value FROM settings WHERE key IN ('morning', 'morning_run', 'report_day', 'recap_run')")).rows) {
       try {
         if (r.key === 'morning') { cfg = Object.assign(cfg, JSON.parse(r.value)); }
         if (r.key === 'morning_run') { run = JSON.parse(r.value); }
         if (r.key === 'report_day') { reportDay = JSON.parse(r.value); }
+        if (r.key === 'recap_run') { recap = JSON.parse(r.value); }
       } catch (e) { /* a broken setting is ignored */ }
     }
   }
 
   // ── the day in numbers ──
   const TYPES = ['new_user', 'tree_create', 'play_start', 'play_finish', 'share', 'copy_link', 'story', 'insta', 'bot_start', 'web_to_tg',
-    'join_gate', 'join_ok', 'igf_tap', 'igf_done', 'qb_start', 'qb_finish', 'morning_sent', 'morning_open'];
+    'join_gate', 'join_ok', 'igf_tap', 'igf_done', 'qb_start', 'qb_finish', 'morning_sent', 'morning_open', 'recap_sent', 'recap_open'];
   async function report() {
     const t = tashNow(now()), y = dayBefore(t.day), frac = t.min / 60;
     const days = (await q('SELECT day::text AS day, type, n FROM stat_days WHERE day >= $1::date AND type = ANY($2)', [y, TYPES])).rows;
@@ -118,6 +178,8 @@ function create(opts) {
     if (igT) { leaks.push(`· Instagram follow: tapped ${fmt(igT)}, came back ${fmt(igD)}, <b>${fmt(Math.max(0, igT - igD))} lost</b>`); }
     if (leaks.length) { lines.push('', '<b>Lost before making a tree</b>', ...leaks); }
 
+    const rs = D(t.day, 'recap_sent'), ro = D(t.day, 'recap_open');
+    if (rs) { lines.push('', `🎄 Tree recap: sent ${fmt(rs)}, opened ${fmt(ro)} (${share(ro, rs)})`); }
     const ms = D(t.day, 'morning_sent'), mo = D(t.day, 'morning_open');
     if (ms) { lines.push('', `🌅 Morning message: sent ${fmt(ms)}, opened ${fmt(mo)} (${share(mo, ms)})`); }
     const qs = D(t.day, 'qb_start'), qf = D(t.day, 'qb_finish');
@@ -198,6 +260,79 @@ function create(opts) {
     } finally { running = false; }
   }
 
+  // ── the tree recap: every tree owner, once, about their whole tree ──
+  /** The next owners after `after`, by id: one tree each (their newest), with their language, only those we may message. */
+  async function owners(after, size) {
+    const page = (await q(`SELECT DISTINCT ON (t.owner_id) t.owner_id, t.id AS tree_id, t.code FROM trees t
+        WHERE t.owner_id > $1 AND t.deleted_at IS NULL ORDER BY t.owner_id, t.id DESC LIMIT $2`, [after, size])).rows;
+    if (!page.length) { return { page, list: [] }; }
+    const us = new Map((await q('SELECT id, lang FROM users WHERE id = ANY($1::bigint[]) AND can_notify', [page.map((o) => o.owner_id)])).rows.map((u) => [String(u.id), u.lang]));
+    return { page, list: page.filter((o) => us.has(String(o.owner_id))).map((o) => Object.assign(o, { lang: us.get(String(o.owner_id)) })) };
+  }
+  /** Each tree's numbers: friends who finished, the best and the weakest, the average, and how many played since midnight. */
+  async function treeStats(ids, since) {
+    const rows = ids.length ? (await q(`SELECT tree_id, count(*)::int AS n, round(avg(score)::numeric, 1)::float AS avg,
+        (array_agg(name ORDER BY score DESC, finished_at ASC))[1] AS top, max(score)::int AS top_sc,
+        (array_agg(name ORDER BY score ASC, finished_at DESC))[1] AS low, min(score)::int AS low_sc,
+        (count(*) FILTER (WHERE finished_at >= $2))::int AS night
+      FROM plays WHERE tree_id = ANY($1::int[]) AND finished_at IS NOT NULL GROUP BY tree_id`, [ids, since])).rows : [];
+    const nm = (x) => String(x || '').trim().slice(0, 32) || '?';
+    return new Map(rows.map((r) => [Number(r.tree_id), { n: r.n, night: r.night, top: nm(r.top), topSc: r.top_sc, low: nm(r.low), lowSc: r.low_sc,
+      avg: Number(r.avg) % 1 ? Number(r.avg).toFixed(1) : String(Math.round(Number(r.avg))) }]));
+  }
+  function recapMessage(o) {
+    const lang = RECAP[o.lang] ? o.lang : 'uz', t = RECAP[lang], st = o.s;
+    let text = recapText(lang, st, Number(o.owner_id) % 997);
+    const rows = [[{ text: t.btn, web_app: { url: `${appUrl()}/?t=${o.code}&from=recap` } }]];
+    if (st && st.n) { // the news and the game are for people whose friends play; an empty tree first needs its link sent
+      const news = (cfg.news || {})[lang];
+      if (news) { text += `\n\n✨ ${news}`; }
+      const b = extra(lang); if (b) { rows.push([b]); }
+    }
+    return { chat_id: Number(o.owner_id), text, disable_web_page_preview: true, reply_markup: { inline_keyboard: rows } };
+  }
+  async function sendRecap(r) {
+    if (recapRunning) { return; }
+    recapRunning = true;
+    try {
+      const since = midnight(tashNow(now()).day).toISOString();
+      let cursor = r.last, queue = [], pauseUntil = 0;
+      while (!r.stopped) {
+        if (!queue.length) {
+          r.last = Math.max(r.last, cursor); // everyone up to the end of the last page is done or skipped
+          const { page, list } = await owners(cursor, 200);
+          if (!page.length) { break; }
+          cursor = Number(page[page.length - 1].owner_id);
+          const st = await treeStats(list.map((o) => o.tree_id), since);
+          for (const o of list) { o.s = st.get(Number(o.tree_id)) || null; }
+          queue = list;
+          if (!queue.length) { continue; }
+        }
+        if (pauseUntil > now()) { await sleep(pauseUntil - now()); }
+        const wave = queue.splice(0, rate()), t0 = now();
+        const res = await Promise.all(wave.map((o) => tg.call('sendMessage', recapMessage(o)).catch((e) => ({ ok: false, description: e.message }))));
+        const again = [], gone = [];
+        res.forEach((x, k) => {
+          const o = wave[k];
+          if (x.error_code === 429) { again.push(o); pauseUntil = Math.max(pauseUntil, now() + ((x.parameters && x.parameters.retry_after) || 5) * 1000 + 500); return; }
+          if (x.ok) { r.sent++; stat('recap_sent'); } else { r.fail++; if (/blocked|deactivated|chat not found/i.test(x.description || '')) { gone.push(Number(o.owner_id)); } }
+        });
+        queue.unshift(...again);
+        const pending = queue.length ? Number(queue[0].owner_id) : cursor + 1;
+        const safe = wave.filter((o) => !again.includes(o)).map((o) => Number(o.owner_id)).filter((id) => id < pending);
+        if (safe.length) { r.last = Math.max(r.last, ...safe); }
+        if (gone.length) { await q('UPDATE users SET can_notify=FALSE WHERE id = ANY($1::bigint[])', [gone]).catch(() => {}); }
+        await save('recap_run', r).catch(() => {});
+        const wait = 1000 - (now() - t0);
+        if (wait > 0) { await sleep(wait); }
+      }
+      if (!r.stopped) {
+        r.done = true; await save('recap_run', r);
+        await toAdmins(`🎄 Tree recap sent: ${fmt(r.sent)} owners${r.fail ? ` · ${fmt(r.fail)} could not be reached` : ''}.\nOpens are counted in /today.`);
+      }
+    } finally { recapRunning = false; }
+  }
+
   /** Called every half minute: the nightly report, the morning message, and picking up a morning run after a restart. */
   async function tick() {
     const at = now(), t = tashNow(at);
@@ -205,6 +340,11 @@ function create(opts) {
       reportDay = t.day; await save('report_day', t.day);
       await toAdmins(await report());
     }
+    if (recap && !recap.done && !recap.stopped && at >= Date.parse(recap.at) && !recapRunning && ready()) {
+      sendRecap(recap).catch((e) => console.warn('[recap]', e.message)); // also picks a recap up again after a restart
+    }
+    // on the recap's day it is the morning message: nobody gets two
+    if (recap && !recap.stopped && tashNow(Date.parse(recap.at)).day === t.day) { return; }
     if (!cfg.on || running || !ready()) { return; }
     const hm = String(t.hour).padStart(2, '0') + ':' + String(t.min).padStart(2, '0');
     if (run && run.day === t.day) {
@@ -217,10 +357,75 @@ function create(opts) {
     send(run).catch((e) => console.warn('[morning]', e.message));
   }
 
+  /** /recap: the one-off tree recap to every owner. */
+  async function recapCommand(msg, arg) {
+    const chat = msg.chat.id, say = (text) => tg.call('sendMessage', { chat_id: chat, text, parse_mode: 'HTML', disable_web_page_preview: true });
+    const low = arg.toLowerCase();
+    if (low === 'test') {
+      const own = (await q('SELECT t.id AS tree_id, t.code, u.lang FROM trees t JOIN users u ON u.id = t.owner_id WHERE t.owner_id=$1 AND t.deleted_at IS NULL ORDER BY t.id DESC LIMIT 1', [msg.from.id])).rows[0];
+      const base = { owner_id: msg.from.id, code: own ? own.code : 'demo' };
+      const mine = own ? (await treeStats([own.tree_id], midnight(tashNow(now()).day).toISOString())).get(Number(own.tree_id)) || null : null;
+      const samples = [
+        ['your own tree', mine],
+        ['many friends, one weak', { n: 18, night: 5, top: 'Aziz', topSc: 10, low: 'Jasur', lowSc: 3, avg: '7.2' }],
+        ['low average', { n: 6, night: 0, top: 'Madina', topSc: 6, low: 'Sardor', lowSc: 2, avg: '3.8' }],
+        ['one friend', { n: 1, night: 1, top: 'Dilnoza', topSc: 9, low: 'Dilnoza', lowSc: 9, avg: '9' }],
+        ['empty tree', null]];
+      for (const lang of ['uz', 'ru', 'en']) {
+        for (const [label, st] of samples) {
+          if (lang !== 'uz' && label !== 'your own tree' && label !== 'many friends, one weak') { continue; }
+          const m = recapMessage(Object.assign({}, base, { lang, s: st }));
+          m.text = `[test · ${lang} · ${label}]\n\n` + m.text; m.chat_id = chat;
+          await tg.call('sendMessage', m);
+        }
+      }
+      return true;
+    }
+    if (low === 'stop') {
+      if (!recap || recap.done) { await say('No recap is sending.'); return true; }
+      recap.stopped = true; await save('recap_run', recap);
+      await say(`Stopped. ${fmt(recap.sent)} sent so far. /recap now starts again from where it stopped.`); return true;
+    }
+    let at = null;
+    if (low === 'now') { at = now(); }
+    else if (/^\d{1,2}:\d{2}$/.test(arg)) {
+      const [h, mi] = arg.split(':').map(Number);
+      if (h > 23 || mi > 59) { await say('Write the time like /recap 08:00'); return true; }
+      const t = tashNow(now()); at = midnight(t.day).getTime() + (h * 60 + mi) * 60000;
+      if (at <= now()) { at += 86400000; } // already past today: tomorrow
+    } else if (arg) { await say('I did not get that. Send /recap to see what it does.'); return true; }
+    if (at !== null) {
+      if (recapRunning) { await say('A recap is sending right now. /recap stop first.'); return true; }
+      // /recap now after a stop carries on from where it stopped; anything else starts over
+      const resume = low === 'now' && recap && recap.stopped && !recap.done;
+      recap = resume ? Object.assign(recap, { at: new Date(at).toISOString(), stopped: false })
+        : { at: new Date(at).toISOString(), last: 0, sent: 0, fail: 0, done: false, stopped: false };
+      await save('recap_run', recap);
+    }
+    const when = recap ? (() => { const t = tashNow(Date.parse(recap.at)); return `${t.day} ${String(t.hour).padStart(2, '0')}:${String(t.min).padStart(2, '0')}`; })() : '';
+    await say([
+      '🎄 <b>Tree recap</b> · one message to every tree owner, once: how many friends played, who knows them best and least, the average, a cheeky verdict and a tip. Owners of an empty tree get a push to send their link.',
+      '',
+      !recap ? 'Not planned yet.'
+        : recap.done ? `Done (${when}): ${fmt(recap.sent)} sent${recap.fail ? `, ${fmt(recap.fail)} not reached` : ''}.`
+          : recap.stopped ? `Stopped: ${fmt(recap.sent)} sent so far.`
+            : at !== null || Date.parse(recap.at) > now() ? `Planned for ${when} Tashkent time. That day the morning message is skipped, so nobody gets two.`
+              : `Sending: ${fmt(recap.sent)} so far${recap.fail ? `, ${fmt(recap.fail)} not reached` : ''}.`,
+      '',
+      '/recap test · see it yourself (your own tree and examples)',
+      '/recap 08:00 · plan it (today, or tomorrow if that time has passed)',
+      '/recap now · start now',
+      '/recap stop'
+    ].join('\n'));
+    return true;
+  }
+
   /** Admin commands in the private chat. Returns true when the message was one of them. */
   async function command(msg) {
     const chat = msg.chat.id, say = (text) => tg.call('sendMessage', { chat_id: chat, text, parse_mode: 'HTML', disable_web_page_preview: true });
     if (/^\/today(@\w+)?$/.test(msg.text)) { await say(await report().catch((e) => 'Could not count right now: ' + e.message)); return true; }
+    const rc = /^\/recap(?:@\w+)?(?:\s+([\s\S]*))?$/.exec(msg.text);
+    if (rc) { return recapCommand(msg, (rc[1] || '').trim()); }
     const m = /^\/morning(?:@\w+)?(?:\s+([\s\S]*))?$/.exec(msg.text);
     if (!m) { return false; }
     const arg = (m[1] || '').trim(), low = arg.toLowerCase();
@@ -258,7 +463,7 @@ function create(opts) {
     return true;
   }
 
-  return { load, tick, report, command, _overnight: overnight, _state: () => ({ cfg, run, reportDay, running }) };
+  return { load, tick, report, command, _overnight: overnight, _state: () => ({ cfg, run, reportDay, running, recap, recapRunning }) };
 }
 
-module.exports = { create, TEXT };
+module.exports = { create, TEXT, RECAP, recapText };
