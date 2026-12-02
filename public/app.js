@@ -203,7 +203,7 @@
   }
   function joinSheet(r, next) {
     var m = document.createElement('div'); m.className = 'modal';
-    m.innerHTML = '<div class="sheet"><div class="big-ball">📢</div><h2>' + t('join.title') + '</h2><p class="sub">' + t('join.sub', { ch: '<b>' + esc(r.channel || '') + '</b>' }) + '</p>' +
+    m.innerHTML = '<div class="sheet"><div class="big-ball">📢</div><h2>' + t('join.title') + '</h2><p class="sub" id="jnsub">' + t('join.sub', { ch: '<b>' + esc(r.channel || '') + '</b>' }) + '</p>' +
       '<button class="btn" id="jn1">' + t('join.open') + '</button><div style="height:12px"></div>' +
       '<button class="btn green" id="jn2">' + t('join.done') + '</button>' +
       '<button class="link" id="jn3">' + t('fresh.later') + '</button></div>';
@@ -211,7 +211,13 @@
     $('#jn1', m).onclick = function () { S.tap(); if (tg && /^https:\/\/t\.me\//.test(r.url)) { tg.openTelegramLink(r.url); } else if (r.url) { window.open(r.url, '_blank'); } };
     $('#jn2', m).onclick = function () {
       var b = this; b.disabled = true;
-      api.join().then(function (x) { b.disabled = false; if (x.ok) { m.remove(); haptic('ok'); next(); } else { haptic('error'); toast(t('join.notyet')); } }).catch(function () { m.remove(); next(); });
+      api.join().then(function (x) {
+        b.disabled = false;
+        if (x.ok) { m.remove(); haptic('ok'); next(); return; }
+        // joined that one, and there is one more channel: the same sheet now shows the next one
+        if (x.url && x.url !== r.url) { r = x; haptic('ok'); $('#jnsub', m).innerHTML = t('join.sub', { ch: '<b>' + esc(r.channel || '') + '</b>' }); return; }
+        haptic('error'); toast(t('join.notyet'));
+      }).catch(function () { m.remove(); next(); });
     };
     $('#jn3', m).onclick = function () { m.remove(); };
   }
@@ -1281,6 +1287,8 @@
     function start(m) {
       me = m;
       if (fromGame) { fromGame = false; api.event('qb_tree'); }
+      // opened from the morning message: counted, so the report can say how many came back with it
+      if (new URLSearchParams(location.search).get('from') === 'morning') { api.event('morning_open'); }
       I18N.set(m.user.lang);
       // a friend's link: straight in, in the tree's language (changeable with the chip)
       if (new URLSearchParams(location.search).get('make') === '1' && !m.tree) { I18N.set(m.user.lang); return createName(); }

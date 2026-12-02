@@ -221,30 +221,56 @@ async function auth(req) {
 let eventBuf = [];
 // daily counts per event type, kept in a tiny table: /stats reads these instead of counting the huge events table
 const statDelta = new Map();
+// the growth numbers are also kept per hour, so the daily report can compare today with yesterday at the same time
+const HOURLY = new Set(['new_user', 'tree_create', 'play_start', 'play_finish', 'share', 'copy_link', 'story', 'insta', 'bot_start', 'web_to_tg', 'join_gate', 'join_ok', 'igf_tap', 'igf_done', 'qb_start', 'qb_finish', 'morning_sent', 'morning_open']);
+const hourDelta = new Map();
+function bump(type, n) {
+  statDelta.set(type, (statDelta.get(type) || 0) + (n || 1));
+  if (HOURLY.has(type)) { hourDelta.set(type, (hourDelta.get(type) || 0) + (n || 1)); }
+}
+/** Tashkent date and hour, e.g. { day: '2026-12-02', hour: 21, min: 40 } */
+function tashNow(at) {
+  const d = new Date((at || Date.now()) + 5 * 3600000);
+  return { day: d.toISOString().slice(0, 10), hour: d.getUTCHours(), min: d.getUTCMinutes() };
+}
 async function flushStats() {
-  if (!statDelta.size) { return; }
+  if (!statDelta.size && !hourDelta.size) { return; }
   const rows = [...statDelta]; statDelta.clear();
-  const day = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Tashkent' });
-  await q(`INSERT INTO stat_days (day, type, n) SELECT $1::date, x->>0, (x->>1)::int FROM jsonb_array_elements($2::jsonb) x
-           ON CONFLICT (day, type) DO UPDATE SET n = stat_days.n + EXCLUDED.n`, [day, JSON.stringify(rows)])
-    .catch((e) => { console.warn('[stats]', e.message); for (const [k, v] of rows) { statDelta.set(k, (statDelta.get(k) || 0) + v); } });
+  const hrows = [...hourDelta]; hourDelta.clear();
+  const now = tashNow();
+  if (rows.length) {
+    await q(`INSERT INTO stat_days (day, type, n) SELECT $1::date, x->>0, (x->>1)::int FROM jsonb_array_elements($2::jsonb) x
+             ON CONFLICT (day, type) DO UPDATE SET n = stat_days.n + EXCLUDED.n`, [now.day, JSON.stringify(rows)])
+      .catch((e) => { console.warn('[stats]', e.message); for (const [k, v] of rows) { statDelta.set(k, (statDelta.get(k) || 0) + v); } });
+  }
+  if (hrows.length) {
+    await q(`INSERT INTO stat_hours (day, hour, type, n) SELECT $1::date, $2, x->>0, (x->>1)::bigint FROM jsonb_array_elements($3::jsonb) x
+             ON CONFLICT (day, hour, type) DO UPDATE SET n = stat_hours.n + EXCLUDED.n`, [now.day, now.hour, JSON.stringify(hrows)])
+      .catch((e) => { console.warn('[stats]', e.message); for (const [k, v] of hrows) { hourDelta.set(k, (hourDelta.get(k) || 0) + v); } });
+  }
 }
 setInterval(() => { flushStats(); }, 30000).unref();
 // Counted every day in stat_days, but not kept as rows: these four were about two thirds of the activity log
 // (3 million rows a day) and every one of them can be read from the plays table. The log is for the rarer things.
-const COUNT_ONLY = new Set(['tree_view', 'play_start', 'play_resume', 'play_finish', 'qb_tree']);
+const COUNT_ONLY = new Set(['tree_view', 'play_start', 'play_resume', 'play_finish', 'qb_tree', 'morning_open']);
 function log(user, type, tree, data) {
-  if (COUNT_ONLY.has(type)) { statDelta.set(type, (statDelta.get(type) || 0) + 1); return; }
+  if (COUNT_ONLY.has(type)) { bump(type); return; }
   // Postgres refuses half an emoji (a lone surrogate, e.g. a name cut mid-emoji) and \u0000 inside json:
   // clean every string first, so a batch never fails
   const fix = (v) => (typeof v === 'string' ? v.toWellFormed().replace(/\u0000/g, '') : v);
   eventBuf.push([user ? user.id : null, user ? fix(user.name) : null, type, tree || null, data ? JSON.stringify(data, (k, v) => fix(v)) : null]);
-  statDelta.set(type, (statDelta.get(type) || 0) + 1);
+  bump(type);
   if (eventBuf.length > 5000) { eventBuf.splice(0, eventBuf.length - 5000); }
 }
 // Qorbobo, the group game: its own module, given only what it needs, so it can move to its own bot later
 const QB = require('./qorbobo').create({ tg, q, admins: ADMIN_IDS, langOf, botName: () => BOT_USERNAME, appLink: () => deepLink('qorbobo'), // the game's own way into the app, so arrivals from the game can be counted onMode: () => privateCommands(),
-  stat: (type, n) => statDelta.set(type, (statDelta.get(type) || 0) + (n || 1)) });
+  stat: (type, n) => bump(type, n) });
+// the day in numbers (/today, and by itself at 23:58) and the morning message to owners whose tree was played overnight
+// paid partner channels: the gate sends players there through the bot's own invite link and counts them fairly
+const Partners = require('./partners').create({ q, tg, botId: () => BOT_ID, stat: (type, n) => bump(type, n), admins: ADMIN_IDS });
+const Daily = require('./daily').create({ q, tg, admins: ADMIN_IDS, stat: (type, n) => bump(type, n), appUrl: () => APP_URL,
+  busy: () => QB.liveCount() > 0, rate: Number(process.env.BCAST_RATE || 20), ready: () => indexReady('plays_finished'),
+  users: () => (pubStats ? pubStats.users : 0) });
 async function flushEvents() {
   if (!eventBuf.length) { return; }
   const batch = eventBuf.splice(0, 500), vals = [], params = [];
@@ -439,18 +465,35 @@ function paceFrom(row) {
   }
   if (!pacePrev || now - pacePrev.at >= 10000) { pacePrev = { users: row.users, insta: row.insta, at: now }; }
 }
+// The landing and the app show only players and players from Instagram: one pass over users each minute (it used to
+// be three passes over users plus full counts of trees and plays). Trees and games, which no page shows any more,
+// are counted every 15 minutes for the stats answer.
+let bigAt = 0, bigTotals = { trees: 0, games: 0 };
 function refreshPub() {
   if (pubBusy || Date.now() - pubAt < PUB_EVERY - 1000) { return pubBusy; }
-  pubBusy = q(`SELECT (SELECT count(*) FROM users)::int AS users, (SELECT count(*) FROM trees WHERE deleted_at IS NULL)::int AS trees,
-             (SELECT count(*) FROM plays WHERE finished_at IS NOT NULL)::int AS games,
-             (SELECT count(*) FROM users WHERE id < 0)::int AS web,
-             -- "from Instagram" on the landing page: everyone who plays on the website (Instagram's own browser and phone or
-             -- computer browsers), not counting those who opened the site from inside Telegram
-             (SELECT count(*) FROM users WHERE id < 0 AND (via IS NULL OR via NOT LIKE 'telegram%'))::int AS insta`)
-    .then((r) => { pubStats = r.rows[0]; pubAt = Date.now(); paceFrom(pubStats); millionCheck(pubStats.users); try { buildLanding(pubStats); } catch (e) { console.warn('[landing]', e.message); } },
-      () => { pubAt = Date.now() - 15 * 1000; })
+  const big = Date.now() - bigAt > 15 * 60000;
+  pubBusy = Promise.all([
+    q(`SELECT count(*)::int AS users, (count(*) FILTER (WHERE id < 0))::int AS web,
+              -- "from Instagram" on the landing page: everyone who plays on the website (Instagram's own browser and phone or
+              -- computer browsers), not counting those who opened the site from inside Telegram
+              (count(*) FILTER (WHERE id < 0 AND (via IS NULL OR via NOT LIKE 'telegram%')))::int AS insta FROM users`),
+    big ? q(`SELECT (SELECT count(*) FROM trees WHERE deleted_at IS NULL)::int AS trees, (SELECT count(*) FROM plays WHERE finished_at IS NOT NULL)::int AS games`)
+      .then((r) => { bigTotals = r.rows[0]; bigAt = Date.now(); }, () => {}) : null
+  ]).then(([r]) => {
+    pubStats = Object.assign({}, r.rows[0], bigTotals); pubAt = Date.now();
+    paceFrom(pubStats); millionCheck(pubStats.users); snapUsers(pubStats.users);
+    try { buildLanding(pubStats); } catch (e) { console.warn('[landing]', e.message); }
+  }, () => { pubAt = Date.now() - 15 * 1000; })
     .finally(() => { pubBusy = null; });
   return pubBusy;
+}
+// the number of players at the first count of every hour: "players today" and "yesterday by this time" come from these
+let snapHour = '';
+function snapUsers(n) {
+  const t = tashNow(), key = t.day + ' ' + t.hour;
+  if (key === snapHour || !n) { return; }
+  q(`INSERT INTO stat_hours (day, hour, type, n) VALUES ($1, $2, 'users', $3) ON CONFLICT (day, hour, type) DO NOTHING`, [t.day, t.hour, n])
+    .then(() => { snapHour = key; }, () => {});
 }
 buildLanding({}); // until the first count (a few seconds after start): dashes, never zeros
 setTimeout(refreshPub, 3000).unref();
@@ -532,7 +575,7 @@ route('POST', '/api/me', async (req) => {
   // a tree link: send the tree along, so the phone doesn't have to ask a second time
   const open = start && start !== 'qorbobo' ? await treeView(me, start).catch(() => null) : null; // 'qorbobo' is the game's link into the app, not a tree
   return { __cookie: me.web ? `archa_in=1; Path=/; Max-Age=${365 * 86400}; Secure; SameSite=Lax` : undefined,
-    user: { id: me.id, name: me.name, lang: u.lang, langSet: u.lang_set, canNotify: u.can_notify, web: !!me.web }, tree: t ? t.code : null, bot: BOT_USERNAME, qb: QB.isOpen(me.id), link: me.web ? SHARE_URL : deepLink(), open, joinGate: !!JOIN && !me.web };
+    user: { id: me.id, name: me.name, lang: u.lang, langSet: u.lang_set, canNotify: u.can_notify, web: !!me.web }, tree: t ? t.code : null, bot: BOT_USERNAME, qb: QB.isOpen(me.id), link: me.web ? SHARE_URL : deepLink(), open, joinGate: gateOn() && !me.web };
 });
 
 route('POST', '/api/lang', async (req) => {
@@ -559,7 +602,14 @@ let JOIN = null; // { chat: '@name', title, url }
 let IGF = null; // Instagram username website players are asked to follow before making a tree (admin /igfollow)
 const joinedUntil = new Map(); // userId → time we trust "is a member" until
 const gated = new Set();       // users who saw the gate, to count who joined because of it
+// the admin's own channel first, then any paid partner channel (src/partners.js), one at a time
 async function joinCheck(me) {
+  const r = await ownJoinCheck(me);
+  if (!r.ok || me.web) { return r; }
+  return (await Partners.gate(me.id).catch(() => null)) || r;
+}
+const gateOn = () => !!JOIN || Partners.active();
+async function ownJoinCheck(me) {
   const j = JOIN; // the admin can switch the gate off while we wait for Telegram, so keep our own copy
   if (!j || me.web) { return { ok: true }; }
   if ((joinedUntil.get(me.id) || 0) > Date.now()) { return { ok: true }; }
@@ -651,7 +701,7 @@ route('POST', '/api/trees/:code/start', async (req, m) => {
   const t = await getTree(m.code);
   if (Number(t.owner_id) === me.id) { throw new HttpError(403, 'this is your own tree'); }
   // must-join: the first game is free; a second friend's tree needs the channel
-  if (JOIN) {
+  if (gateOn()) {
     const g = (await q(`SELECT EXISTS (SELECT 1 FROM plays WHERE tree_id=$1 AND user_id=$2) AS here,
                                EXISTS (SELECT 1 FROM plays WHERE user_id=$2 AND finished_at IS NOT NULL) AS played`, [t.id, me.id])).rows[0];
     if (!g.here && g.played && !(await joinCheck(me)).ok) { throw new HttpError(428, 'join the channel first'); }
@@ -687,7 +737,7 @@ function revealOf(t, p) {
 /** The friend looks at the owner's answers. After this, no retry. */
 route('POST', '/api/trees/:code/reveal', async (req, m) => {
   const me = await auth(req);
-  if (JOIN && !(await joinCheck(me)).ok) { throw new HttpError(428, 'join the channel first'); }
+  if (gateOn() && !(await joinCheck(me)).ok) { throw new HttpError(428, 'join the channel first'); }
   const t = await getTree(m.code);
   const p = (await q('UPDATE plays SET revealed=TRUE WHERE tree_id=$1 AND user_id=$2 AND finished_at IS NOT NULL RETURNING answers, qorder', [t.id, me.id])).rows[0];
   if (!p) { throw new HttpError(409, 'finish first'); }
@@ -698,7 +748,7 @@ route('POST', '/api/trees/:code/reveal', async (req, m) => {
 /** One more go: same questions in a new order, score starts from zero, the wish stays. */
 route('POST', '/api/trees/:code/retry', async (req, m) => {
   const me = await auth(req);
-  if (JOIN && !(await joinCheck(me)).ok) { throw new HttpError(428, 'join the channel first'); }
+  if (gateOn() && !(await joinCheck(me)).ok) { throw new HttpError(428, 'join the channel first'); }
   const t = await getTree(m.code);
   const order = shuffle([...Array(t.questions.length).keys()]);
   const p = (await q(`UPDATE plays SET answers='[]', score=0, finished_at=NULL, retried=TRUE, qorder=$3
@@ -1024,7 +1074,7 @@ route('GET', '/api/admin/tree/:code', async (req, m) => {
 
 // a card picture (JPEG drawn by the app) for the share message and Stories
 // actions only the app sees (Stories, copy link, language sheet …)
-const CLIENT_EVENTS = new Set(['card_open_bot', 'card_make', 'card_share', 'card_lock_tg', 'tgp_show', 'tgc_tap_sheet', 'insta_friend', 'igf_show', 'igf_tap', 'igf_done', 'tgc_tap_owner', 'tgc_tap_friend', 'insta_shot', 'insta', 'story', 'copy_link', 'share_sheet', 'error', 'qb_tree']);
+const CLIENT_EVENTS = new Set(['card_open_bot', 'card_make', 'card_share', 'card_lock_tg', 'tgp_show', 'tgc_tap_sheet', 'insta_friend', 'igf_show', 'igf_tap', 'igf_done', 'tgc_tap_owner', 'tgc_tap_friend', 'insta_shot', 'insta', 'story', 'copy_link', 'share_sheet', 'error', 'qb_tree', 'morning_open']);
 route('POST', '/api/event', async (req) => {
   const me = await auth(req);
   const body = await readBody(req);
@@ -1159,13 +1209,19 @@ function imageSweep() {
 async function nudgeSweep() {
   // without plays_finished this walked the whole plays table every minute: wait for the index (built in the background)
   if (!indexReady('plays_finished')) { return; }
+  // Each recent player is looked up on their own (OFFSET 0 keeps the planner from turning the lookups into a walk over
+  // all of users or trees, which is what it chose on 2 December: 430k rows a minute, cut off at 15 s), and with no
+  // final sort the database stops as soon as it has a batch.
   const due = (await q(`WITH recent AS MATERIALIZED (
-        SELECT user_id, tree_id, score, finished_at FROM plays
-        WHERE finished_at IS NOT NULL AND finished_at < now() - make_interval(mins => $1) AND finished_at > now() - interval '2 hours')
-      SELECT DISTINCT ON (u.id) u.id, u.first_name, u.lang, p.score, t.owner_name, t.code
-      FROM recent p JOIN users u ON u.id=p.user_id JOIN trees t ON t.id=p.tree_id
-      WHERE u.can_notify AND u.nudged_at IS NULL AND NOT EXISTS (SELECT 1 FROM trees mine WHERE mine.owner_id=u.id)
-      ORDER BY u.id, p.finished_at DESC LIMIT ${NUDGE_BATCH}`, [NUDGE_AFTER_MIN])).rows;
+        SELECT DISTINCT ON (user_id) user_id, tree_id, score, finished_at FROM plays
+        WHERE finished_at IS NOT NULL AND finished_at < now() - make_interval(mins => $1) AND finished_at > now() - interval '2 hours'
+        ORDER BY user_id, finished_at DESC)
+      SELECT r.user_id AS id, u.first_name, u.lang, r.score, t.owner_name, t.code
+      FROM recent r
+      CROSS JOIN LATERAL (SELECT x.first_name, x.lang FROM users x WHERE x.id = r.user_id AND x.can_notify AND x.nudged_at IS NULL
+                          AND NOT EXISTS (SELECT 1 FROM trees mine WHERE mine.owner_id = x.id) OFFSET 0) u
+      CROSS JOIN LATERAL (SELECT owner_name, code FROM trees WHERE id = r.tree_id OFFSET 0) t
+      LIMIT ${NUDGE_BATCH}`, [NUDGE_AFTER_MIN])).rows;
   const one = async (u) => {
     // claim first, so two server instances never message the same person twice
     const claimed = (await q('UPDATE users SET nudged_at=now() WHERE id=$1 AND nudged_at IS NULL RETURNING id', [u.id])).rows[0];
@@ -1736,6 +1792,7 @@ async function onUpdate(u) {
   if (QB.maybe(u) && await QB.onUpdate(u)) { return; }
   if (u.inline_query) { return onInlineQuery(u.inline_query).catch((e) => console.warn('[inline]', e.message)); }
   if (u.my_chat_member) { return onMyChatMember(u.my_chat_member); }
+  if (u.chat_member) { return Partners.onChatMember(u.chat_member).catch((e) => console.warn('[partners]', e.message)); }
   if (u.callback_query) { return onCallback(u.callback_query); }
   if (u.pre_checkout_query) { return onPreCheckout(u.pre_checkout_query); }
   const msg = u.message;
@@ -1804,6 +1861,10 @@ async function onUpdate(u) {
     await tg.call('sendMessage', { chat_id: msg.chat.id, text: r.error ? 'Could not count right now, try again in a minute.' : r.text, parse_mode: 'HTML' });
     return;
   }
+  if (isAdmin && msg.chat.type === 'private' && /^\/(today|morning)\b/.test(msg.text) && await Daily.command(msg)) { return; }
+  if (isAdmin && msg.chat.type === 'private' && /^\/partner\b/.test(msg.text) && await Partners.command(msg)) { return; }
+  // a partner channel's own admins see their numbers live with /hisobot
+  if (msg.chat.type === 'private' && /^\/hisobot\b/.test(msg.text || '') && await Partners.ownerCommand(msg).catch(() => false)) { return; }
   const mc = isAdmin && msg.chat.type === 'private' && /^\/million(?:@\w+)?\s*(\S*)/.exec(msg.text);
   if (mc) {
     const arg = mc[1].toLowerCase();
@@ -2064,7 +2125,9 @@ function isDbDown(e) {
 /** Invites counted before card_invites existed (new users whose source is i<inviter>) move into it; harmless to repeat. */
 setTimeout(() => q(`INSERT INTO card_invites (inviter, friend, at) SELECT substr(source, 2)::bigint, id, created_at FROM users
   WHERE source ~ '^i[0-9]{3,15}$' ON CONFLICT DO NOTHING`).then((r) => console.log('[invites] carried over', r.rowCount)).catch((e) => console.warn('[invites]', e.message)), 20000).unref();
-const BOT_UPDATES = ['message', 'callback_query', 'my_chat_member', 'inline_query', 'pre_checkout_query'];
+// chat_member: joins and leaves in channels where the bot is admin, to count partner subscribers (Telegram sends these
+// only when asked for by name)
+const BOT_UPDATES = ['message', 'callback_query', 'my_chat_member', 'chat_member', 'inline_query', 'pre_checkout_query'];
 const BOT_POLL = process.env.BOT_POLL !== '0';
 let pollOffset = 0, pollRunning = false;
 /** Long polling: ask Telegram for up to 100 updates at a time and handle each without waiting for the others. */
@@ -2227,6 +2290,8 @@ migrate().then(() => q("SELECT value FROM settings WHERE key='storage_chat'")).t
   server.listen(PORT, () => console.log(`archa listening on :${PORT} (${APP_URL})`));
   setTimeout(() => backfillShortCodes().catch((e) => console.warn('[codes]', e.message)), 60000);
   setTimeout(() => buildIndexes().catch((e) => console.warn('[db] index build:', e.message)), 60000);
+  Partners.load().catch((e) => console.warn('[partners] load', e.message)).then(() => setInterval(() => Partners.recount().catch(() => {}), 60000));
+  Daily.load().catch((e) => console.warn('[daily] load', e.message)).then(() => setInterval(() => Daily.tick().catch((e) => console.warn('[daily]', e.message)), 30000));
   setInterval(() => backfillShortCodes().catch((e) => console.warn('[codes]', e.message)), 15 * 60000);
   setInterval(() => {
     if (nudgeBusy) { return; } // the last sweep is still sending
