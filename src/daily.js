@@ -134,14 +134,17 @@ function create(opts) {
 
   // ── the morning message ──
   async function overnight(r) {
+    // one lookup per played tree (OFFSET 0 keeps the planner from reading all of users and trees instead)
     return (await q(`WITH night AS MATERIALIZED (
           SELECT tree_id, count(*)::int AS n FROM plays WHERE finished_at IS NOT NULL AND finished_at >= $1 AND finished_at < $2 GROUP BY tree_id)
-        SELECT t.owner_id, t.id AS tree_id, t.code, u.lang, night.n
-        FROM night JOIN trees t ON t.id = night.tree_id AND t.deleted_at IS NULL AND t.owner_id > 0
-        JOIN users u ON u.id = t.owner_id AND u.can_notify
-        -- someone already back in the app this morning does not need calling back
-        WHERE u.last_seen IS NULL OR u.last_seen < $2::timestamptz - interval '30 minutes'
-        ORDER BY t.owner_id`, [r.from, r.cut])).rows;
+        SELECT o.owner_id, night.tree_id, o.code, o.lang, night.n
+        FROM night CROSS JOIN LATERAL (
+          SELECT t.owner_id, t.code, u.lang FROM trees t JOIN users u ON u.id = t.owner_id
+          WHERE t.id = night.tree_id AND t.deleted_at IS NULL AND t.owner_id > 0 AND u.can_notify
+            -- someone already back in the app this morning does not need calling back
+            AND (u.last_seen IS NULL OR u.last_seen < $2::timestamptz - interval '30 minutes')
+          OFFSET 0) o
+        ORDER BY o.owner_id`, [r.from, r.cut])).rows;
   }
   function message(o, top) {
     const lang = TEXT[o.lang] ? o.lang : 'uz', tx = TEXT[lang];

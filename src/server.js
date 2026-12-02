@@ -1200,13 +1200,19 @@ function imageSweep() {
 async function nudgeSweep() {
   // without plays_finished this walked the whole plays table every minute: wait for the index (built in the background)
   if (!indexReady('plays_finished')) { return; }
+  // Each recent player is looked up on their own (OFFSET 0 keeps the planner from turning the lookups into a walk over
+  // all of users or trees, which is what it chose on 2 December: 430k rows a minute, cut off at 15 s), and with no
+  // final sort the database stops as soon as it has a batch.
   const due = (await q(`WITH recent AS MATERIALIZED (
-        SELECT user_id, tree_id, score, finished_at FROM plays
-        WHERE finished_at IS NOT NULL AND finished_at < now() - make_interval(mins => $1) AND finished_at > now() - interval '2 hours')
-      SELECT DISTINCT ON (u.id) u.id, u.first_name, u.lang, p.score, t.owner_name, t.code
-      FROM recent p JOIN users u ON u.id=p.user_id JOIN trees t ON t.id=p.tree_id
-      WHERE u.can_notify AND u.nudged_at IS NULL AND NOT EXISTS (SELECT 1 FROM trees mine WHERE mine.owner_id=u.id)
-      ORDER BY u.id, p.finished_at DESC LIMIT ${NUDGE_BATCH}`, [NUDGE_AFTER_MIN])).rows;
+        SELECT DISTINCT ON (user_id) user_id, tree_id, score, finished_at FROM plays
+        WHERE finished_at IS NOT NULL AND finished_at < now() - make_interval(mins => $1) AND finished_at > now() - interval '2 hours'
+        ORDER BY user_id, finished_at DESC)
+      SELECT r.user_id AS id, u.first_name, u.lang, r.score, t.owner_name, t.code
+      FROM recent r
+      CROSS JOIN LATERAL (SELECT x.first_name, x.lang FROM users x WHERE x.id = r.user_id AND x.can_notify AND x.nudged_at IS NULL
+                          AND NOT EXISTS (SELECT 1 FROM trees mine WHERE mine.owner_id = x.id) OFFSET 0) u
+      CROSS JOIN LATERAL (SELECT owner_name, code FROM trees WHERE id = r.tree_id OFFSET 0) t
+      LIMIT ${NUDGE_BATCH}`, [NUDGE_AFTER_MIN])).rows;
   const one = async (u) => {
     // claim first, so two server instances never message the same person twice
     const claimed = (await q('UPDATE users SET nudged_at=now() WHERE id=$1 AND nudged_at IS NULL RETURNING id', [u.id])).rows[0];
