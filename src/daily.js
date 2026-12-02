@@ -44,6 +44,7 @@ function create(opts) {
   const stat = opts.stat || (() => {});
   const appUrl = opts.appUrl || (() => '');
   const rate = () => (opts.busy && opts.busy() ? 10 : (opts.rate || 20)); // messages a second; half while group games are live
+  const extra = opts.extraButton || (() => null); // a second button under the tree one (the Qorbobo game, while it is on)
   const ready = opts.ready || (() => true); // the plays_finished index, without which the overnight list reads the whole table
 
   let cfg = { on: false, at: '08:00', news: {} };
@@ -151,8 +152,9 @@ function create(opts) {
     let text = tx.morning(o.n, top ? top.name : null, top ? top.score : 0);
     const news = (cfg.news || {})[lang];
     if (news) { text += `\n\n✨ ${news}`; }
-    return { chat_id: Number(o.owner_id), text, disable_web_page_preview: true,
-      reply_markup: { inline_keyboard: [[{ text: tx.btn, web_app: { url: `${appUrl()}/?t=${o.code}&from=morning` } }]] } };
+    const rows = [[{ text: tx.btn, web_app: { url: `${appUrl()}/?t=${o.code}&from=morning` } }]];
+    const b = extra(lang); if (b) { rows.push([b]); }
+    return { chat_id: Number(o.owner_id), text, disable_web_page_preview: true, reply_markup: { inline_keyboard: rows } };
   }
   async function topOf(treeId) {
     return (await q('SELECT name, score FROM plays WHERE tree_id=$1 AND finished_at IS NOT NULL ORDER BY score DESC, finished_at ASC LIMIT 1', [treeId])).rows[0] || null;

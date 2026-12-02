@@ -29,7 +29,7 @@ function world(over) {
     return { ok: true, result: { message_id: 1 } };
   } };
   w.boot = async () => {
-    w.d = create({ q: w.q, tg: w.tg, admins: new Set(['1']), now: () => w.t, sleep: async (ms) => { w.t += ms; await new Promise((r) => setImmediate(r)); }, stat: (k, n) => { w.stats[k] = (w.stats[k] || 0) + (n || 1); },
+    w.d = create({ q: w.q, tg: w.tg, admins: new Set(['1']), extraButton: (lang) => (lang === 'en' ? null : { text: 'QB ' + lang, callback_data: 'qb|0|P|go' }), now: () => w.t, sleep: async (ms) => { w.t += ms; await new Promise((r) => setImmediate(r)); }, stat: (k, n) => { w.stats[k] = (w.stats[k] || 0) + (n || 1); },
       appUrl: () => 'https://archa.site', rate: 3, users: () => w.users });
     await w.d.load();
     return w.d;
@@ -113,6 +113,8 @@ test('the morning message: off until switched on, then at 08:00 one message per 
   assert(/За ночь твою ёлку прошли друзья: 2\.\nНа вершине: Маша \(8\/10\)/.test(ru.text) && /✨ Сегодня новое/.test(ru.text), ru.text);
   assert(/3 friends played your tree overnight\.\nOn top: Tom \(10\/10\)/.test(en.text) && !/✨/.test(en.text), 'no English news line was written: none is added');
   assert.strictEqual(uz.reply_markup.inline_keyboard[0][0].web_app.url, 'https://archa.site/?t=T0&from=morning');
+  assert.deepStrictEqual(uz.reply_markup.inline_keyboard[1], [{ text: 'QB uz', callback_data: 'qb|0|P|go' }], 'the game button under the tree one');
+  assert.strictEqual(en.reply_markup.inline_keyboard.length, 1, 'no second button when there is none to give');
   assert(!/Eng tepada/.test(sent.find((c) => c.body.chat_id === 103).body.text), 'no top player known: that line is left out');
   assert.deepStrictEqual(w.gone, [105], 'a blocked owner is not messaged again');
   assert.strictEqual(w.stats.morning_sent, 6);
