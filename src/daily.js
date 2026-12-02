@@ -34,41 +34,41 @@ const share = (a, b) => (b > 0 ? Math.round((a / b) * 100) + '%' : '-');
 const RECAP = {
   uz: {
     head: '🎄 archangning hisoboti keldi!',
-    played: (s) => `👥 ${s.n} ta do'sting o'ynadi` + (s.night && s.night < s.n ? ` (kechasi yana +${s.night} 🔥)` : ''),
-    top: (s) => `🏆 seni eng yaxshi biladi: ${s.top} (${s.topSc}/10)`,
-    low: (s) => `🙈 eng kam biladi: ${s.low} (${s.lowSc}/10)`,
-    avg: (s) => `📊 o'rtacha: ${s.avg}/10`,
-    one: (s) => `bitta sodiq do'sting bor ekan 🫡 ${s.top} ${s.topSc}/10 topdi. endi qolganlarini ham chaqir!`,
-    verdict: ["sen juda sirli odamsan 🕵️ yoki do'stlaring soxta 😅", "hmm 🤔 do'stlaring seni yarim-yorti bilishadi", "yomon emas 😎 lekin hali ochilmagan sirlaring bor ekan", "do'stlaring seni juda zo'r bilishadi 🔥 shunday do'stlarni asra!"],
-    tipLow: (s) => `💡 maslahat: ${s.low} bilan bir choy ichib, yaxshilab gaplashib ol 😂`,
-    tips: ["💡 maslahat: telefonni bir chetga qo'yib, do'stlaring bilan ko'proq vaqt o'tkaz 🫶", "💡 maslahat: 10/10 topganlarni qadrla, soxtalaridan uzoqroq yur 😂", "💡 maslahat: shu hafta eng yaqin do'stingga \"rahmat\" deb yoz, xursand bo'ladi 🥹", "💡 maslahat: hali o'ynamaganlarga ham tashla, kim seni rostdan bilishini ko'rasan 👀"],
-    empty: "🎄 archang hali bo'm-bo'sh turibdi 🥲\n\nbirinchi bo'lib kim o'ynar ekan? havolani 2-3 ta do'stingga tashla, kim seni rostdan yaxshi bilishini bilib olasan ;)",
+    played: (s) => `${s.n} ta do'sting o'ynadi` + (s.night && s.night < s.n ? ` (kechasi +${s.night})` : ''),
+    top: (s) => `seni eng yaxshi biladi: ${s.top}, ${s.topSc}/10`,
+    low: (s) => `eng kam biladi: ${s.low}, ${s.lowSc}/10`,
+    avg: (s) => `o'rtacha: ${s.avg}/10`,
+    one: (s) => `bitta sodiq do'sting bor ekan: ${s.top} ${s.topSc}/10 topdi. endi qolganlarini ham chaqir!`,
+    verdict: ["sen juda sirli odamsan, yoki do'stlaring soxta 😅", "hmm, do'stlaring seni yarim-yorti bilishadi 🤔", "yomon emas, lekin hali ochilmagan sirlaring bor ekan 😎", "do'stlaring seni juda zo'r bilishadi, shunday do'stlarni asra 🔥"],
+    tipLow: (s) => `maslahat: ${s.low} bilan bir choy ichib, yaxshilab gaplashib ol 😂`,
+    tips: ["maslahat: telefonni bir chetga qo'yib, do'stlaring bilan ko'proq vaqt o'tkaz", "maslahat: 10/10 topganlarni qadrla, soxtalaridan uzoqroq yur 😂", "maslahat: shu hafta eng yaqin do'stingga \"rahmat\" deb yoz, xursand bo'ladi", "maslahat: hali o'ynamaganlarga ham tashla, kim seni rostdan bilishini ko'rasan"],
+    empty: "🎄 archang hali bo'm-bo'sh turibdi\n\nbirinchi bo'lib kim o'ynar ekan? havolani 2-3 ta do'stingga tashla, kim seni rostdan yaxshi bilishini bilib olasan ;)",
     btn: '🎄 Archamni ochish'
   },
   ru: {
     head: '🎄 отчёт по твоей ёлке готов!',
-    played: (s) => `👥 твою ёлку прошли друзья: ${s.n}` + (s.night && s.night < s.n ? ` (за ночь ещё +${s.night} 🔥)` : ''),
-    top: (s) => `🏆 лучше всех тебя знает: ${s.top} (${s.topSc}/10)`,
-    low: (s) => `🙈 хуже всех: ${s.low} (${s.lowSc}/10)`,
-    avg: (s) => `📊 в среднем: ${s.avg}/10`,
-    one: (s) => `у тебя один верный друг 🫡 ${s.top} угадал ${s.topSc}/10. зови остальных!`,
-    verdict: ['ты очень загадочный человек 🕵️ или друзья ненастоящие 😅', 'хмм 🤔 друзья знают тебя наполовину', 'неплохо 😎 но у тебя ещё есть секреты', 'друзья знают тебя отлично 🔥 береги таких!'],
-    tipLow: (s) => `💡 совет: выпей чаю с ${s.low} и поговорите по душам 😂`,
-    tips: ['💡 совет: отложи телефон и проведи больше времени с друзьями 🫶', '💡 совет: цени тех, кто угадал 10/10, а от фейковых держись подальше 😂', '💡 совет: напиши лучшему другу «спасибо» на этой неделе, ему будет приятно 🥹', '💡 совет: отправь ёлку тем, кто ещё не прошёл, и узнаешь, кто тебя правда знает 👀'],
-    empty: '🎄 твоя ёлка пока пустая 🥲\n\nкто пройдёт её первым? отправь ссылку 2-3 друзьям и узнай, кто тебя правда знает ;)',
+    played: (s) => `твою ёлку прошли друзья: ${s.n}` + (s.night && s.night < s.n ? ` (за ночь +${s.night})` : ''),
+    top: (s) => `лучше всех тебя знает: ${s.top}, ${s.topSc}/10`,
+    low: (s) => `хуже всех: ${s.low}, ${s.lowSc}/10`,
+    avg: (s) => `в среднем: ${s.avg}/10`,
+    one: (s) => `у тебя один верный друг: ${s.top} угадал ${s.topSc}/10. зови остальных!`,
+    verdict: ['ты очень загадочный человек, или друзья ненастоящие 😅', 'хмм, друзья знают тебя наполовину 🤔', 'неплохо, но у тебя ещё есть секреты 😎', 'друзья знают тебя отлично, береги таких 🔥'],
+    tipLow: (s) => `совет: выпей чаю с ${s.low} и поговорите по душам 😂`,
+    tips: ['совет: отложи телефон и проведи больше времени с друзьями', 'совет: цени тех, кто угадал 10/10, а от фейковых держись подальше 😂', 'совет: напиши лучшему другу «спасибо» на этой неделе, ему будет приятно', 'совет: отправь ёлку тем, кто ещё не прошёл, и узнаешь, кто тебя правда знает'],
+    empty: '🎄 твоя ёлка пока пустая\n\nкто пройдёт её первым? отправь ссылку 2-3 друзьям и узнай, кто тебя правда знает ;)',
     btn: '🎄 Открыть мою ёлку'
   },
   en: {
     head: '🎄 your tree report is here!',
-    played: (s) => `👥 ${s.n === 1 ? '1 friend' : s.n + ' friends'} played your tree` + (s.night && s.night < s.n ? ` (+${s.night} overnight 🔥)` : ''),
-    top: (s) => `🏆 knows you best: ${s.top} (${s.topSc}/10)`,
-    low: (s) => `🙈 knows you least: ${s.low} (${s.lowSc}/10)`,
-    avg: (s) => `📊 average: ${s.avg}/10`,
-    one: (s) => `one loyal friend so far 🫡 ${s.top} got ${s.topSc}/10. now call the rest!`,
-    verdict: ['you are a total mystery 🕵️ or your friends are fake 😅', 'hmm 🤔 your friends know you about halfway', 'not bad 😎 but you still have some secrets', 'your friends know you really well 🔥 keep them close!'],
-    tipLow: (s) => `💡 tip: grab a tea with ${s.low} and have a real talk 😂`,
-    tips: ['💡 tip: put the phone down and spend more time with your friends 🫶', '💡 tip: value the ones who got 10/10, stay away from the fake ones 😂', '💡 tip: text your closest friend "thank you" this week, it will make their day 🥹', '💡 tip: send your tree to the ones who have not played yet, see who really knows you 👀'],
-    empty: '🎄 your tree is still empty 🥲\n\nwho plays it first? send the link to 2 or 3 friends and find out who really knows you ;)',
+    played: (s) => `${s.n === 1 ? '1 friend' : s.n + ' friends'} played your tree` + (s.night && s.night < s.n ? ` (+${s.night} overnight)` : ''),
+    top: (s) => `knows you best: ${s.top}, ${s.topSc}/10`,
+    low: (s) => `knows you least: ${s.low}, ${s.lowSc}/10`,
+    avg: (s) => `average: ${s.avg}/10`,
+    one: (s) => `one loyal friend so far: ${s.top} got ${s.topSc}/10. now call the rest!`,
+    verdict: ['you are a total mystery, or your friends are fake 😅', 'hmm, your friends know you about halfway 🤔', 'not bad, but you still have some secrets 😎', 'your friends know you really well, keep them close 🔥'],
+    tipLow: (s) => `tip: grab a tea with ${s.low} and have a real talk 😂`,
+    tips: ['tip: put the phone down and spend more time with your friends', 'tip: value the ones who got 10/10, stay away from the fake ones 😂', 'tip: text your closest friend "thank you" this week, it will make their day', 'tip: send your tree to the ones who have not played yet, see who really knows you'],
+    empty: '🎄 your tree is still empty\n\nwho plays it first? send the link to 2 or 3 friends and find out who really knows you ;)',
     btn: '🎄 Open my tree'
   }
 };
@@ -286,7 +286,7 @@ function create(opts) {
     const rows = [[{ text: t.btn, web_app: { url: `${appUrl()}/?t=${o.code}&from=recap` } }]];
     if (st && st.n) { // the news and the game are for people whose friends play; an empty tree first needs its link sent
       const news = (cfg.news || {})[lang];
-      if (news) { text += `\n\n✨ ${news}`; }
+      if (news) { text += `\n\n${news}`; }
       const b = extra(lang); if (b) { rows.push([b]); }
     }
     return { chat_id: Number(o.owner_id), text, disable_web_page_preview: true, reply_markup: { inline_keyboard: rows } };
