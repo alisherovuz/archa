@@ -1735,9 +1735,22 @@ async function wishFor(ownerId, replied) {
 
 /** An admin adds the bot to a channel as admin → that channel becomes the silent picture storage. */
 async function onMyChatMember(c) {
-  if (!c.from || !ADMIN_IDS.has(String(c.from.id)) || c.chat.type === 'private') { return; }
+  if (!c.from || c.chat.type === 'private') { return; }
   const st = c.new_chat_member && c.new_chat_member.status;
   const id = String(c.chat.id);
+  // someone else (a partner) made the bot an admin of their channel: tell the admins its id, since a private channel has no @name
+  if (!ADMIN_IDS.has(String(c.from.id))) {
+    if (c.chat.type === 'channel' && st === 'administrator') {
+      const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const can = c.new_chat_member.can_invite_users;
+      const who = [c.from.first_name, c.from.last_name].filter(Boolean).join(' ') + (c.from.username ? ' (@' + c.from.username + ')' : '');
+      const text = `🤝 ${esc(who)} made the bot an admin of «${esc(c.chat.title || id)}»${c.chat.username ? ' @' + c.chat.username : ' (private)'}.\n`
+        + (can ? `To make it a partner channel, send (change the price and limit):\n<code>/partner ${id} 70000 limit 20000</code>`
+          : `It still needs the right to invite users, so it can make its own "Archa" link there. Ask them to turn that on.`);
+      for (const a of ADMIN_IDS) { tg.call('sendMessage', { chat_id: Number(a), text, parse_mode: 'HTML' }).catch(() => {}); }
+    }
+    return;
+  }
   if (st === 'administrator') {
     // never post into a public channel, and never use a private one without the admin saying yes
     if (c.chat.username || STORAGE.includes(id)) { return; }
