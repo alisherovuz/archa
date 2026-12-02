@@ -125,7 +125,8 @@
     .mcount.gold b { color: #e39a00; background: linear-gradient(180deg, #ffcf3f 10%, #e08f00 90%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; animation: mpop .8s cubic-bezier(.2, 1.7, .3, 1) both; }
     .mcount.gold #mpost { color: var(--ink); font-size: 19px; }
     @keyframes mpop { from { transform: scale(.55); opacity: 0; } }
-    .mcanvas { flex: 1; width: 100%; min-height: 0; }
+    /* the sides fade out, so confetti and the star's glow never end on a straight line */
+    .mcanvas { flex: 1; width: 100%; min-height: 0; -webkit-mask-image: linear-gradient(to right, transparent, #000 9%, #000 91%, transparent); mask-image: linear-gradient(to right, transparent, #000 9%, #000 91%, transparent); }
 
     .in1, .in2, .in3, .in4 { animation: rise .7s cubic-bezier(.2,.7,.2,1) both; }
     .in2 { animation-delay: .08s; } .in3 { animation-delay: .16s; } .in4 { animation-delay: .24s; }
