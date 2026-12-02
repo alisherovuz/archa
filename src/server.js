@@ -269,6 +269,7 @@ const QB = require('./qorbobo').create({ tg, q, admins: ADMIN_IDS, langOf, botNa
 // paid partner channels: the gate sends players there through the bot's own invite link and counts them fairly
 const Partners = require('./partners').create({ q, tg, botId: () => BOT_ID, stat: (type, n) => bump(type, n), admins: ADMIN_IDS });
 const Daily = require('./daily').create({ q, tg, admins: ADMIN_IDS, stat: (type, n) => bump(type, n), appUrl: () => APP_URL,
+  extraButton: (lang) => (QB.privateCommand(lang) ? QB.groupButton(lang) : null), // "🎅 Guruhda o'ynash" under the tree button while the game is on
   busy: () => QB.liveCount() > 0, rate: Number(process.env.BCAST_RATE || 20), ready: () => indexReady('plays_finished'),
   users: () => (pubStats ? pubStats.users : 0) });
 async function flushEvents() {
