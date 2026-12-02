@@ -1253,6 +1253,10 @@
     }
     if (window.ARCHA_DEMO) { var dt = document.createElement('div'); dt.className = 'demo-tag'; dt.textContent = I18N.t('demo'); document.body.appendChild(dt); }
     var param = (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || new URLSearchParams(location.search).get('t') || (location.pathname === '/tabrik' ? 'tabrik' : null);
+    // "qorbobo": the button under a finished group game. Not a tree code: it opens Archa as usual, is told to the server once
+    // (so someone new is remembered as coming from the game), and is counted.
+    var fromGame = param === 'qorbobo', startRaw = param;
+    if (fromGame) { param = null; }
     // report errors with enough context to find them: where the person was, which file and line, which Telegram app
     var errCount = 0;
     function report(msg, extra) {
@@ -1272,10 +1276,11 @@
       var r = e.reason || {}; if (r.status) { return; } // failed API calls are already shown to the person
       report('promise: ' + (r.message || String(r)), { stack: r.stack ? String(r.stack).slice(0, 300) : undefined });
     });
-    function boot2() { return api.me(param).then(start); }
+    function boot2() { return api.me(startRaw).then(start); }
     if (!tg) { loginWatch(); }
     function start(m) {
       me = m;
+      if (fromGame) { fromGame = false; api.event('qb_tree'); }
       I18N.set(m.user.lang);
       // a friend's link: straight in, in the tree's language (changeable with the chip)
       if (new URLSearchParams(location.search).get('make') === '1' && !m.tree) { I18N.set(m.user.lang); return createName(); }
@@ -1288,7 +1293,7 @@
     var known = /(?:^|;\s*)archa_in=1/.test(document.cookie);
     if (!tg && !known && !window.ARCHA_DEMO && !new URLSearchParams(location.search).get('dev')) {
       webHello();
-      api.me(param).then(function (m) { me = m; I18N.set(m.user.lang); start(m); }).catch(function () {});
+      api.me(startRaw).then(function (m) { me = m; I18N.set(m.user.lang); start(m); }).catch(function () {});
       return;
     }
     boot2().catch(function (e) {

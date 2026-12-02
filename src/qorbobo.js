@@ -16,7 +16,12 @@ const QBY = new Map(BANK.map((x) => [x.id, x]));
 const LETTERS = ['A', 'B', 'C', 'D'];
 
 // lobby: open five minutes, and once enough people are in it starts a minute later; a question: 30 seconds
-const DEF = { lobbyMs: 5 * 60000, soonMs: 60000, roundMs: 30000, graceMs: 3000, pauseMs: 6000, min: 3, max: 10, cap: 20, goal: 31 };
+// Numbers set after the first day of real games (2 December 2026):
+//   min 2        63% of lobbies died, and 83 of them had exactly two people. Two can play: it is a duel.
+//   lobbyMs 15'  a group is rarely online together within five minutes
+//   soonMs 30"   lobbies that waited two minutes started to an empty room: one game in five died with no answers
+//   growMs/soonMaxMs: someone joining during the countdown gets 10 more seconds, but the wait never passes a minute
+const DEF = { lobbyMs: 15 * 60000, soonMs: 30000, growMs: 10000, soonMaxMs: 60000, roundMs: 30000, graceMs: 3000, pauseMs: 6000, min: 2, max: 10, cap: 20, goal: 31, maxRounds: 12 };
 
 function create(opts) {
   const tg = opts.tg, q = opts.q, stat = opts.stat || (() => {}), admins = opts.admins || new Set();
@@ -45,7 +50,6 @@ function create(opts) {
   const shuffle = (a) => { const x = a.slice(); for (let i = x.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [x[i], x[j]] = [x[j], x[i]]; } return x; };
   const tash = (t) => new Date(t + 5 * 3600000); // Tashkent is UTC+5 all year
   const dayOf = (t) => tash(t).toISOString().slice(0, 10);
-  const hhmm = (t) => tash(t).toISOString().slice(11, 16);
   const enabled = (chat) => mode === 'on' || (mode === 'test' && okGroups.has(String(chat)));
   // who is offered the game in the bot's private chat and in the app: everyone when it is on, only Archa admins while testing
   const isOpen = (uid) => mode === 'on' || (mode === 'test' && admins.has(String(uid)));
@@ -160,12 +164,28 @@ function create(opts) {
 
   // ── lobby: two buttons, join and start ──
   const kbLobby = (g) => { const t = T(g.lang); return { inline_keyboard: [[{ text: t.bJoin, callback_data: `qb|${g.id}|L|join` }], [{ text: t.bGo, callback_data: `qb|${g.id}|L|go` }]] }; };
-  const lobbyText = (g) => T(g.lang).lobby(g.players.map((p) => esc(p.name)), C.min, hhmm(g.due));
+  const lobbyText = (g) => T(g.lang).lobby(g.players.map((p) => esc(p.name)), C.min, Math.max(5, Math.round((g.due - now()) / 5000) * 5), Math.round(C.lobbyMs / 60000));
   const newPlayer = (u) => ({ id: u.id, name: nameOf(u), lang: langOf(u.language_code), pts: 0, right: 0, asked: 0, away: 0, tapped: false });
 
+  /**
+   * A person can be in one game at a time. Waiting in a lobby somewhere else must not lock them out, though, now that a
+   * lobby stays open for a quarter of an hour: they simply leave that lobby (and if they were alone in it, it closes).
+   * Only a game that is really running keeps them.
+   */
+  function freeFromLobby(uid) {
+    const g = games.get(byUser.get(uid));
+    if (!g) { byUser.delete(uid); return true; }
+    if (g.phase !== 'lobby' || g.busy) { return false; }
+    g.players = g.players.filter((p) => p.id !== uid); byUser.delete(uid);
+    if (!g.players.length) { g.busy = true; closeLobby(g, T(g.lang).tooFew()).catch(() => {}).finally(() => { g.busy = false; }); return true; }
+    if (g.starter === uid) { g.starter = g.players[0].id; }
+    if (g.players.length < C.min) { g.minAt = null; g.due = Math.max(now() + 60000, g.created + C.lobbyMs); } // back to waiting for people
+    g.dirty = true;
+    return true;
+  }
   async function openLobby(chat, from, title, lang, thread) {
     if (byChat.has(chat)) { return api('sendMessage', Object.assign(to({ chat, thread }), { text: T(lang || 'uz').busyChat })); }
-    if (byUser.has(from.id)) { return api('sendMessage', Object.assign(to({ chat, thread }), { text: T(lang || langOf(from.language_code)).elsewhere })); }
+    if (byUser.has(from.id) && !freeFromLobby(from.id)) { return api('sendMessage', Object.assign(to({ chat, thread }), { text: T(lang || langOf(from.language_code)).elsewhere })); }
     const id = Math.floor(rnd() * 2176782336).toString(36).padStart(6, '0') + (games.size % 36).toString(36);
     const g = { id, chat, thread: thread || null, lang: lang || 'uz', phase: 'lobby', due: now() + C.lobbyMs, starter: from.id, players: [newPlayer(from)], order: [], mi: 0, r: 0, rounds: 0, msg: null, round: null, used: [], know: {}, seen: {}, dirty: false, edited: now(), created: now() };
     games.set(id, g); byChat.set(chat, id); byUser.set(from.id, id); // taken at once, so two quick /qorbobo make one lobby
@@ -177,6 +197,7 @@ function create(opts) {
       g.lang = (u.rows[0] && u.rows[0].lang) || langOf(from.language_code);
     }
     grp.lang = g.lang; grp.dirty = true; // its name and language are written with the next save
+    member(grp, from.id, nameOf(from), 0); // known to the group from the lobby on (Kun savoli picks its guest among them)
     const r = await api('sendMessage', Object.assign(to(g), { text: lobbyText(g), parse_mode: 'HTML', reply_markup: kbLobby(g) }));
     if (!r.ok) { forget(g); return r; }
     g.msg = r.result.message_id;
@@ -188,9 +209,11 @@ function create(opts) {
     const from = cb.from;
     if (P(g, from.id)) { return toast(cb, t.already); }
     if (g.players.length >= C.max) { return toast(cb, t.full); }
-    if (byUser.has(from.id)) { return toast(cb, t.elsewhere); }
+    if (byUser.has(from.id) && !freeFromLobby(from.id)) { return toast(cb, t.elsewhere); }
     g.players.push(newPlayer(from)); byUser.set(from.id, g.id); g.dirty = true; stat('qb_join');
-    if (g.players.length === C.min) { g.due = Math.min(g.due, now() + C.soonMs); } // enough people: no need to wait five minutes
+    const grp = groups.get(g.chat); if (grp) { member(grp, from.id, nameOf(from), 0); }
+    if (g.players.length === C.min) { g.minAt = now(); g.due = Math.min(g.due, now() + C.soonMs); } // enough people: a short countdown instead of the long wait
+    else if (g.minAt) { g.due = Math.min(g.minAt + C.soonMaxMs, Math.max(g.due, now() + C.growMs)); } // people are still coming: a little more time, never more than a minute in all
     return toast(cb, t.joined);
   }
   async function lobbyEdit(g) {
@@ -201,20 +224,23 @@ function create(opts) {
   }
   async function closeLobby(g, text) {
     g.phase = 'done'; forget(g);
-    await api('editMessageText', { chat_id: g.chat, message_id: g.msg, text });
+    done.set(g.id, g); g.endedAt = now(); // so "once more" under the closed lobby knows the language
+    await api('editMessageText', { chat_id: g.chat, message_id: g.msg, text, reply_markup: { inline_keyboard: [[{ text: T(g.lang).bAgain, callback_data: `qb|${g.id}|E|again` }]] } });
     snapshot(g, 'cancelled');
     stat('qb_cancel');
   }
   async function lobbyEnd(g) {
     if (g.players.length >= C.min) { return startGame(g); }
-    return closeLobby(g, T(g.lang).tooFew(C.min));
+    return closeLobby(g, T(g.lang).tooFew());
   }
   async function startGame(g) {
     if (g.phase !== 'lobby') { return; }
     g.phase = 'pause'; g.due = now() + 3000;
     g.order = shuffle(g.players.map((p) => p.id));
-    // everybody is mehmon the same number of times: twice in a small group, once in a big one
-    g.rounds = g.players.length <= 5 ? g.players.length * 2 : g.players.length;
+    // everybody is mehmon the same number of times: twice in a small group, once in a big one; two people get three turns each
+    g.rounds = g.players.length <= 5 ? Math.max(6, g.players.length * 2) : g.players.length;
+    g.ping = g.players.map((p) => p.id); // called by name in the first question, so whoever joined early and looked away is back
+    if (g.players.length === 2) { stat('qb_duel'); }
     await api('editMessageText', { chat_id: g.chat, message_id: g.msg, text: T(g.lang).started(g.players.map((p) => esc(p.name))), parse_mode: 'HTML' });
     stat('qb_start'); stat('qb_players', g.players.length);
     snapshot(g);
@@ -226,6 +252,8 @@ function create(opts) {
   function roundText(g, count) {
     const t = T(g.lang), mh = P(g, g.round.m), qq = qText(g.round.qid, g.lang, esc(mh.name));
     const lines = [t.roundHead(g.r + 1, g.rounds, esc(mh.name)), '', `<b>${qq.q}</b>`, '', ...qq.o.map((o, i) => `${LETTERS[i]}) ${esc(o)}`), '', t.roundHint(esc(mh.name), Math.round(C.roundMs / 1000))];
+    // a mention makes Telegram notify the person even in a muted group: the cure for games that started to an empty room
+    if (g.r === 0 && g.ping && g.ping.length) { lines.unshift(t.ping(g.ping.map((id) => P(g, id)).filter(Boolean).map((p) => `<a href="tg://user?id=${p.id}">${esc(p.name)}</a>`).join(', ')), ''); }
     if (count) { lines.push(t.count(answered(g), active(g).length)); }
     return lines.join('\n');
   }
@@ -273,8 +301,12 @@ function create(opts) {
       }
       const s = g.seen[mh.id] = g.seen[mh.id] || [0, 0]; s[0] += knew.length; s[1] += Object.keys(rd.picks).length;
       lines.push(knew.length ? t.knew(knew.join(', ')) : t.nobody);
-      if (knew.length) { mh.pts += knew.length; lines.push(t.mehmonPts(esc(mh.name), knew.length)); } // and the mehmon gets 1 for everyone who knew
+      // and the mehmon gets 1 for everyone who knew. Not in a duel: there both would score on every right guess and the game could only end level.
+      if (knew.length && g.players.length >= 3) { mh.pts += knew.length; lines.push(t.mehmonPts(esc(mh.name), knew.length)); }
+      const guesses = Object.keys(rd.picks).length;
+      if (guesses) { stat('qqg_' + rd.qid, guesses); if (knew.length) { stat('qqr_' + rd.qid, knew.length); } } // per question: how often it is guessed right
     }
+    if (rd.ans === null) { stat('qqn_' + rd.qid); } // per question: how often the guest leaves it unanswered
     const board = g.players.slice().sort((a, b) => b.pts - a.pts);
     lines.push('', t.score(board.map((p) => `${esc(p.name)} ${p.pts}`).join(' · ')));
     g.r++; g.round = null;
@@ -311,6 +343,12 @@ function create(opts) {
     const t = T(g.lang);
     forget(g);
     if (!g.rounds || g.r === 0) { snapshot(g, 'cancelled'); stat('qb_cancel'); return api('sendMessage', Object.assign(to(g), { text: t.stopped })); }
+    if (why === 'empty' && g.players.every((p) => !p.pts)) {
+      // it fizzled out before anyone scored: no scoreboard of zeros, just a way to start again when people are really here
+      done.set(g.id, g); g.endedAt = now();
+      snapshot(g, 'cancelled'); stat('qb_cancel'); stat('qb_dead');
+      return api('sendMessage', Object.assign(to(g), { text: t.nobodyHere, reply_markup: { inline_keyboard: [[{ text: t.bAgain, callback_data: `qb|${g.id}|E|again` }]] } }));
+    }
     const board = g.players.slice().sort((a, b) => b.pts - a.pts || b.right - a.right);
     const winners = board.filter((p) => p.pts === board[0].pts);
     const grp = await group(g.chat);
@@ -363,7 +401,7 @@ function create(opts) {
       const cur = games.get(byChat.get(chat));
       if (cur && cur.phase === 'lobby') { return join(cur, cb, t); }
       if (cur) { return toast(cb, t.busyChat); }
-      if (byUser.has(from.id)) { return toast(cb, t.elsewhere); }
+      if (byUser.has(from.id) && !freeFromLobby(from.id)) { return toast(cb, t.elsewhere); }
       toast(cb); stat('qb_again');
       return openLobby(chat, from, cb.message.chat.title, old ? old.lang : null, cb.message.is_topic_message ? cb.message.message_thread_id : null);
     }
@@ -382,9 +420,12 @@ function create(opts) {
     if (act[0] !== 'a' || !(i >= 0 && i < rd.n)) { return toast(cb); }
     let p = P(g, from.id), fresh = false;
     if (!p) { // late? answering is joining: they guess from now on, and are mehmon in the next game
-      if (byUser.has(from.id)) { return toast(cb, t.elsewhere); }
+      if (byUser.has(from.id) && !freeFromLobby(from.id)) { return toast(cb, t.elsewhere); }
       if (g.players.length >= C.cap) { return toast(cb, t.full); }
       p = newPlayer(from); g.players.push(p); byUser.set(from.id, g.id); fresh = true; stat('qb_late');
+      const grp = groups.get(g.chat); if (grp) { member(grp, from.id, nameOf(from), 0); }
+      // a small game grows with its latecomers: they get their own turns as mehmon, and the game gets the rounds for it
+      if (g.order.length < 6 && g.rounds < C.maxRounds) { g.order.push(p.id); g.rounds = Math.min(C.maxRounds, g.rounds + 2); }
     }
     const tp = T(p.lang), opt = `${LETTERS[i]}) ${qText(rd.qid, p.lang, '').o[i]}`;
     p.tapped = true; p.away = 0; stat('qb_answer');
@@ -445,7 +486,7 @@ function create(opts) {
     const chat = cb.message && cb.message.chat.id;
     if (!chat) { return toast(cb); }
     const grp = await group(chat), name = nameOf(from);
-    if (day === 'join') { member(grp, from.id, name, 0); return toast(cb, t.dailyJoined); }
+    if (day === 'join') { member(grp, from.id, name, 0); stat('qb_daily_join'); return toast(cb, t.dailyJoined(Math.max(0, C.min - Object.keys(grp.d.members).length))); }
     if (day === 'on') { // the button under a finished game
       if (!enabled(chat)) { return toast(cb, t.old); }
       if (grp.daily) { return toast(cb, t.dailyAlready); }
@@ -473,6 +514,7 @@ function create(opts) {
       const ds = grp.d.ds;
       if (ds && !ds.done && (ds.day < day || hour >= 21)) { budget--; jobs.push(dailyReveal(grp).catch((e) => console.warn('[qorbobo] daily', e.message))); continue; }
       if (!grp.daily || !enabled(grp.chat) || byChat.has(grp.chat) || (grp.wait && grp.wait > t)) { continue; }
+      if (Object.keys(grp.d.members).length < C.min) { continue; } // still waiting for players: must not use up the budget of groups that are ready
       if (hour >= 12 && hour < 21 && (!ds || ds.day !== day)) { budget--; jobs.push(dailyPost(grp, day).catch((e) => console.warn('[qorbobo] daily', e.message))); }
     }
     return jobs;
@@ -615,7 +657,9 @@ function create(opts) {
     const v = (k, d) => { const r = rows.find((x) => x.type === k && String(x.day).slice(0, 10) === d); return r ? Number(r.n) : 0; };
     const two = (k) => `${v(k, d0)} (${v(k, d1)})`, pct = (a, b) => (b ? ' ' + Math.round(a / b * 100) + '%' : '');
     const gr = (await q(`SELECT count(*)::int AS total, count(*) FILTER (WHERE (data->>'games')::int >= 1)::int AS played,
-        count(*) FILTER (WHERE (data->>'games')::int >= 2)::int AS back, count(*) FILTER (WHERE daily)::int AS daily FROM qb_groups /* totals */`).catch(() => ({ rows: [] }))).rows[0] || {};
+        count(*) FILTER (WHERE (data->>'games')::int >= 2)::int AS back, count(*) FILTER (WHERE daily)::int AS daily,
+        count(*) FILTER (WHERE (data->>'streak')::int >= 2 AND data->>'day' >= $1)::int AS streak,
+        count(*) FILTER (WHERE daily AND (SELECT count(*) FROM jsonb_object_keys(data->'members')) < $2)::int AS waiting FROM qb_groups /* totals */`, [d1, C.min]).catch(() => ({ rows: [] }))).rows[0] || {};
     const top = (await q(`SELECT title, data FROM qb_groups /* top */ WHERE (data->>'games')::int >= 1 ORDER BY (data->>'games')::int DESC, updated_at DESC LIMIT 5`).catch(() => ({ rows: [] }))).rows;
     const live = [...games.values()], n = (x) => Number(x || 0);
     const lines = [
@@ -627,17 +671,31 @@ function create(opts) {
       '',
       '<b>Games</b>',
       `lobbies: ${two('qb_lobby')} · started: ${two('qb_start')}${pct(v('qb_start', d0), v('qb_lobby', d0))} · finished: ${two('qb_finish')}${pct(v('qb_finish', d0), v('qb_start', d0))}`,
-      `not enough players or stopped: ${two('qb_cancel')}`,
+      `two-player games: ${two('qb_duel')} · started but nobody answered: ${two('qb_dead')}`,
+      `lobbies nobody joined, or stopped: ${two('qb_cancel')}`,
       `joined a lobby: ${two('qb_join')} · joined mid-game: ${two('qb_late')}`,
       `players in started games: ${two('qb_players')} · answers tapped: ${two('qb_answer')}`,
-      `"play again" taps: ${two('qb_again')}`,
+      `"play again" taps: ${two('qb_again')} · opened Archa from the game: ${two('qb_tree')}`,
       '',
       '<b>Groups</b>',
       `new: ${two('qb_group_new')} · all time: ${n(gr.total)} · finished a game: ${n(gr.played)} · came back for 2+: ${n(gr.back)}`,
-      `Kun savoli: on in ${n(gr.daily)} · switched on: ${two('qb_daily_on')} · posted: ${two('qb_daily')}`,
+      `playing on a second day in a row or longer: ${n(gr.streak)}`,
+      `Kun savoli: on in ${n(gr.daily)} (${n(gr.waiting)} still waiting for players) · switched on: ${two('qb_daily_on')} · posted: ${two('qb_daily')}`,
       '',
       `<b>Live now</b>: ${live.filter((g) => g.phase !== 'lobby').length} games, ${live.filter((g) => g.phase === 'lobby').length} lobbies${mode === 'test' ? ` · test groups: ${okGroups.size}` : ''}`
     ];
+    // questions, over all days: which are guessed most and least, and which the guest most often leaves unanswered
+    const qq = (await q("SELECT type, sum(n)::int AS n FROM stat_days WHERE type LIKE 'qq%' GROUP BY type").catch(() => ({ rows: [] }))).rows;
+    const per = new Map();
+    for (const r of qq) { const mm = /^qq([grn])_(\d+)$/.exec(r.type); if (mm) { const o = per.get(mm[2]) || { g: 0, r: 0, n: 0 }; o[mm[1]] = Number(r.n); per.set(mm[2], o); } }
+    const name = (id) => { const x = QBY.get(Number(id)); return x ? esc(x.uz[0].split('{n}').join('…').slice(0, 42)) : '#' + id; };
+    const rated = [...per].filter(([, o]) => o.g >= 20).map(([id, o]) => ({ id, share: o.r / o.g, g: o.g })).sort((a, b) => b.share - a.share);
+    if (rated.length >= 6) {
+      const row = (x) => `${Math.round(x.share * 100)}% · ${name(x.id)} (${x.g})`;
+      lines.push('', '<b>Questions</b> (guessed right · question · guesses)', 'easiest:', ...rated.slice(0, 3).map(row), 'hardest:', ...rated.slice(-3).reverse().map(row));
+      const skipped = [...per].filter(([, o]) => o.n >= 3).sort((a, b) => b[1].n - a[1].n).slice(0, 3);
+      if (skipped.length) { lines.push('left unanswered by the guest most often:', ...skipped.map(([id, o]) => `${o.n}× · ${name(id)}`)); }
+    }
     if (top.length) {
       lines.push('', '<b>Top groups</b>');
       top.forEach((r, i) => { const d = r.data || {}; lines.push(`${i + 1}. ${esc(r.title || 'no name')} · ${n(d.games)} games · tree ${n(d.orn)}/${C.goal}${n(d.streak) >= 2 ? ` · 🔥 ${n(d.streak)}` : ''}`); });

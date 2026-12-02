@@ -24,7 +24,7 @@ function world(over) {
     if (/FROM qb_games/.test(s)) { return { rows: [...w.db.games.values()].filter((g) => g.status === 'live' && w.t - g.at < 20 * 60000).map((g) => ({ state: JSON.parse(JSON.stringify(g.state)) })) }; }
     if (/INTO qb_groups/.test(s)) { w.db.groups.set(Number(p[0]), { chat_id: Number(p[0]), title: p[1], lang: p[2], daily: p[3], data: JSON.parse(p[4]) }); return { rows: [] }; }
     if (/FROM stat_days/.test(s)) { return { rows: Object.keys(w.stats).map((k) => ({ day: new Date(w.t + 5 * 3600000).toISOString().slice(0, 10), type: k, n: w.stats[k] })) }; }
-    if (/qb_groups \/\* totals/.test(s)) { const all = [...w.db.groups.values()]; return { rows: [{ total: all.length, played: all.filter((g) => g.data.games >= 1).length, back: all.filter((g) => g.data.games >= 2).length, daily: all.filter((g) => g.daily).length }] }; }
+    if (/qb_groups \/\* totals/.test(s)) { const all = [...w.db.groups.values()]; return { rows: [{ total: all.length, played: all.filter((g) => g.data.games >= 1).length, back: all.filter((g) => g.data.games >= 2).length, daily: all.filter((g) => g.daily).length, streak: all.filter((g) => g.data.streak >= 2).length, waiting: all.filter((g) => g.daily && Object.keys(g.data.members || {}).length < p[1]).length }] }; }
     if (/qb_groups \/\* top/.test(s)) { return { rows: [...w.db.groups.values()].filter((g) => g.data.games >= 1).sort((a, b) => b.data.games - a.data.games).slice(0, 5).map((g) => ({ title: g.title, data: g.data })) }; }
     if (/FROM qb_groups WHERE daily/.test(s)) { return { rows: [...w.db.groups.values()].filter((g) => g.daily).map((g) => JSON.parse(JSON.stringify(g))) }; }
     if (/FROM qb_groups/.test(s)) { const g = w.db.groups.get(Number(p[0])); return { rows: g ? [JSON.parse(JSON.stringify(g))] : [] }; }
@@ -70,8 +70,8 @@ test('texts: three languages have the same keys, popups fit 200 characters, butt
   const long = 'Abdujabborxonbek1', opt = 'D) ' + 'x'.repeat(60);
   for (const l of ['uz', 'ru', 'en']) {
     const t = TEXT[l];
-    const pops = [t.joined, t.already, t.full, t.need(3), t.old, t.late, t.mehmonPicked(opt), t.picked(opt), t.joinedLate(opt), t.elsewhere, t.busyChat, t.onlyStarter, t.onlyAdmin,
-      t.mine(long + ' (10/10)', long + ' (10/10)', 20, 20, 120), t.dailyJoined, t.dailyAlready, t.dailyPicked(opt), t.dailyMine(opt), t.dailyClosed];
+    const pops = [t.joined, t.already, t.full, t.need(2), t.old, t.late, t.mehmonPicked(opt), t.picked(opt), t.joinedLate(opt), t.elsewhere, t.busyChat, t.onlyStarter, t.onlyAdmin,
+      t.mine(long + ' (10/10)', long + ' (10/10)', 20, 20, 120), t.dailyJoined(1), t.dailyJoined(0), t.nobodyHere, t.dailyAlready, t.dailyPicked(opt), t.dailyMine(opt), t.dailyClosed];
     for (const p of pops) { assert(p.length <= 200, `${l}: popup too long (${p.length}): ${p.slice(0, 50)}`); }
     assert.strictEqual(t.commands.length, 3);
   }
@@ -138,9 +138,9 @@ test('/qstats: the game has its own numbers, for Archa admins only, in the priva
   assert.strictEqual(await w.cmd(-3, boss, '/qstats'), true); assert(!w.last('sendMessage', -3), 'in a group it stays silent');
   await w.tap(50, ali, 'qb|0|P|go');                       // one person opens the button
   const g = await begin(w, -3, us); await whole(w, g, us); // one full game of four in a new group
-  await lobby(w, -4, [us[0]]); await w.run(5 * 60000 + 2000); // and one lobby nobody joined
+  await lobby(w, -4, [us[0]]); await w.run(15 * 60000 + 2000); // and one lobby nobody joined
   await w.cmd(1, boss, '/qstats', 'private'); const text = w.last('sendMessage', 1).text;
-  for (const line of ['mode ON', 'opened "Guruhda o\'ynash": 1 (0)', 'lobbies: 2 (0) · started: 1 (0) 50% · finished: 1 (0) 100%', 'not enough players or stopped: 1 (0)',
+  for (const line of ['mode ON', 'opened "Guruhda o\'ynash": 1 (0)', 'lobbies: 2 (0) · started: 1 (0) 50% · finished: 1 (0) 100%', 'lobbies nobody joined, or stopped: 1 (0)', 'two-player games: 0 (0) · started but nobody answered: 0 (0)', 'opened Archa from the game: 0 (0)', 'playing on a second day in a row or longer: 0', 'Kun savoli: on in 0 (0 still waiting for players)',
     'joined a lobby: 3 (0)', 'players in started games: 4 (0)', 'new: 2 (0) · all time: 2 · finished a game: 1 · came back for 2+: 0', 'Live now</b>: 0 games, 0 lobbies', '1. Sinf -3 · 1 games · tree 1/31']) {
     assert(text.includes(line), 'missing in /qstats: ' + line + '\n' + text);
   }
@@ -148,26 +148,31 @@ test('/qstats: the game has its own numbers, for Archa admins only, in the priva
   await w.cmd(1, boss, '/qorbobo stats', 'private'); assert(/Qorbobo<\/b> · mode ON/.test(w.last('sendMessage', 1).text), '"/qorbobo stats" is the same thing');
 });
 
-test('lobby: two buttons, starts a minute after the third player, closes alone when too few came', async () => {
+test('lobby: two buttons, two people are enough, a short countdown that stretches a little as people come, 15 minutes alone', async () => {
   const w = world(); await w.boot('on'); const us = U(w, 10), extra = w.user(99, 'Kech');
   await Promise.all([w.cmd(-1, us[0], '/qorbobo'), w.cmd(-1, us[0], '/qorbobo')]);
   assert.strictEqual(w.qb._games.size, 1, 'two quick commands make one lobby');
   const first = w.calls.find((c) => c.method === 'sendMessage' && /Qorbobo/.test(c.body.text)).body;
-  assert.strictEqual(first.reply_markup.inline_keyboard.flat().length, 2, 'join and start, nothing else'); assert(/Yana 2 kishi/.test(first.text), first.text);
+  assert.strictEqual(first.reply_markup.inline_keyboard.flat().length, 2, 'join and start, nothing else'); assert(/Yana 1 kishi qo'shilsa, boshlaymiz ;\) 15 daqiqa kutaman/.test(first.text), first.text);
   const g = w.game(-1), d = (a) => `qb|${g.id}|L|${a}`;
   assert.strictEqual(await w.tap(-1, us[0], d('join')), TEXT.uz.already);
+  assert.strictEqual(await w.tap(-1, us[0], d('go')), TEXT.uz.need(2), 'nobody plays alone');
+  assert(g.due - w.t > 14 * 60000, 'alone, the lobby waits a quarter of an hour');
   assert.strictEqual(await w.tap(-1, us[1], d('join')), TEXT.uz.joined);
+  assert(g.due - w.t <= 30000 && g.due - w.t > 25000, 'the second player: half a minute to go');
   assert.strictEqual(await w.tap(-1, us[1], d('go')), TEXT.uz.onlyStarter, 'a player cannot start it');
-  assert.strictEqual(await w.tap(-1, us[0], d('go')), TEXT.uz.need(3), 'two players are not enough');
-  await w.cmd(-2, us[1], '/qorbobo'); assert(!w.game(-2), 'a player in one lobby cannot open another'); assert.strictEqual(w.last('sendMessage', -2).text, TEXT.uz.elsewhere);
-  assert(g.due - w.t > 4 * 60000, 'with two players it still waits');
-  await w.tap(-1, us[2], d('join')); assert(g.due - w.t <= 60000, 'the third player: one minute to go');
-  await w.run(2000); assert(/Soat \d\d:\d\d da boshlaymiz/.test(w.last('editMessageText', -1).text) && /3\. Dilnoza/.test(w.last('editMessageText', -1).text), 'the list is edited in place');
-  for (const u of us.slice(3)) { await w.tap(-1, u, d('join')); }
+  await w.run(2000); const ed = w.last('editMessageText', -1).text;
+  assert(/30 soniyadan keyin boshlaymiz/.test(ed) && /Kechikkanlar o'yin ichida ham qo'shila oladi/.test(ed) && /2\. /.test(ed), 'the list is edited in place: ' + ed);
+  await w.tap(-1, us[2], d('join')); assert(g.due - w.t > 25000 && g.due - w.t <= 28000, 'a third player early in the countdown changes nothing');
+  await w.run(22000); await w.tap(-1, us[3], d('join')); assert(g.due - w.t === 10000, 'someone joining in the last seconds gets ten more');
+  for (const u of us.slice(4)) { await w.run(5000); await w.tap(-1, u, d('join')); }
+  assert.strictEqual(g.players.length, 10); assert.strictEqual(g.due - g.minAt, 60000, 'however many keep coming, the wait never passes a minute');
   assert.strictEqual(await w.tap(-1, extra, d('join')), TEXT.uz.full);
   await w.run(61000); assert.strictEqual(g.rounds, 10, 'it started by itself'); assert(/Boshladik/.test(w.calls.filter((c) => c.method === 'editMessageText' && c.body.chat_id === -1).map((c) => c.body.text).join('|')));
-  // a lobby nobody joins closes after five minutes
-  await w.cmd(-3, extra, '/qorbobo'); await w.run(5 * 60000 + 2000); assert(!w.game(-3)); assert(/kamida 3 kishi kerak edi/.test(w.last('editMessageText', -3).text));
+  // a lobby nobody joins closes after fifteen minutes, and leaves a button to try again
+  await w.cmd(-3, extra, '/qorbobo'); const g3 = w.game(-3); await w.run(14 * 60000); assert(w.game(-3), 'still open after 14 minutes'); await w.run(60000 + 2000); assert(!w.game(-3));
+  const closed = w.last('editMessageText', -3); assert(/hech kim qo'shilmadi/.test(closed.text) && /Yana o'ynaymiz/.test(JSON.stringify(closed.reply_markup)), closed.text);
+  await w.tap(-3, extra, `qb|${g3.id}|E|again`); assert(w.game(-3) && w.game(-3).id !== g3.id, 'the button under the closed lobby opens a new one');
   // a group admin may start it too
   const vs = U(w, 3, 200); const g4 = await lobby(w, -4, vs); w.admins.set(-4, [vs[2].id]); assert.strictEqual(await w.tap(-4, vs[2], `qb|${g4.id}|L|go`), ''); assert.strictEqual(g4.rounds, 6);
 });
@@ -177,6 +182,7 @@ test('a full game of four: one tap per question, simple points, late joiners, gi
   const g = await begin(w, -1, us);
   assert.strictEqual(g.rounds, 8, 'four players: everybody is mehmon twice');
   const msg = w.last('sendMessage', -1); assert(/1-savol<\/b> \/ 8 · Mehmon/.test(msg.text) && /rostini belgilaydi, qolganlar topadi/.test(msg.text), msg.text);
+  assert(msg.text.startsWith('🔔 <a href="tg://user?id=10">') && us.every((u) => msg.text.includes(`tg://user?id=${u.id}`)) && /: boshladik!/.test(msg.text), 'the first question calls every player by name: ' + msg.text);
   assert.strictEqual(msg.reply_markup.inline_keyboard.length, 1, 'one row of buttons'); assert(msg.reply_markup.inline_keyboard[0].length >= 3);
   // question 1: the mehmon says A; one friend knows, one misses, one changes their mind to A
   const mh = us.find((u) => u.id === g.round.m), gs = us.filter((u) => u.id !== g.round.m), d = (a) => `qb|${g.id}|${g.r}|${a}`, q0 = w.queries;
@@ -190,7 +196,8 @@ test('a full game of four: one tap per question, simple points, late joiners, gi
   assert(/✅ \S+: <b>A\)/.test(rev) && /Topdi: /.test(rev) && /\+3: uni 3 kishi bildi/.test(rev), rev); assert(!w.last('editMessageText', -1).reply_markup, 'buttons are gone');
   assert.deepStrictEqual([P(g, gs[0]).pts, P(g, gs[1]).pts, P(g, gs[2]).pts, P(g, late).pts, P(g, mh).pts], [1, 0, 1, 1, 3], 'right guess 1 point, the mehmon 1 for each who knew');
   await w.run(7000); assert.strictEqual(g.r, 1); assert.strictEqual(await w.tap(-1, us[0], `qb|${g.id}|0|a0`), TEXT.uz.late, 'a button from an old question says so');
-  assert(!g.order.includes(late.id), 'a late joiner guesses but is not mehmon this game');
+  assert(g.order.includes(late.id) && g.rounds === 10, 'a small game grows with a latecomer: their own turns as mehmon, two more rounds');
+  assert(!/🔔/.test(w.last('sendMessage', -1).text), 'only the first question calls people by name');
   // the rest: everyone taps A, so every question everyone is right
   await whole(w, g, us.concat([late]));
   const end = w.last('sendMessage', -1);
@@ -250,7 +257,9 @@ test('people who stop answering: the question is skipped, they are passed over, 
   assert(g.players.every((p) => p.pts === 0), 'a skipped question gives no points'); assert.strictEqual(g.players.find((p) => p.id === mh).away, 2);
   await w.run(7000); assert.notStrictEqual(g.round.m, mh, 'the sleeping mehmon is passed over');
   await w.run(120000);
-  assert(!w.game(-1), 'nobody taps any more: the game ends'); assert(/to'xtatildi/.test(w.last('sendMessage', -1).text));
+  assert(!w.game(-1), 'nobody taps any more: the game ends');
+  const dead = w.last('sendMessage', -1); assert(/Javob beradigan odam qolmadi/.test(dead.text) && !/G'olib/.test(dead.text) && /Yana o'ynaymiz/.test(JSON.stringify(dead.reply_markup)), 'no scoreboard of zeros, a way to start again: ' + dead.text);
+  assert.strictEqual(w.stats.qb_dead, 1);
 });
 
 test('/qorbobo_stop: only the starter or a group admin, and the result so far is shown', async () => {
@@ -291,11 +300,95 @@ test('Telegram says slow down or the bot is removed: one retry, then the game le
   await w.cmd(-2, us[0], '/qorbobo'); assert(w.game(-2), 'its players are free again');
 });
 
+test('waiting in a lobby does not lock a person out: they leave it for another group, an emptied lobby closes, a running game holds its players', async () => {
+  const w = world(); await w.boot('on'); const [a, b, c] = U(w, 3), join = (g) => `qb|${g.id}|L|join`;
+  const g1 = await lobby(w, -1, [a, b]); assert(g1.due - w.t <= 30000, 'two people: the countdown runs');
+  await w.cmd(-2, b, '/qorbobo'); const g2 = w.game(-2); assert(g2, 'Aziz opens a lobby in another group');
+  assert.deepStrictEqual(g1.players.map((p) => p.id), [a.id], 'and is out of the first one'); assert(g1.due - w.t >= 60000, 'which goes back to waiting for people');
+  assert.strictEqual(await w.tap(-2, a, join(g2)), TEXT.uz.joined); await w.run(2000);
+  assert(!w.game(-1), 'the first lobby, left empty, closes'); assert(/hech kim qo'shilmadi/.test(w.last('editMessageText', -1).text));
+  await w.tap(-2, b, `qb|${g2.id}|L|go`); await w.run(4000); assert.strictEqual(g2.phase, 'round');
+  await w.cmd(-3, c, '/qorbobo'); assert.strictEqual(await w.tap(-3, a, join(w.game(-3))), TEXT.uz.elsewhere, 'a game that is really running keeps its players');
+  await w.cmd(-4, a, '/qorbobo'); assert(!w.game(-4)); assert.strictEqual(w.last('sendMessage', -4).text, TEXT.uz.elsewhere);
+});
+
+test('two players: a duel. It starts by itself, six questions, only the guesser scores, the better guesser wins', async () => {
+  const w = world(); await w.boot('on'); const [a, b] = U(w, 2);
+  const g = await lobby(w, -1, [a, b]);
+  await w.run(34000); // the half-minute countdown, then the first question
+  assert.strictEqual(g.phase, 'round'); assert.strictEqual(g.rounds, 6, 'three turns each'); assert.strictEqual(w.stats.qb_duel, 1);
+  const first = w.last('sendMessage', -1).text; assert(first.includes('tg://user?id=10') && first.includes('tg://user?id=11'), first);
+  // Nurbek always guesses Aziz right; Aziz always misses
+  let saw = '';
+  while (w.game(-1)) {
+    if (g.phase !== 'round') { await w.run(1000); continue; }
+    const r = g.r, aGuest = g.round.m === a.id;
+    await w.tap(-1, a, `qb|${g.id}|${r}|a0`); await w.tap(-1, b, `qb|${g.id}|${r}|a${aGuest ? 1 : 0}`);
+    await w.run(4000); saw += w.last('editMessageText', -1).text;
+  }
+  assert(!/kishi bildi/.test(saw), 'in a duel the guest gets no points for being guessed, or every game would end level');
+  const end = w.last('sendMessage', -1); assert(/G'olib: <b>Nurbek<\/b> · 3 ochko/.test(end.text) && /2\. Aziz · 0/.test(end.text) && /Guruh archasi: 1\/31/.test(end.text), end.text);
+  assert(/O'z archangni yasa/.test(JSON.stringify(end.reply_markup)), 'the way into Archa is an invitation, not "my tree"');
+  assert.strictEqual(w.db.groups.get(-1).data.games, 1, 'a duel is a full game: it counts and hangs an ornament');
+});
+
+test('a small game grows: a third person answering a duel gets their own turns, and from then on the guest scores too', async () => {
+  const w = world(); await w.boot('on'); const [a, b] = U(w, 2), c = w.user(70, 'Kech');
+  const g = await begin(w, -1, [a, b]);
+  await w.tap(-1, a, `qb|${g.id}|0|a0`); await w.tap(-1, b, `qb|${g.id}|0|a0`); await w.run(4000 + 7000);
+  assert.strictEqual(g.r, 1); assert.strictEqual(g.phase, 'round');
+  assert(/O'yinga qo'shilding/.test(await w.tap(-1, c, `qb|${g.id}|1|a0`)));
+  assert(g.order.includes(c.id), 'the latecomer is in the rotation'); assert.strictEqual(g.rounds, 8, 'and the game gets two more questions');
+  assert(w.qb._groups.get(-1).d.members[c.id], 'known to the group at once');
+  await whole(w, g, [a, b, c]);
+  const edits = w.calls.filter((x) => x.method === 'editMessageText' && x.body.chat_id === -1).map((x) => x.body.text).join('\n');
+  assert(/uni 2 kishi bildi/.test(edits), 'with three playing, the guest scores for everyone who knew');
+  assert(new RegExp('Mehmon: <b>Kech</b>').test(w.calls.filter((x) => x.method === 'sendMessage' && x.body.chat_id === -1).map((x) => x.body.text).join('\n')), 'the latecomer was the guest');
+  // a game cannot grow for ever: at most 12 questions, and only while it is small
+  const w2 = world(); await w2.boot('on'); const us = U(w2, 5); const g2 = await begin(w2, -2, us); assert.strictEqual(g2.rounds, 10);
+  for (let i = 0; i < 4; i++) { await w2.tap(-2, w2.user(80 + i, 'L' + i), `qb|${g2.id}|0|a0`); }
+  assert.strictEqual(g2.rounds, 12, 'never more than 12 questions'); assert.strictEqual(g2.order.length, 6, 'the rotation stops growing at six');
+});
+
+test('a game that starts to an empty room: two silent questions, then a short note and a button, no scoreboard of zeros', async () => {
+  const w = world(); await w.boot('on'); const [a, b, c] = U(w, 3);
+  const g = await lobby(w, -1, [a, b, c]); await w.run(34000); assert.strictEqual(g.phase, 'round');
+  await w.run(100000);
+  assert(!w.game(-1)); const note = w.last('sendMessage', -1);
+  assert.strictEqual(note.text, TEXT.uz.nobodyHere); assert.deepStrictEqual(note.reply_markup.inline_keyboard.flat().map((x) => x.text), [TEXT.uz.bAgain]);
+  assert.strictEqual(w.stats.qb_dead, 1); assert.strictEqual(w.db.groups.get(-1).data.games, 0, 'it does not count as a game');
+  await w.tap(-1, a, `qb|${g.id}|E|again`); assert(w.game(-1) && w.game(-1).phase === 'lobby', 'one tap starts over');
+});
+
+test('Kun savoli: two known players are enough, a tap says how many are missing, and waiting groups never block ready ones', async () => {
+  const w = world(); await w.boot('on'); const boss = w.user(1, 'Boss');
+  for (let i = 0; i < 30; i++) { await w.cmd(-100 - i, boss, '/kunsavoli'); } // thirty groups switch it on without ever playing
+  assert(/kamida 2 kishi kerak/.test(w.last('sendMessage', -100).text));
+  await w.cmd(-200, boss, '/kunsavoli');
+  assert(/Yana 1 kishi kerak/.test(await w.tap(-200, w.user(31, 'Ali'), 'qd|join|x')));
+  assert.strictEqual(await w.tap(-200, w.user(32, 'Vali'), 'qd|join|x'), TEXT.uz.dailyJoined(0));
+  const n0 = w.calls.length; await w.run(10000);
+  const posts = w.calls.slice(n0).filter((x) => x.method === 'sendMessage');
+  assert.strictEqual(posts.length, 1, 'only the group that is ready gets a question'); assert.strictEqual(posts[0].body.chat_id, -200);
+  assert(/Kun savoli<\/b> · Bugungi mehmon/.test(posts[0].body.text));
+});
+
+test('questions are measured: guesses, right guesses and unanswered ones per question, shown in /qstats once there is enough', async () => {
+  const w = world(); await w.boot('on'); const us = U(w, 4), boss = w.user(1, 'Boss');
+  const g = await begin(w, -1, us); await whole(w, g, us);
+  const qid = g.used[0]; assert.strictEqual(w.stats['qqg_' + qid], 3, 'three guesses on the first question'); assert.strictEqual(w.stats['qqr_' + qid], 3);
+  await w.cmd(1, boss, '/qstats', 'private'); assert(!/<b>Questions<\/b>/.test(w.last('sendMessage', 1).text), 'too little to say anything yet');
+  const ids = BANK.slice(0, 8).map((x) => x.id);
+  ids.forEach((id, i) => { w.stats['qqg_' + id] = 40; w.stats['qqr_' + id] = 4 * (i + 1); }); w.stats['qqn_' + ids[0]] = 5;
+  await w.cmd(1, boss, '/qstats', 'private'); const text = w.last('sendMessage', 1).text;
+  assert(/<b>Questions<\/b>/.test(text) && /easiest:\n80% · /.test(text) && /hardest:\n10% · /.test(text) && /left unanswered by the guest most often:\n5× · /.test(text), text);
+});
+
 test('Kun savoli: one tap after a game turns it on, a question at 12:00, the answer at 21:00 with a play button, off after two silent days', async () => {
   const w = world(); await w.boot('on'); const us = U(w, 4); w.admins.set(-1, [us[0].id]);
   const g = await begin(w, -1, us); await whole(w, g, us);
   assert.strictEqual(await w.tap(-1, us[1], 'qd|on|x'), TEXT.uz.onlyAdmin);
-  assert.strictEqual(await w.tap(-1, us[0], 'qd|on|x'), ''); assert(/Kun savoli yoqildi/.test(w.last('sendMessage', -1).text)); assert(!/kamida 3 kishi kerak/.test(w.last('sendMessage', -1).text), 'the players of the game already count');
+  assert.strictEqual(await w.tap(-1, us[0], 'qd|on|x'), ''); assert(/Kun savoli yoqildi/.test(w.last('sendMessage', -1).text)); assert(!/kamida \d kishi kerak/.test(w.last('sendMessage', -1).text), 'the players of the game already count');
   assert.strictEqual(await w.tap(-1, us[0], 'qd|on|x'), TEXT.uz.dailyAlready);
   const n0 = w.calls.length; await w.run(2 * 3600000);
   const post = w.calls.slice(n0).filter((c) => c.method === 'sendMessage'); assert.strictEqual(post.length, 1, 'exactly one question a day'); assert(/Kun savoli<\/b> · Bugungi mehmon/.test(post[0].body.text));

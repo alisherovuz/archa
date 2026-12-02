@@ -232,7 +232,7 @@ async function flushStats() {
 setInterval(() => { flushStats(); }, 30000).unref();
 // Counted every day in stat_days, but not kept as rows: these four were about two thirds of the activity log
 // (3 million rows a day) and every one of them can be read from the plays table. The log is for the rarer things.
-const COUNT_ONLY = new Set(['tree_view', 'play_start', 'play_resume', 'play_finish']);
+const COUNT_ONLY = new Set(['tree_view', 'play_start', 'play_resume', 'play_finish', 'qb_tree']);
 function log(user, type, tree, data) {
   if (COUNT_ONLY.has(type)) { statDelta.set(type, (statDelta.get(type) || 0) + 1); return; }
   // Postgres refuses half an emoji (a lone surrogate, e.g. a name cut mid-emoji) and \u0000 inside json:
@@ -243,7 +243,7 @@ function log(user, type, tree, data) {
   if (eventBuf.length > 5000) { eventBuf.splice(0, eventBuf.length - 5000); }
 }
 // Qorbobo, the group game: its own module, given only what it needs, so it can move to its own bot later
-const QB = require('./qorbobo').create({ tg, q, admins: ADMIN_IDS, langOf, botName: () => BOT_USERNAME, appLink: () => deepLink(), onMode: () => privateCommands(),
+const QB = require('./qorbobo').create({ tg, q, admins: ADMIN_IDS, langOf, botName: () => BOT_USERNAME, appLink: () => deepLink('qorbobo'), // the game's own way into the app, so arrivals from the game can be counted onMode: () => privateCommands(),
   stat: (type, n) => statDelta.set(type, (statDelta.get(type) || 0) + (n || 1)) });
 async function flushEvents() {
   if (!eventBuf.length) { return; }
@@ -488,7 +488,7 @@ route('POST', '/api/me', async (req) => {
   // web visitors: which browser they came through (Instagram's own on iPhone/Android, Safari, Chrome...)
   if (u && u.fresh) { log(me, 'new_user', start, { username: me.username, premium: me.premium || undefined, via: me.web ? uaKind(req) : undefined }); }
   // a tree link: send the tree along, so the phone doesn't have to ask a second time
-  const open = start ? await treeView(me, start).catch(() => null) : null;
+  const open = start && start !== 'qorbobo' ? await treeView(me, start).catch(() => null) : null; // 'qorbobo' is the game's link into the app, not a tree
   return { __cookie: me.web ? `archa_in=1; Path=/; Max-Age=${365 * 86400}; Secure; SameSite=Lax` : undefined,
     user: { id: me.id, name: me.name, lang: u.lang, langSet: u.lang_set, canNotify: u.can_notify, web: !!me.web }, tree: t ? t.code : null, bot: BOT_USERNAME, qb: QB.isOpen(me.id), link: me.web ? SHARE_URL : deepLink(), open, joinGate: !!JOIN && !me.web };
 });
@@ -962,7 +962,7 @@ route('GET', '/api/admin/tree/:code', async (req, m) => {
 
 // a card picture (JPEG drawn by the app) for the share message and Stories
 // actions only the app sees (Stories, copy link, language sheet …)
-const CLIENT_EVENTS = new Set(['card_open_bot', 'card_make', 'card_share', 'card_lock_tg', 'tgp_show', 'tgc_tap_sheet', 'insta_friend', 'igf_show', 'igf_tap', 'igf_done', 'tgc_tap_owner', 'tgc_tap_friend', 'insta_shot', 'insta', 'story', 'copy_link', 'share_sheet', 'error']);
+const CLIENT_EVENTS = new Set(['card_open_bot', 'card_make', 'card_share', 'card_lock_tg', 'tgp_show', 'tgc_tap_sheet', 'insta_friend', 'igf_show', 'igf_tap', 'igf_done', 'tgc_tap_owner', 'tgc_tap_friend', 'insta_shot', 'insta', 'story', 'copy_link', 'share_sheet', 'error', 'qb_tree']);
 route('POST', '/api/event', async (req) => {
   const me = await auth(req);
   const body = await readBody(req);
