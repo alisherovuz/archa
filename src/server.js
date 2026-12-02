@@ -409,9 +409,23 @@ const PUB_EVERY = 60 * 1000; // four counts over whole tables: once a minute is 
 // take seconds or never finish, and visitors saw "0 · 0 · 0". The page is rebuilt (and compressed) on each recount.
 let landingLive = null;
 const LANDING_SRC = fs.readFileSync(path.join(PUBLIC, 'landing.html'), 'utf8');
+// ── the million: a 3D tree on the landing page that fills with ornaments over the last 1,000 players and lights its star
+// at 1,000,000. Off until an admin sends /million on to the bot; it goes away by itself two days after the million.
+const MILLION = { on: false, at: 0 }; // at: the moment the count first reached 1,000,000 (ms), kept in settings
+const MILLION_N = 1000000, MILLION_STAYS = 48 * 3600 * 1000;
+const millionOn = () => MILLION.on && (!MILLION.at || Date.now() - MILLION.at < MILLION_STAYS);
+const MJS = assets.entry(fs.readFileSync(path.join(PUBLIC, 'million.js')), 'text/javascript; charset=utf-8', 'public, max-age=31536000, immutable');
+const MJS_PATH = '/m/' + MJS.etag.replace(/"/g, '') + '.js';
+function millionCheck(users) {
+  if (MILLION.at || !(users >= MILLION_N)) { return; }
+  MILLION.at = Date.now();
+  console.log('[million] reached at', new Date(MILLION.at).toISOString());
+  q("INSERT INTO settings (key, value) VALUES ('million_at', $1) ON CONFLICT (key) DO NOTHING", [String(MILLION.at)]).catch((e) => console.warn('[million]', e.message));
+}
 function buildLanding(st) {
   const f = (n) => (n ? Number(n).toLocaleString('en-US') : '—');
-  const html = LANDING_SRC.replace('__USERS__', f(st.users)).replace('__INSTA__', f(st.insta));
+  const html = LANDING_SRC.replace('__USERS__', f(st.users)).replace('__INSTA__', f(st.insta))
+    .replace('__M__', millionOn() ? 'on' : '').replace('__MAT__', MILLION.at || '').replace('__MJS__', MJS_PATH);
   landingLive = assets.entry(Buffer.from(html), 'text/html; charset=utf-8', 'no-cache');
 }
 function refreshPub() {
@@ -422,7 +436,7 @@ function refreshPub() {
              -- "from Instagram" on the landing page: everyone who plays on the website (Instagram's own browser and phone or
              -- computer browsers), not counting those who opened the site from inside Telegram
              (SELECT count(*) FROM users WHERE id < 0 AND (via IS NULL OR via NOT LIKE 'telegram%'))::int AS insta`)
-    .then((r) => { pubStats = r.rows[0]; pubAt = Date.now(); try { buildLanding(pubStats); } catch (e) { console.warn('[landing]', e.message); } },
+    .then((r) => { pubStats = r.rows[0]; pubAt = Date.now(); millionCheck(pubStats.users); try { buildLanding(pubStats); } catch (e) { console.warn('[landing]', e.message); } },
       () => { pubAt = Date.now() - 15 * 1000; })
     .finally(() => { pubBusy = null; });
   return pubBusy;
@@ -430,11 +444,22 @@ function refreshPub() {
 buildLanding({}); // until the first count (a few seconds after start): dashes, never zeros
 setTimeout(refreshPub, 3000).unref();
 setInterval(refreshPub, PUB_EVERY).unref();
+// the last stretch before the million: one light count every 5 seconds, so the page lights the star within seconds of the
+// real moment, not up to a minute late. Only between 995,000 and the million, and only while the celebration is on.
+let fastBusy = false;
+const millionNear = () => millionOn() && !MILLION.at && pubStats && pubStats.users >= MILLION_N - 5000;
+setInterval(() => {
+  if (fastBusy || !millionNear()) { return; }
+  fastBusy = true;
+  q('SELECT count(*)::int AS users FROM users').then((r) => {
+    const u = r.rows[0].users; if (pubStats && u > pubStats.users) { pubStats.users = u; millionCheck(u); try { buildLanding(pubStats); } catch (e) { /* next round */ } }
+  }).catch(() => {}).finally(() => { fastBusy = false; });
+}, 5000).unref();
 route('GET', '/api/public/stats', async () => {
   refreshPub();
   if (!pubStats && pubBusy) { await pubBusy; }
   // the same answer for everyone: the browser may reuse it for 20 s (several tabs, reloads) instead of asking again
-  return Object.assign({ __cache: 'public, max-age=20' }, pubStats || { users: 0, trees: 0, games: 0, web: 0, insta: 0 }, { ig: IGF, qb: QB.isOpen(0) });
+  return Object.assign({ __cache: millionNear() ? 'public, max-age=3' : 'public, max-age=20' }, pubStats || { users: 0, trees: 0, games: 0, web: 0, insta: 0 }, { ig: IGF, qb: QB.isOpen(0), m: millionOn(), mAt: MILLION.at || undefined });
 });
 
 route('GET', '/api/peek/:code', async (req, p) => {
@@ -1737,6 +1762,23 @@ async function onUpdate(u) {
     await tg.call('sendMessage', { chat_id: msg.chat.id, text: r.error ? 'Could not count right now, try again in a minute.' : r.text, parse_mode: 'HTML' });
     return;
   }
+  const mc = isAdmin && msg.chat.type === 'private' && /^\/million(?:@\w+)?\s*(\S*)/.exec(msg.text);
+  if (mc) {
+    const arg = mc[1].toLowerCase();
+    if (arg === 'on' || arg === 'off') {
+      MILLION.on = arg === 'on';
+      await q("INSERT INTO settings (key, value) VALUES ('million', $1) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value", [arg]);
+      try { buildLanding(pubStats || {}); } catch (e) { /* the next recount rebuilds it */ }
+    }
+    const u = pubStats ? pubStats.users : 0, left = Math.max(0, MILLION_N - u);
+    await tg.call('sendMessage', { chat_id: msg.chat.id, disable_web_page_preview: true, text: [
+      `🎄 Million tree on archa.site: ${MILLION.on ? (millionOn() ? 'ON ✅' : 'ON, but two days have passed since the million, so the phone picture is back') : 'OFF'}`,
+      MILLION.at ? `1,000,000 was reached at ${new Date(MILLION.at + 5 * 3600000).toISOString().slice(0, 16).replace('T', ' ')} Tashkent time.` : `Players now: ${u.toLocaleString('en-US')} · ${left.toLocaleString('en-US')} to go.`,
+      '', '/million on · show it to everyone', '/million off · back to the phone picture', '',
+      'Try it without switching it on:', `${SHARE_URL}/?million=demo  (the whole show in half a minute)`, `${SHARE_URL}/?million=wait  (as it looks right now)`, `${SHARE_URL}/?million=done  (what later visits see)`
+    ].join('\n') });
+    return;
+  }
   const ic = isAdmin && msg.chat.type === 'private' && /^\/igfollow(?:@\w+)?\s*(\S*)/.exec(msg.text);
   if (ic) {
     const arg = ic[1].replace(/^@/, '');
@@ -1842,9 +1884,10 @@ const server = http.createServer(async (req, res) => {
     // archa.site/ (not the Telegram mini app's address) is the landing page; links that carry a tree
     // or other game parameters (?t=, ?make=, ?dev=) still open the game directly
     if (req.method === 'GET' && url.pathname === '/' && /(^|\.)archa\.site$/i.test(String(req.headers.host || '').split(':')[0])
-        && [...url.searchParams.keys()].every((k) => k === 'lang' || /^(utm_|fbclid|gclid|igsh|li_)/.test(k))) {
+        && [...url.searchParams.keys()].every((k) => k === 'lang' || k === 'million' || /^(utm_|fbclid|gclid|igsh|li_)/.test(k))) {
       return assets.serve(req, res, landingLive || ASSETS.landing);
     }
+    if (req.method === 'GET' && url.pathname === MJS_PATH) { return assets.serve(req, res, MJS); }
     if (req.method === 'GET' && ASSETS.files.has(url.pathname)) { return assets.serve(req, res, ASSETS.files.get(url.pathname)); }
     // short web link for Instagram's Link sticker (shows our name instead of T.ME), forwards to the tree in Telegram
     // straight to Instagram's story camera (Telegram only opens web links, so this page makes the jump)
@@ -2134,6 +2177,7 @@ migrate().then(() => q("SELECT value FROM settings WHERE key='storage_chat'")).t
   if (jr) { try { JOIN = JSON.parse(jr.value); } catch (e) { JOIN = null; } }
   const ig = (await q("SELECT value FROM settings WHERE key='ig_follow'")).rows[0];
   if (ig) { IGF = ig.value; }
+  for (const r of (await q("SELECT key, value FROM settings WHERE key IN ('million', 'million_at')")).rows) { if (r.key === 'million') { MILLION.on = r.value === 'on'; } else { MILLION.at = Number(r.value) || 0; } }
   server.listen(PORT, () => console.log(`archa listening on :${PORT} (${APP_URL})`));
   setTimeout(() => backfillShortCodes().catch((e) => console.warn('[codes]', e.message)), 60000);
   setInterval(() => backfillShortCodes().catch((e) => console.warn('[codes]', e.message)), 15 * 60000);
