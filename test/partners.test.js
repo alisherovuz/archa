@@ -127,6 +127,17 @@ test('at the agreed number the gate stops sending people there and the admin is 
   assert.strictEqual(JSON.parse(w2.settings.get('partners'))[0].price, 70000);
 });
 
+test('/hisobot: the partner channel admins see their numbers in Uzbek; anyone else gets nothing', async () => {
+  const w = world(); w.botAdmin = true; await w.boot(); await w.say('/partner @partner 70000 limit 20000');
+  await w.member(1, 'left', 'member', OURS); await w.member(2, 'left', 'member', OURS); await w.member(2, 'member', 'left');
+  const tgCall = w.tg.call;
+  w.tg.call = async (m, b) => (m === 'getChatMember' && b.user_id === 4242 ? { ok: true, result: { status: 'creator' } } : tgCall(m, b));
+  assert.strictEqual(await w.p.ownerCommand({ chat: { id: 4242 }, from: { id: 4242 }, text: '/hisobot' }), true);
+  const r = w.calls.filter((c) => c.method === 'sendMessage' && c.body.chat_id === 4242).pop().body.text;
+  assert(/Qo'shildi: <b>2<\/b> ta \(kelishuv: 20,000\)/.test(r) && /qolganlar: 1 ta \(50%\)/.test(r) && /Hisob: 140 so'm/.test(r) && /Odam yuborilyapti/.test(r), r);
+  assert.strictEqual(await w.p.ownerCommand({ chat: { id: 5 }, from: { id: 5 }, text: '/hisobot' }), false, 'not an admin there');
+});
+
 (async () => {
   let failed = 0;
   for (const [name, fn] of tests) {

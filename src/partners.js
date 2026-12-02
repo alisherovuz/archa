@@ -83,8 +83,8 @@ function create(opts) {
     return true;
   }
 
-  async function report() {
-    if (!list.length) { return 'No partner channels yet.\n\n/partner @channel 70000 · add one, paying 70,000 so\'m per 1,000 subscribers\n/partner @channel 70000 limit 20000 · stop at 20,000'; }
+  const ZERO = { joined: 0, day: 0, stay: 0, old1: 0, kept1: 0, old3: 0, kept3: 0 };
+  async function counts(ps) {
     const rows = (await q(`SELECT chat_id,
         count(*)::int AS joined,
         (count(*) FILTER (WHERE joined_at > now() - interval '24 hours'))::int AS day,
@@ -93,17 +93,23 @@ function create(opts) {
         (count(*) FILTER (WHERE joined_at < now() - interval '24 hours' AND (left_at IS NULL OR left_at > joined_at + interval '24 hours')))::int AS kept1,
         (count(*) FILTER (WHERE joined_at < now() - interval '3 days'))::int AS old3,
         (count(*) FILTER (WHERE joined_at < now() - interval '3 days' AND (left_at IS NULL OR left_at > joined_at + interval '3 days')))::int AS kept3
-      FROM channel_joins WHERE chat_id = ANY($1::bigint[]) GROUP BY chat_id`, [list.map((p) => p.id)])).rows;
+      FROM channel_joins WHERE chat_id = ANY($1::bigint[]) GROUP BY chat_id`, [ps.map((p) => p.id)])).rows;
+    return (p) => rows.find((x) => Number(x.chat_id) === p.id) || ZERO;
+  }
+  const pc = (a, b) => (b ? Math.round((a / b) * 100) + '%' : '-');
+
+  async function report() {
+    if (!list.length) { return 'No partner channels yet.\n\n/partner @channel 70000 · add one, paying 70,000 so\'m per 1,000 subscribers\n/partner @channel 70000 limit 20000 · stop at 20,000'; }
+    const of = await counts(list);
     const out = ['🤝 <b>Partner channels</b>', ''];
     for (const p of list) {
-      const r = rows.find((x) => Number(x.chat_id) === p.id) || { joined: 0, day: 0, stay: 0, old1: 0, kept1: 0, old3: 0, kept3: 0 };
-      const pc = (a, b) => (b ? Math.round((a / b) * 100) + '%' : '-');
+      const r = of(p);
       out.push(`<b>${p.title}</b> ${p.on ? (p.full ? '· done ✅' : '· sending') : '· off'} · since ${p.started.slice(0, 10)}`,
         `Joined through Archa's link: <b>${fmt(r.joined)}</b>${p.limit ? ` of ${fmt(p.limit)}` : ''} · last 24 h ${fmt(r.day)}`,
         `Still in the channel now: ${fmt(r.stay)} (${pc(r.stay, r.joined)})`,
         `Stayed a day: ${pc(r.kept1, r.old1)} · stayed 3 days: ${pc(r.kept3, r.old3)}`,
         `To pay at ${fmt(p.price)} so'm per 1,000: <b>${fmt(r.joined / 1000 * p.price)} so'm</b>` + (r.stay !== r.joined ? ` (for those still in: ${fmt(r.stay / 1000 * p.price)})` : ''),
-        `They can check it: channel → Manage → Invite links → "Archa".`, '');
+        `They can check it: channel → Manage → Invite links → "Archa", or send /hisobot to the bot.`, '');
     }
     out.push('/partner @channel off · stop sending people there');
     return out.join('\n');
@@ -145,7 +151,34 @@ function create(opts) {
     return true;
   }
 
-  return { load, recount, gate, onChatMember, command, report, active: () => active().length > 0, _list: () => list };
+  /** /hisobot from the partner's side: any admin of a partner channel gets their own channel's numbers, live, in Uzbek. */
+  async function ownerCommand(msg) {
+    if (!/^\/hisobot(?:@\w+)?\s*$/.test(msg.text || '')) { return false; }
+    const mine = [];
+    for (const p of list) {
+      const r = await tg.call('getChatMember', { chat_id: p.id, user_id: msg.from.id }).catch(() => null);
+      if (r && r.ok && ['creator', 'administrator'].includes(r.result.status)) { mine.push(p); }
+    }
+    if (!mine.length) { return false; }
+    const of = await counts(mine);
+    const out = [];
+    for (const p of mine) {
+      const r = of(p);
+      out.push(`📊 <b>${p.title}</b> · Archa orqali`, '',
+        `Qo'shildi: <b>${fmt(r.joined)}</b> ta${p.limit ? ` (kelishuv: ${fmt(p.limit)})` : ''}`,
+        `Oxirgi 24 soatda: ${fmt(r.day)} ta`,
+        `Hozir kanalda qolganlar: ${fmt(r.stay)} ta (${pc(r.stay, r.joined)})`,
+        `1 kundan keyin qolganlar: ${pc(r.kept1, r.old1)} · 3 kundan keyin: ${pc(r.kept3, r.old3)}`,
+        `Hisob: ${fmt(r.joined / 1000 * p.price)} so'm (1 000 tasiga ${fmt(p.price)} so'm)`,
+        p.on ? (p.full ? 'Kelishilgan son to\'ldi ✅' : 'Odam yuborilyapti 🟢') : 'Hozircha to\'xtatilgan ⏸', '',
+        `Har bir odam faqat "Archa" havolasi orqali kirganda va faqat bir marta sanaladi. Telegramda ham tekshirsangiz bo'ladi: kanal → Boshqarish → Taklif havolalari → "Archa".`, '');
+    }
+    out.push('Yangilash uchun yana /hisobot yuboring.');
+    await tg.call('sendMessage', { chat_id: msg.chat.id, text: out.join('\n'), parse_mode: 'HTML', disable_web_page_preview: true });
+    return true;
+  }
+
+  return { load, recount, gate, onChatMember, command, ownerCommand, report, active: () => active().length > 0, _list: () => list };
 }
 
 module.exports = { create };

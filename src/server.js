@@ -1863,6 +1863,8 @@ async function onUpdate(u) {
   }
   if (isAdmin && msg.chat.type === 'private' && /^\/(today|morning)\b/.test(msg.text) && await Daily.command(msg)) { return; }
   if (isAdmin && msg.chat.type === 'private' && /^\/partner\b/.test(msg.text) && await Partners.command(msg)) { return; }
+  // a partner channel's own admins see their numbers live with /hisobot
+  if (msg.chat.type === 'private' && /^\/hisobot\b/.test(msg.text || '') && await Partners.ownerCommand(msg).catch(() => false)) { return; }
   const mc = isAdmin && msg.chat.type === 'private' && /^\/million(?:@\w+)?\s*(\S*)/.exec(msg.text);
   if (mc) {
     const arg = mc[1].toLowerCase();
