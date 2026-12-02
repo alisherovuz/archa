@@ -1,0 +1,137 @@
+// Paid partner channels against a pretend database and a pretend Telegram: node test/partners.test.js
+'use strict';
+const assert = require('assert');
+const { create } = require('../src/partners.js');
+
+const CH = -1001234567890;
+function world() {
+  const w = { t: Date.parse('2026-12-03T00:00:00Z'), settings: new Map(), joins: new Map(), users: new Set([1, 2, 3, 4, 5, 6]), members: new Set(), botAdmin: false, canInvite: true,
+    calls: [], stats: {}, tgDown: false };
+  w.q = async (sql, p) => {
+    const s = sql.replace(/\s+/g, ' ');
+    if (/FROM settings/.test(s)) { return { rows: w.settings.has('partners') ? [{ value: w.settings.get('partners') }] : [] }; }
+    if (/INTO settings/.test(s)) { w.settings.set(p[0], p[1]); return { rows: [] }; }
+    if (/INSERT INTO channel_joins/.test(s)) {
+      const key = p[0] + '|' + p[1];
+      if (!w.users.has(p[1]) || w.joins.has(key)) { return { rowCount: 0, rows: [] }; }
+      w.joins.set(key, { chat: p[0], user: p[1], joined: p[2] * 1000, left: null }); return { rowCount: 1, rows: [] };
+    }
+    if (/UPDATE channel_joins SET left_at/.test(s)) { const j = w.joins.get(p[0] + '|' + p[1]); if (j && !j.left) { j.left = p[2] * 1000; } return { rows: [] }; }
+    if (/kept3/.test(s)) {
+      const day = 86400000, rows = new Map();
+      for (const j of w.joins.values()) {
+        const r = rows.get(j.chat) || { chat_id: j.chat, joined: 0, day: 0, stay: 0, old1: 0, kept1: 0, old3: 0, kept3: 0 };
+        r.joined++; if (j.joined > w.t - day) { r.day++; } if (!j.left) { r.stay++; }
+        if (j.joined < w.t - day) { r.old1++; if (!j.left || j.left > j.joined + day) { r.kept1++; } }
+        if (j.joined < w.t - 3 * day) { r.old3++; if (!j.left || j.left > j.joined + 3 * day) { r.kept3++; } }
+        rows.set(j.chat, r);
+      }
+      return { rows: [...rows.values()] };
+    }
+    if (/count\(\*\)::int AS n FROM channel_joins/.test(s)) {
+      const n = [...w.joins.values()].filter((j) => p[0].includes(j.chat)).length; return { rows: n ? [{ chat_id: CH, n }] : [] };
+    }
+    throw new Error('unexpected query: ' + s);
+  };
+  w.tg = { call: async (method, body) => {
+    w.calls.push({ method, body });
+    if (method === 'getChat') { return body.chat_id === '@partner' || body.chat_id === CH ? { ok: true, result: { id: CH, title: 'Partner Kanal', username: 'partner' } } : { ok: false }; }
+    if (method === 'getChatMember') {
+      if (body.user_id === 999) { return w.botAdmin ? { ok: true, result: { status: 'administrator', can_invite_users: w.canInvite } } : { ok: true, result: { status: 'left' } }; }
+      if (w.tgDown) { return { ok: false, description: 'Bad Request: PARTICIPANT_ID_INVALID' }; }
+      return { ok: true, result: { status: w.members.has(body.user_id) ? 'member' : 'left' } };
+    }
+    if (method === 'createChatInviteLink') { return { ok: true, result: { invite_link: 'https://t.me/+ArchaLink', name: body.name } }; }
+    return { ok: true, result: {} };
+  } };
+  w.boot = async () => { w.p = create({ q: w.q, tg: w.tg, botId: 999, now: () => w.t, stat: (k) => { w.stats[k] = (w.stats[k] || 0) + 1; }, admins: new Set(['1']) }); await w.p.load(); return w.p; };
+  w.say = async (text) => { await w.p.command({ chat: { id: 1 }, from: { id: 1 }, text }); return w.calls.filter((c) => c.method === 'sendMessage' && c.body.chat_id === 1).pop().body.text; };
+  // Telegram's chat_member update: someone went from `from` to `to`, through `link`
+  w.member = (user, from, to, link) => w.p.onChatMember({ chat: { id: CH }, date: Math.floor(w.t / 1000), from: { id: user },
+    old_chat_member: { status: from, user: { id: user } }, new_chat_member: { status: to, user: { id: user } }, invite_link: link ? { invite_link: link } : undefined });
+  return w;
+}
+const OURS = 'https://t.me/+ArchaLink';
+
+const tests = [];
+const test = (name, fn) => tests.push([name, fn]);
+
+test('adding a partner: refused until the bot is an admin who can invite, then it makes its own "Archa" invite link', async () => {
+  const w = world(); await w.boot();
+  assert(/must be an admin/.test(await w.say('/partner @partner 70000 limit 20000')));
+  w.botAdmin = true; w.canInvite = false;
+  assert(/right to invite users/.test(await w.say('/partner @partner 70000')));
+  w.canInvite = true;
+  const ok = await w.say('/partner @partner 70 000 limit 20,000');
+  assert(/Partner Kanal<\/b> is a partner/.test(ok) && /70,000 so'm per 1,000/.test(ok) && /stop at 20,000/.test(ok), ok);
+  assert.strictEqual(w.calls.filter((c) => c.method === 'createChatInviteLink').length, 1);
+  assert.strictEqual(w.calls.find((c) => c.method === 'createChatInviteLink').body.name, 'Archa');
+  const saved = JSON.parse(w.settings.get('partners'))[0];
+  assert.deepStrictEqual([saved.id, saved.price, saved.limit, saved.link, saved.on], [CH, 70000, 20000, OURS, true]);
+  assert(w.p.active());
+  // changing the price keeps the same link
+  await w.say('/partner @partner 90000'); assert.strictEqual(w.calls.filter((c) => c.method === 'createChatInviteLink').length, 1);
+  assert.strictEqual(JSON.parse(w.settings.get('partners'))[0].price, 90000);
+});
+
+test('the gate: asks for the partner channel through our link, lets members through, and never blocks on Telegram trouble', async () => {
+  const w = world(); w.botAdmin = true; await w.boot(); await w.say('/partner @partner 70000');
+  assert.deepStrictEqual(await w.p.gate(1), { ok: false, channel: 'Partner Kanal', url: OURS });
+  w.members.add(2); assert.strictEqual(await w.p.gate(2), null, 'already a member: through');
+  w.tgDown = true; assert.strictEqual(await w.p.gate(3), null, 'Telegram cannot tell: through');
+  assert.strictEqual(w.stats['pt_show_' + CH], 1, 'shown counted once per person');
+  await w.p.gate(1); assert.strictEqual(w.stats['pt_show_' + CH], 1);
+});
+
+test('counting is fair: only joins through our link, once per person, only Archa players, only people who were not in already', async () => {
+  const w = world(); w.botAdmin = true; await w.boot(); await w.say('/partner @partner 70000');
+  await w.member(1, 'left', 'member', OURS);
+  await w.member(2, 'left', 'member', 'https://t.me/+SomeoneElse');   // another link: not ours
+  await w.member(3, 'left', 'member');                               // found the channel by name: not ours
+  await w.member(777, 'left', 'member', OURS);                       // our link, but never played Archa (link passed around)
+  await w.member(4, 'member', 'administrator', OURS);                // already in, only promoted
+  await w.member(1, 'member', 'left'); await w.member(1, 'left', 'member', OURS); // left and came back: still one
+  assert.deepStrictEqual([...w.joins.keys()], [CH + '|1']);
+  assert.strictEqual(w.stats['pt_join_' + CH], 1);
+  assert.strictEqual(w.joins.get(CH + '|1').left !== null, true, 'the leave is remembered (the first one)');
+  assert.strictEqual(await w.p.onChatMember({ chat: { id: -100555 }, new_chat_member: { status: 'member', user: { id: 5 } }, old_chat_member: { status: 'left' } }), false, 'other chats are ignored');
+});
+
+test('the report: joined, still in, stayed a day and three days, and what is owed', async () => {
+  const w = world(); w.botAdmin = true; await w.boot(); await w.say('/partner @partner 70000 limit 1000');
+  const day = 86400000, start = w.t;
+  w.t = start - 5 * day; for (const u of [1, 2, 3, 4]) { await w.member(u, 'left', 'member', OURS); }   // four, five days ago
+  w.t = start - 5 * day + 3600000; await w.member(4, 'member', 'left');                            // one left within the hour
+  w.t = start - 5 * day + 2 * day; await w.member(3, 'member', 'left');                            // one left on day two
+  w.t = start - 3600000; for (const u of [5, 6]) { await w.member(u, 'left', 'member', OURS); }    // two in the last hour
+  w.t = start;
+  const r = await w.say('/partner');
+  assert(/Joined through Archa's link: <b>6<\/b> of 1,000 · last 24 h 2/.test(r), r);
+  assert(/Still in the channel now: 4 \(67%\)/.test(r), r);
+  assert(/Stayed a day: 75% · stayed 3 days: 50%/.test(r), r);
+  assert(/To pay at 70,000 so'm per 1,000: <b>420 so'm<\/b> \(for those still in: 280\)/.test(r), r);
+  assert(/Invite links → "Archa"/.test(r));
+});
+
+test('at the agreed number the gate stops sending people there and the admin is told; /partner off stops it too', async () => {
+  const w = world(); w.botAdmin = true; await w.boot(); await w.say('/partner @partner 70000 limit 2');
+  await w.member(1, 'left', 'member', OURS); await w.member(2, 'left', 'member', OURS);
+  await w.p.recount();
+  assert.strictEqual(await w.p.gate(3), null, 'full: nobody else is sent');
+  assert(!w.p.active());
+  assert(w.calls.some((c) => c.method === 'sendMessage' && /agreed 2 subscribers are reached/.test(c.body.text)));
+  await w.member(3, 'left', 'member', OURS); assert.strictEqual(w.joins.size, 3, 'someone who still had the link is counted, honestly');
+  const w2 = world(); w2.botAdmin = true; await w2.boot(); await w2.say('/partner @partner 70000');
+  await w2.say('/partner @partner off'); assert.strictEqual(await w2.p.gate(1), null); assert(!w2.p.active());
+  await w2.say('/partner @partner on'); assert(w2.p.active(), 'and back on with the same price');
+  assert.strictEqual(JSON.parse(w2.settings.get('partners'))[0].price, 70000);
+});
+
+(async () => {
+  let failed = 0;
+  for (const [name, fn] of tests) {
+    try { await fn(); console.log('  ok  ' + name); } catch (e) { failed++; console.log('FAIL  ' + name + '\n      ' + String(e.stack || e).split('\n').slice(0, 4).join('\n      ')); }
+  }
+  console.log(failed ? `\n${failed} of ${tests.length} failed` : `\nall ${tests.length} passed`);
+  process.exit(failed ? 1 : 0);
+})();

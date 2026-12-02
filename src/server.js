@@ -266,6 +266,8 @@ function log(user, type, tree, data) {
 const QB = require('./qorbobo').create({ tg, q, admins: ADMIN_IDS, langOf, botName: () => BOT_USERNAME, appLink: () => deepLink('qorbobo'), // the game's own way into the app, so arrivals from the game can be counted onMode: () => privateCommands(),
   stat: (type, n) => bump(type, n) });
 // the day in numbers (/today, and by itself at 23:58) and the morning message to owners whose tree was played overnight
+// paid partner channels: the gate sends players there through the bot's own invite link and counts them fairly
+const Partners = require('./partners').create({ q, tg, botId: () => BOT_ID, stat: (type, n) => bump(type, n), admins: ADMIN_IDS });
 const Daily = require('./daily').create({ q, tg, admins: ADMIN_IDS, stat: (type, n) => bump(type, n), appUrl: () => APP_URL,
   busy: () => QB.liveCount() > 0, rate: Number(process.env.BCAST_RATE || 20), ready: () => indexReady('plays_finished'),
   users: () => (pubStats ? pubStats.users : 0) });
@@ -573,7 +575,7 @@ route('POST', '/api/me', async (req) => {
   // a tree link: send the tree along, so the phone doesn't have to ask a second time
   const open = start && start !== 'qorbobo' ? await treeView(me, start).catch(() => null) : null; // 'qorbobo' is the game's link into the app, not a tree
   return { __cookie: me.web ? `archa_in=1; Path=/; Max-Age=${365 * 86400}; Secure; SameSite=Lax` : undefined,
-    user: { id: me.id, name: me.name, lang: u.lang, langSet: u.lang_set, canNotify: u.can_notify, web: !!me.web }, tree: t ? t.code : null, bot: BOT_USERNAME, qb: QB.isOpen(me.id), link: me.web ? SHARE_URL : deepLink(), open, joinGate: !!JOIN && !me.web };
+    user: { id: me.id, name: me.name, lang: u.lang, langSet: u.lang_set, canNotify: u.can_notify, web: !!me.web }, tree: t ? t.code : null, bot: BOT_USERNAME, qb: QB.isOpen(me.id), link: me.web ? SHARE_URL : deepLink(), open, joinGate: gateOn() && !me.web };
 });
 
 route('POST', '/api/lang', async (req) => {
@@ -600,7 +602,14 @@ let JOIN = null; // { chat: '@name', title, url }
 let IGF = null; // Instagram username website players are asked to follow before making a tree (admin /igfollow)
 const joinedUntil = new Map(); // userId → time we trust "is a member" until
 const gated = new Set();       // users who saw the gate, to count who joined because of it
+// the admin's own channel first, then any paid partner channel (src/partners.js), one at a time
 async function joinCheck(me) {
+  const r = await ownJoinCheck(me);
+  if (!r.ok || me.web) { return r; }
+  return (await Partners.gate(me.id).catch(() => null)) || r;
+}
+const gateOn = () => !!JOIN || Partners.active();
+async function ownJoinCheck(me) {
   const j = JOIN; // the admin can switch the gate off while we wait for Telegram, so keep our own copy
   if (!j || me.web) { return { ok: true }; }
   if ((joinedUntil.get(me.id) || 0) > Date.now()) { return { ok: true }; }
@@ -692,7 +701,7 @@ route('POST', '/api/trees/:code/start', async (req, m) => {
   const t = await getTree(m.code);
   if (Number(t.owner_id) === me.id) { throw new HttpError(403, 'this is your own tree'); }
   // must-join: the first game is free; a second friend's tree needs the channel
-  if (JOIN) {
+  if (gateOn()) {
     const g = (await q(`SELECT EXISTS (SELECT 1 FROM plays WHERE tree_id=$1 AND user_id=$2) AS here,
                                EXISTS (SELECT 1 FROM plays WHERE user_id=$2 AND finished_at IS NOT NULL) AS played`, [t.id, me.id])).rows[0];
     if (!g.here && g.played && !(await joinCheck(me)).ok) { throw new HttpError(428, 'join the channel first'); }
@@ -728,7 +737,7 @@ function revealOf(t, p) {
 /** The friend looks at the owner's answers. After this, no retry. */
 route('POST', '/api/trees/:code/reveal', async (req, m) => {
   const me = await auth(req);
-  if (JOIN && !(await joinCheck(me)).ok) { throw new HttpError(428, 'join the channel first'); }
+  if (gateOn() && !(await joinCheck(me)).ok) { throw new HttpError(428, 'join the channel first'); }
   const t = await getTree(m.code);
   const p = (await q('UPDATE plays SET revealed=TRUE WHERE tree_id=$1 AND user_id=$2 AND finished_at IS NOT NULL RETURNING answers, qorder', [t.id, me.id])).rows[0];
   if (!p) { throw new HttpError(409, 'finish first'); }
@@ -739,7 +748,7 @@ route('POST', '/api/trees/:code/reveal', async (req, m) => {
 /** One more go: same questions in a new order, score starts from zero, the wish stays. */
 route('POST', '/api/trees/:code/retry', async (req, m) => {
   const me = await auth(req);
-  if (JOIN && !(await joinCheck(me)).ok) { throw new HttpError(428, 'join the channel first'); }
+  if (gateOn() && !(await joinCheck(me)).ok) { throw new HttpError(428, 'join the channel first'); }
   const t = await getTree(m.code);
   const order = shuffle([...Array(t.questions.length).keys()]);
   const p = (await q(`UPDATE plays SET answers='[]', score=0, finished_at=NULL, retried=TRUE, qorder=$3
@@ -1783,6 +1792,7 @@ async function onUpdate(u) {
   if (QB.maybe(u) && await QB.onUpdate(u)) { return; }
   if (u.inline_query) { return onInlineQuery(u.inline_query).catch((e) => console.warn('[inline]', e.message)); }
   if (u.my_chat_member) { return onMyChatMember(u.my_chat_member); }
+  if (u.chat_member) { return Partners.onChatMember(u.chat_member).catch((e) => console.warn('[partners]', e.message)); }
   if (u.callback_query) { return onCallback(u.callback_query); }
   if (u.pre_checkout_query) { return onPreCheckout(u.pre_checkout_query); }
   const msg = u.message;
@@ -1852,6 +1862,7 @@ async function onUpdate(u) {
     return;
   }
   if (isAdmin && msg.chat.type === 'private' && /^\/(today|morning)\b/.test(msg.text) && await Daily.command(msg)) { return; }
+  if (isAdmin && msg.chat.type === 'private' && /^\/partner\b/.test(msg.text) && await Partners.command(msg)) { return; }
   const mc = isAdmin && msg.chat.type === 'private' && /^\/million(?:@\w+)?\s*(\S*)/.exec(msg.text);
   if (mc) {
     const arg = mc[1].toLowerCase();
@@ -2112,7 +2123,9 @@ function isDbDown(e) {
 /** Invites counted before card_invites existed (new users whose source is i<inviter>) move into it; harmless to repeat. */
 setTimeout(() => q(`INSERT INTO card_invites (inviter, friend, at) SELECT substr(source, 2)::bigint, id, created_at FROM users
   WHERE source ~ '^i[0-9]{3,15}$' ON CONFLICT DO NOTHING`).then((r) => console.log('[invites] carried over', r.rowCount)).catch((e) => console.warn('[invites]', e.message)), 20000).unref();
-const BOT_UPDATES = ['message', 'callback_query', 'my_chat_member', 'inline_query', 'pre_checkout_query'];
+// chat_member: joins and leaves in channels where the bot is admin, to count partner subscribers (Telegram sends these
+// only when asked for by name)
+const BOT_UPDATES = ['message', 'callback_query', 'my_chat_member', 'chat_member', 'inline_query', 'pre_checkout_query'];
 const BOT_POLL = process.env.BOT_POLL !== '0';
 let pollOffset = 0, pollRunning = false;
 /** Long polling: ask Telegram for up to 100 updates at a time and handle each without waiting for the others. */
@@ -2275,6 +2288,7 @@ migrate().then(() => q("SELECT value FROM settings WHERE key='storage_chat'")).t
   server.listen(PORT, () => console.log(`archa listening on :${PORT} (${APP_URL})`));
   setTimeout(() => backfillShortCodes().catch((e) => console.warn('[codes]', e.message)), 60000);
   setTimeout(() => buildIndexes().catch((e) => console.warn('[db] index build:', e.message)), 60000);
+  Partners.load().catch((e) => console.warn('[partners] load', e.message)).then(() => setInterval(() => Partners.recount().catch(() => {}), 60000));
   Daily.load().catch((e) => console.warn('[daily] load', e.message)).then(() => setInterval(() => Daily.tick().catch((e) => console.warn('[daily]', e.message)), 30000));
   setInterval(() => backfillShortCodes().catch((e) => console.warn('[codes]', e.message)), 15 * 60000);
   setInterval(() => {
