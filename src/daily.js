@@ -118,7 +118,7 @@ function create(opts) {
         if (r.key === 'morning') { cfg = Object.assign(cfg, JSON.parse(r.value)); }
         if (r.key === 'morning_run') { run = JSON.parse(r.value); }
         if (r.key === 'report_day') { reportDay = JSON.parse(r.value); }
-        if (r.key === 'recap_run') { recap = JSON.parse(r.value); }
+        if (r.key === 'recap_run') { recap = JSON.parse(r.value); if (recap.max === undefined && !recap.sent) { recap.last = 2147483647; recap.max = 0; } }
       } catch (e) { /* a broken setting is ignored */ }
     }
   }
@@ -261,10 +261,16 @@ function create(opts) {
   }
 
   // ── the tree recap: every tree owner, once, about their whole tree ──
-  /** The next owners after `after`, by id: one tree each (their newest), with their language, only those we may message. */
-  async function owners(after, size) {
-    const page = (await q(`SELECT DISTINCT ON (t.owner_id) t.owner_id, t.id AS tree_id, t.code FROM trees t
-        WHERE t.owner_id > $1 AND t.deleted_at IS NULL ORDER BY t.owner_id, t.id DESC LIMIT $2`, [after, size])).rows;
+  /**
+   * The next trees below tree id `before`, newest first: each owner once (by their newest tree), with their language,
+   * only those we may message. Newest first, so "the 200,000 most recent owners" is the first part of the run.
+   */
+  const TOP = 2147483647;
+  async function owners(before, size) {
+    const page = (await q(`SELECT t.owner_id, t.id AS tree_id, t.code FROM trees t
+        WHERE t.id < $1 AND t.deleted_at IS NULL AND t.owner_id > 0
+          AND NOT EXISTS (SELECT 1 FROM trees n WHERE n.owner_id = t.owner_id AND n.id > t.id AND n.deleted_at IS NULL)
+        ORDER BY t.id DESC LIMIT $2`, [before, size])).rows;
     if (!page.length) { return { page, list: [] }; }
     const us = new Map((await q('SELECT id, lang FROM users WHERE id = ANY($1::bigint[]) AND can_notify', [page.map((o) => o.owner_id)])).rows.map((u) => [String(u.id), u.lang]));
     return { page, list: page.filter((o) => us.has(String(o.owner_id))).map((o) => Object.assign(o, { lang: us.get(String(o.owner_id)) })) };
@@ -296,20 +302,22 @@ function create(opts) {
     recapRunning = true;
     try {
       const since = midnight(tashNow(now()).day).toISOString();
+      // r.last: the run has dealt with every tree from the newest down to (not including) this id
       let cursor = r.last, queue = [], pauseUntil = 0;
-      while (!r.stopped) {
+      const left = () => (r.max ? r.max - r.sent - r.fail : Infinity);
+      while (!r.stopped && left() > 0) {
         if (!queue.length) {
-          r.last = Math.max(r.last, cursor); // everyone up to the end of the last page is done or skipped
+          r.last = Math.min(r.last, cursor); // everyone down to the end of the last page is done or skipped
           const { page, list } = await owners(cursor, 200);
-          if (!page.length) { break; }
-          cursor = Number(page[page.length - 1].owner_id);
+          if (!page.length) { r.end = true; break; }
+          cursor = Number(page[page.length - 1].tree_id);
           const st = await treeStats(list.map((o) => o.tree_id), since);
           for (const o of list) { o.s = st.get(Number(o.tree_id)) || null; }
           queue = list;
           if (!queue.length) { continue; }
         }
         if (pauseUntil > now()) { await sleep(pauseUntil - now()); }
-        const wave = queue.splice(0, rate()), t0 = now();
+        const wave = queue.splice(0, Math.min(rate(), left())), t0 = now();
         const res = await Promise.all(wave.map((o) => tg.call('sendMessage', recapMessage(o)).catch((e) => ({ ok: false, description: e.message }))));
         const again = [], gone = [];
         res.forEach((x, k) => {
@@ -318,9 +326,9 @@ function create(opts) {
           if (x.ok) { r.sent++; stat('recap_sent'); } else { r.fail++; if (/blocked|deactivated|chat not found/i.test(x.description || '')) { gone.push(Number(o.owner_id)); } }
         });
         queue.unshift(...again);
-        const pending = queue.length ? Number(queue[0].owner_id) : cursor + 1;
-        const safe = wave.filter((o) => !again.includes(o)).map((o) => Number(o.owner_id)).filter((id) => id < pending);
-        if (safe.length) { r.last = Math.max(r.last, ...safe); }
+        const pending = queue.length ? Number(queue[0].tree_id) : cursor - 1;
+        const safe = wave.filter((o) => !again.includes(o)).map((o) => Number(o.tree_id)).filter((id) => id > pending);
+        if (safe.length) { r.last = Math.min(r.last, ...safe); }
         if (gone.length) { await q('UPDATE users SET can_notify=FALSE WHERE id = ANY($1::bigint[])', [gone]).catch(() => {}); }
         await save('recap_run', r).catch(() => {});
         const wait = 1000 - (now() - t0);
@@ -328,7 +336,8 @@ function create(opts) {
       }
       if (!r.stopped) {
         r.done = true; await save('recap_run', r);
-        await toAdmins(`🎄 Tree recap sent: ${fmt(r.sent)} owners${r.fail ? ` · ${fmt(r.fail)} could not be reached` : ''}.\nOpens are counted in /today.`);
+        await toAdmins(`🎄 Tree recap sent: ${fmt(r.sent)} owners${r.fail ? ` · ${fmt(r.fail)} could not be reached` : ''}${r.end ? ', that is everyone' : ', the newest ones'}.\n`
+          + (r.end ? '' : 'To send to the next ones: /recap next 08:00 (or /recap next now), with a number to stop at, like /recap next now 300000.\n') + 'Opens are counted in /today.');
       }
     } finally { recapRunning = false; }
   }
@@ -386,20 +395,29 @@ function create(opts) {
       recap.stopped = true; await save('recap_run', recap);
       await say(`Stopped. ${fmt(recap.sent)} sent so far. /recap now starts again from where it stopped.`); return true;
     }
+    // "/recap 08:00 200000": newest owners first, stop after that many; "/recap next ...": the ones after the last run
+    const m = /^(next\s+)?(now|\d{1,2}:\d{2})?(?:\s+(\d[\d\s,]*))?$/i.exec(arg);
+    if (arg && (!m || !m[2])) { await say('I did not get that. Send /recap to see what it does.'); return true; }
     let at = null;
-    if (low === 'now') { at = now(); }
-    else if (/^\d{1,2}:\d{2}$/.test(arg)) {
-      const [h, mi] = arg.split(':').map(Number);
-      if (h > 23 || mi > 59) { await say('Write the time like /recap 08:00'); return true; }
-      const t = tashNow(now()); at = midnight(t.day).getTime() + (h * 60 + mi) * 60000;
-      if (at <= now()) { at += 86400000; } // already past today: tomorrow
-    } else if (arg) { await say('I did not get that. Send /recap to see what it does.'); return true; }
+    if (m && m[2]) {
+      if (/now/i.test(m[2])) { at = now(); }
+      else {
+        const [h, mi] = m[2].split(':').map(Number);
+        if (h > 23 || mi > 59) { await say('Write the time like /recap 08:00'); return true; }
+        const t = tashNow(now()); at = midnight(t.day).getTime() + (h * 60 + mi) * 60000;
+        if (at <= now()) { at += 86400000; } // already past today: tomorrow
+      }
+    }
     if (at !== null) {
       if (recapRunning) { await say('A recap is sending right now. /recap stop first.'); return true; }
-      // /recap now after a stop carries on from where it stopped; anything else starts over
-      const resume = low === 'now' && recap && recap.stopped && !recap.done;
+      const max = m[3] ? Number(m[3].replace(/[\s,]/g, '')) : 0;
+      const next = !!m[1];
+      if (next && !(recap && (recap.done || recap.stopped))) { await say('There is no finished or stopped recap to carry on from. /recap 08:00 200000 starts with the newest owners.'); return true; }
+      if (next && recap.end) { await say('The last recap already reached everyone.'); return true; }
+      // /recap now after a stop carries on from where it stopped; "next" carries on after the last run; anything else starts over
+      const resume = !next && /now/i.test(m[2]) && !max && recap && recap.stopped && !recap.done;
       recap = resume ? Object.assign(recap, { at: new Date(at).toISOString(), stopped: false })
-        : { at: new Date(at).toISOString(), last: 0, sent: 0, fail: 0, done: false, stopped: false };
+        : { at: new Date(at).toISOString(), last: next ? recap.last : TOP, sent: 0, fail: 0, max, done: false, stopped: false, end: false };
       await save('recap_run', recap);
     }
     const when = recap ? (() => { const t = tashNow(Date.parse(recap.at)); return `${t.day} ${String(t.hour).padStart(2, '0')}:${String(t.min).padStart(2, '0')}`; })() : '';
@@ -407,14 +425,15 @@ function create(opts) {
       '🎄 <b>Tree recap</b> · one message to every tree owner, once: how many friends played, who knows them best and least, the average, a cheeky verdict and a tip. Owners of an empty tree get a push to send their link.',
       '',
       !recap ? 'Not planned yet.'
-        : recap.done ? `Done (${when}): ${fmt(recap.sent)} sent${recap.fail ? `, ${fmt(recap.fail)} not reached` : ''}.`
+        : recap.done ? `Done (${when}): ${fmt(recap.sent)} sent${recap.fail ? `, ${fmt(recap.fail)} not reached` : ''}${recap.end ? ', everyone reached' : '. /recap next 08:00 sends to the next ones'}.`
           : recap.stopped ? `Stopped: ${fmt(recap.sent)} sent so far.`
-            : at !== null || Date.parse(recap.at) > now() ? `Planned for ${when} Tashkent time. That day the morning message is skipped, so nobody gets two.`
-              : `Sending: ${fmt(recap.sent)} so far${recap.fail ? `, ${fmt(recap.fail)} not reached` : ''}.`,
+            : at !== null || Date.parse(recap.at) > now() ? `Planned for ${when} Tashkent time${recap.max ? `, to the ${fmt(recap.max)} newest owners${recap.last < TOP ? ' after the last run' : ''}` : recap.last < TOP ? ', to everyone after the last run' : ', to every owner'}. That day the morning message is skipped, so nobody gets two.`
+              : `Sending: ${fmt(recap.sent)} so far${recap.max ? ` of ${fmt(recap.max)}` : ''}${recap.fail ? `, ${fmt(recap.fail)} not reached` : ''}.`,
       '',
       '/recap test · see it yourself (your own tree and examples)',
-      '/recap 08:00 · plan it (today, or tomorrow if that time has passed)',
-      '/recap now · start now',
+      '/recap 08:00 200000 · plan it for the 200,000 newest owners (today, or tomorrow if that time has passed; no number: everyone)',
+      '/recap now 200000 · start now',
+      '/recap next 08:00 · the owners after the last run (also with a number)',
       '/recap stop'
     ].join('\n'));
     return true;

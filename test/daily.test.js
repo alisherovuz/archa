@@ -20,7 +20,7 @@ function world(over) {
     if (/SELECT name, score FROM plays/.test(s)) { return { rows: w.tops.has(p[0]) ? [w.tops.get(p[0])] : [] }; }
     if (/UPDATE users SET can_notify=FALSE/.test(s)) { w.gone.push(...p[0]); return { rows: [] }; }
     if (/FROM trees t JOIN users u/.test(s)) { return { rows: w.ownTree ? [w.ownTree] : [] }; }
-    if (/SELECT DISTINCT ON \(t.owner_id\)/.test(s)) { w.pages = (w.pages || 0) + 1; return { rows: (w.allOwners || []).filter((o) => o.owner_id > p[0]).slice(0, p[1]).map((o) => ({ owner_id: String(o.owner_id), tree_id: o.tree_id, code: o.code })) }; }
+    if (/AND NOT EXISTS \(SELECT 1 FROM trees n/.test(s)) { w.pages = (w.pages || 0) + 1; return { rows: (w.allOwners || []).filter((o) => o.tree_id < p[0]).sort((a, b) => b.tree_id - a.tree_id).slice(0, p[1]).map((o) => ({ owner_id: String(o.owner_id), tree_id: o.tree_id, code: o.code })) }; }
     if (/SELECT id, lang FROM users WHERE id = ANY/.test(s)) { return { rows: (w.allOwners || []).filter((o) => p[0].map(String).includes(String(o.owner_id)) && !o.off).map((o) => ({ id: String(o.owner_id), lang: o.lang })) }; }
     if (/FROM plays WHERE tree_id = ANY/.test(s)) { w.since = p[1]; return { rows: (w.allOwners || []).filter((o) => p[0].includes(o.tree_id) && o.st).map((o) => Object.assign({ tree_id: o.tree_id }, o.st)) }; }
     throw new Error('unexpected query: ' + s);
@@ -224,6 +224,24 @@ test('/recap stop halts it, /recap now carries on from there', async () => {
   await w.say('/recap now'); await w.run(10 * 60000);
   const ids = w.sent().map((c) => c.body.chat_id);
   assert.strictEqual(ids.length, 600); assert.strictEqual(new Set(ids).size, 600, 'carried on, nobody twice');
+});
+
+test('/recap 08:00 200: the newest owners first, stops at the number; /recap next carries on with the older ones, nobody twice', async () => {
+  const all = Array.from({ length: 500 }, (_, i) => ({ owner_id: 3000 + i, tree_id: 7000 + i, code: 'N' + i, lang: 'uz' }));
+  const w = world({ t: at('2026-12-03', 7, 0), allOwners: all, clock: true });
+  await w.boot();
+  await w.say('/recap 08:00 200');
+  assert(/Planned for 2026-12-03 08:00 Tashkent time, to the 200 newest owners/.test(w.toAdmin().pop()));
+  await w.run(65 * 60000);
+  const first = w.sent().map((c) => c.body.chat_id);
+  assert.strictEqual(first.length, 200);
+  assert.deepStrictEqual([Math.max(...first), Math.min(...first)], [3499, 3300], 'the 200 newest trees');
+  assert(w.toAdmin().some((x) => /Tree recap sent: 200 owners, the newest ones/.test(x) && /\/recap next/.test(x)));
+  await w.say('/recap next now'); await w.run(10 * 60000);
+  const ids = w.sent().map((c) => c.body.chat_id);
+  assert.strictEqual(ids.length, 500); assert.strictEqual(new Set(ids).size, 500, 'the rest, nobody twice');
+  assert(w.toAdmin().some((x) => /Tree recap sent: 300 owners, that is everyone/.test(x)));
+  await w.say('/recap next now'); assert(/already reached everyone/.test(w.toAdmin().pop()));
 });
 
 (async () => {
