@@ -1809,7 +1809,11 @@ async function onUpdate(u) {
     tries.push(Date.now()); codeTries.set(msg.from.id, tries);
     if (codeTries.size > 50000) { codeTries.clear(); }
     if (tries.length > 10) { await tg.call('sendMessage', { chat_id: msg.chat.id, text: tx.noCode }); return; }
-    const t = (await q(`SELECT code, owner_name FROM trees WHERE deleted_at IS NULL AND (short_code::text=$1 OR code=$1) LIMIT 1`, [typed[1]])).rows[0];
+    // digits are a short code, 7 letters and digits are a tree's own code: each has its index. (One query for both,
+    // "short_code::text=$1 OR code=$1", could use neither and read the whole trees table for every typed code.)
+    const digits = /^\d{5,6}$/.test(typed[1]);
+    const t = (await q(digits ? 'SELECT code, owner_name FROM trees WHERE short_code=$1 AND deleted_at IS NULL'
+      : 'SELECT code, owner_name FROM trees WHERE code=$1 AND deleted_at IS NULL', [digits ? Number(typed[1]) : typed[1]])).rows[0];
     log({ id: msg.from.id, name }, 'bot_code', t ? t.code : null, { typed: typed[1], found: !!t });
     if (t) { await tg.call('sendMessage', { chat_id: msg.chat.id, text: tx.startFriend(t.owner_name), reply_markup: { inline_keyboard: [[{ text: tx.play, web_app: { url: `${APP_URL}/?t=${t.code}` } }]] } }); }
     else if (/^\d{5,6}$/.test(typed[1])) { await tg.call('sendMessage', { chat_id: msg.chat.id, text: tx.noCode }); }

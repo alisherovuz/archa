@@ -4,9 +4,10 @@ const { Pool } = require('pg');
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   ssl: process.env.PGSSL === '1' ? { rejectUnauthorized: false } : undefined,
-  // the database allows 20 (3 kept for its own admin, 2-3 used by the host's monitoring). 5, then 8, were all busy at
-  // peak: at 30k requests a minute up to 2,400 queries waited for a free connection and answers took seconds
-  max: 13,
+  // the database allows 20, 3 of them kept for its own admin. 13 was tried on 2 December and changed nothing (the
+  // database itself was the slow part, see trees_owner_any below), and during a deploy the old and the new server
+  // run side by side: 13 + 13 did not fit and queries failed with "too many clients". 8 + 8 fits
+  max: 8,
   statement_timeout: 15000, // one slow query must never tie up the database for minutes
   // writes don't wait for the disk flush: at peak every write queued behind WAL sync. A database crash could lose
   // the last fraction of a second of answers, never corrupt anything; worth it for a game
@@ -63,6 +64,9 @@ CREATE TABLE IF NOT EXISTS events (
 CREATE INDEX IF NOT EXISTS events_at ON events(at DESC);
 CREATE INDEX IF NOT EXISTS events_user ON events(user_id, at DESC);
 CREATE INDEX IF NOT EXISTS trees_owner ON trees(owner_id) WHERE deleted_at IS NULL;
+-- trees_owner covers only live trees, so a lookup by owner alone (moving a website tree into Telegram, the nudge
+-- sweep) could not use it and read the whole table: about 3 full reads a second at the 2 December peak
+CREATE INDEX IF NOT EXISTS trees_owner_any ON trees(owner_id);
 CREATE TABLE IF NOT EXISTS plays (
   id SERIAL PRIMARY KEY,
   tree_id INT NOT NULL REFERENCES trees(id) ON DELETE CASCADE,
