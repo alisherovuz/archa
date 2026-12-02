@@ -475,6 +475,7 @@ test('200 random games with random and wrong taps: nothing breaks, points add up
 
 test('load: 500 games of eight at once, every tap answered in a few milliseconds', async () => {
   const w = world(); await w.boot('on'); const all = [];
+  w.qb.config.rate = 1e6; // speed only here: the Telegram pace is tested in test/qorbobo.load.js
   for (let n = 0; n < 500; n++) {
     const chat = -5000 - n, us = Array.from({ length: 8 }, (_, i) => w.user(n * 10 + i + 100000, 'P' + i));
     await w.cmd(chat, us[0], '/qorbobo'); const g = w.game(chat);

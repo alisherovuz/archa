@@ -25,7 +25,7 @@ const LETTERS = ['A', 'B', 'C', 'D'];
 //   firstWaitMs 10'  the first question stays open until somebody taps, up to ten minutes: whoever opened the lobby
 //                    has often left the chat by the time a second person joins
 //   wakeMs 2'        after two silent minutes, one short message calls the players by name again
-const DEF = { lobbyMs: 15 * 60000, soonMs: 30000, growMs: 10000, soonMaxMs: 60000, roundMs: 30000, graceMs: 3000, pauseMs: 6000, firstWaitMs: 10 * 60000, wakeMs: 2 * 60000, min: 2, max: 10, cap: 20, goal: 31, maxRounds: 12 };
+const DEF = { lobbyMs: 15 * 60000, soonMs: 30000, growMs: 10000, soonMaxMs: 60000, roundMs: 30000, graceMs: 3000, pauseMs: 6000, firstWaitMs: 10 * 60000, wakeMs: 2 * 60000, min: 2, max: 10, cap: 20, goal: 31, maxRounds: 12, rate: Number(process.env.QB_RATE || 25) };
 
 function create(opts) {
   const tg = opts.tg, q = opts.q, stat = opts.stat || (() => {}), admins = opts.admins || new Set();
@@ -74,12 +74,27 @@ function create(opts) {
   const active = (g) => g.players.filter((p) => p.away < 2);
   const to = (x) => (x.thread ? { chat_id: x.chat, message_thread_id: x.thread } : { chat_id: x.chat }); // forum groups: stay in the topic the game started in
 
-  /** Telegram call that waits out one "too many requests" answer instead of dropping a game message. */
-  async function api(method, body) {
-    for (let i = 0; i < 2; i++) {
+  /**
+   * Telegram lets a bot send about 30 messages a second in all. Hundreds of games at once would go past that, and then
+   * Telegram refuses messages and games stall or never open. So every game message takes a place in one shared line,
+   * about `rate` a second (some room is left for the rest of the bot): when it is busy, games simply go a little slower.
+   * The "who answered so far" count and lobby name updates are extras: when the line is full they are skipped, not queued.
+   */
+  let tat = 0;
+  function place(optional) {
+    const t = now(), iv = 1000 / C.rate, start = Math.max(t, tat), wait = start - t - 1000; // up to one second's worth at once
+    if (wait > 0 && optional) { m.skipped = (m.skipped || 0) + 1; return -1; }
+    tat = start + iv;
+    return Math.max(0, wait);
+  }
+  /** Telegram call that waits for its place, and waits out a "too many requests" answer instead of dropping a game message. */
+  async function api(method, body, optional) {
+    const counted = method === 'sendMessage' || method === 'editMessageText';
+    for (let i = 0; i < (optional ? 1 : 3); i++) {
+      if (counted) { const w = place(optional); if (w < 0) { return { ok: false, skipped: true }; } if (w) { m.waited = Math.max(m.waited || 0, w); await sleep(w); } }
       const r = await tg.call(method, body);
       if (r && r.ok) { return r; }
-      if (r && r.error_code === 429 && i === 0) { m.flood++; await sleep(Math.min(20, (r.parameters && r.parameters.retry_after) || 3) * 1000 + 200); continue; }
+      if (r && r.error_code === 429 && !optional && i < 2) { m.flood++; await sleep(Math.min(20, (r.parameters && r.parameters.retry_after) || 3) * 1000 + 200); continue; }
       if (r && /not modified/i.test(r.description || '')) { return { ok: true, result: {} }; }
       return r || { ok: false };
     }
@@ -223,7 +238,8 @@ function create(opts) {
   async function lobbyEdit(g) {
     g.dirty = false; g.edited = now();
     if (g.phase !== 'lobby') { return; }
-    await api('editMessageText', { chat_id: g.chat, message_id: g.msg, text: lobbyText(g), parse_mode: 'HTML', reply_markup: kbLobby(g) });
+    const r = await api('editMessageText', { chat_id: g.chat, message_id: g.msg, text: lobbyText(g), parse_mode: 'HTML', reply_markup: kbLobby(g) }, true);
+    if (r.skipped) { g.dirty = true; return; } // the line is full: the next tick tries again with the newest names
     snapshot(g);
   }
   async function closeLobby(g, text) {
@@ -280,7 +296,7 @@ function create(opts) {
   async function counter(g) {
     g.round.half = 0;
     if (g.phase !== 'round' || g.due - now() < 5000 || !answered(g)) { return; }
-    await api('editMessageText', { chat_id: g.chat, message_id: g.msg, text: roundText(g, true), parse_mode: 'HTML', reply_markup: kbRound(g) });
+    await api('editMessageText', { chat_id: g.chat, message_id: g.msg, text: roundText(g, true), parse_mode: 'HTML', reply_markup: kbRound(g) }, true);
   }
   function earlyEnd(g) {
     if (g.round.ans === null) { return; }
@@ -727,8 +743,8 @@ function create(opts) {
     return lines.join('\n');
   }
   function health() {
-    const live = [...games.values()], out = { mode, games: live.filter((g) => g.phase !== 'lobby').length, lobbies: live.filter((g) => g.phase === 'lobby').length, taps: m.taps, worst: m.worst, flood: m.flood };
-    m.taps = 0; m.worst = 0; m.flood = 0;
+    const live = [...games.values()], out = { mode, games: live.filter((g) => g.phase !== 'lobby').length, lobbies: live.filter((g) => g.phase === 'lobby').length, taps: m.taps, worst: m.worst, flood: m.flood, waited: m.waited || 0, skipped: m.skipped || 0 };
+    m.taps = 0; m.worst = 0; m.flood = 0; m.waited = 0; m.skipped = 0;
     return out;
   }
   return { maybe, onUpdate, tick, start, shutdown, health, liveCount: () => games.size, setMode, isOpen, groupLink, groupButton, statsText,
