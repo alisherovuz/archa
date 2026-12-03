@@ -18,18 +18,22 @@ function world() {
     }
     if (/UPDATE channel_joins SET left_at/.test(s)) { const j = w.joins.get(p[0] + '|' + p[1]); if (j && !j.left) { j.left = p[2] * 1000; } return { rows: [] }; }
     if (/kept3/.test(s)) {
-      const day = 86400000, rows = new Map();
-      for (const j of w.joins.values()) {
-        const r = rows.get(j.chat) || { chat_id: j.chat, joined: 0, day: 0, stay: 0, old1: 0, kept1: 0, old3: 0, kept3: 0 };
-        r.joined++; if (j.joined > w.t - day) { r.day++; } if (!j.left) { r.stay++; }
-        if (j.joined < w.t - day) { r.old1++; if (!j.left || j.left > j.joined + day) { r.kept1++; } }
-        if (j.joined < w.t - 3 * day) { r.old3++; if (!j.left || j.left > j.joined + 3 * day) { r.kept3++; } }
-        rows.set(j.chat, r);
-      }
-      return { rows: [...rows.values()] };
+      const day = 86400000, rows = [];
+      p[0].forEach((key, i) => {
+        const id = p[1][i], f = Date.parse(p[2][i]), t = p[3][i] ? Date.parse(p[3][i]) : Infinity;
+        const r = { key, joined: 0, day: 0, stay: 0, old1: 0, kept1: 0, old3: 0, kept3: 0 };
+        for (const j of w.joins.values()) {
+          if (j.chat !== id || j.joined < f || j.joined >= t) { continue; }
+          r.joined++; if (j.joined > w.t - day) { r.day++; } if (!j.left) { r.stay++; }
+          if (j.joined < w.t - day) { r.old1++; if (!j.left || j.left > j.joined + day) { r.kept1++; } }
+          if (j.joined < w.t - 3 * day) { r.old3++; if (!j.left || j.left > j.joined + 3 * day) { r.kept3++; } }
+        }
+        rows.push(r);
+      });
+      return { rows };
     }
-    if (/count\(\*\)::int AS n FROM channel_joins/.test(s)) {
-      const n = [...w.joins.values()].filter((j) => p[0].includes(j.chat)).length; return { rows: n ? [{ chat_id: CH, n }] : [] };
+    if (/AS n FROM unnest/.test(s)) {
+      return { rows: p[0].map((id, i) => ({ chat_id: id, n: [...w.joins.values()].filter((j) => j.chat === id && j.joined >= Date.parse(p[1][i])).length })) };
     }
     throw new Error('unexpected query: ' + s);
   };
@@ -111,6 +115,33 @@ test('the report: joined, still in, stayed a day and three days, and what is owe
   assert(/Stayed a day: 75% · stayed 3 days: 50%/.test(r), r);
   assert(/To pay at 70,000 so'm per 1,000: <b>420 so'm<\/b> \(for those still in: 280\)/.test(r), r);
   assert(/Invite links → "Archa"/.test(r));
+});
+
+test('a second deal: after the first is done, a new limit counts from zero; the first deal stays in the report', async () => {
+  const w = world(); w.botAdmin = true; w.users = new Set([1, 2, 3, 4, 5, 6, 7, 8]); await w.boot();
+  await w.say('/partner @partner 70000 limit 3');
+  for (const u of [1, 2, 3]) { w.t += 60000; await w.member(u, 'left', 'member', OURS); }
+  await w.p.recount(); assert(!w.p.active(), 'deal 1 done');
+  w.t += 3600000;
+  const ok = await w.say('/partner @partner 80000 limit 20000');
+  assert(/new deal 2/.test(ok) && /Counting starts from 0/.test(ok) && /80,000 so'm per 1,000/.test(ok), ok);
+  assert(w.p.active(), 'sending again');
+  w.t += 60000; await w.member(4, 'left', 'member', OURS); await w.member(5, 'left', 'member', OURS);
+  w.t += 60000; await w.member(2, 'member', 'left'); await w.member(2, 'left', 'member', OURS); // rejoined: never counted twice
+  const r = await w.say('/partner');
+  assert(/deal 2 since/.test(r) && /Joined through Archa's link: <b>2<\/b> of 20,000/.test(r), r);
+  assert(/To pay at 80,000 so'm per 1,000: <b>160 so'm<\/b>/.test(r), r);
+  assert(/Deal 1 \(.+\): 3 of 3 · 210 so'm at 70,000 · still in 67%/.test(r), r);
+  // changing the price in the middle of a deal is not a new deal
+  await w.say('/partner @partner 90000 limit 20000');
+  assert.strictEqual(JSON.parse(w.settings.get('partners'))[0].deals.length, 1);
+  // "new" starts one by hand even when the deal is not done
+  const n = await w.say('/partner @partner 90000 limit 5000 new'); assert(/new deal 3/.test(n), n);
+  const tgCall = w.tg.call;
+  w.tg.call = async (m, b) => (m === 'getChatMember' && b.user_id === 4242 ? { ok: true, result: { status: 'creator' } } : tgCall(m, b));
+  assert.strictEqual(await w.p.ownerCommand({ chat: { id: 4242 }, from: { id: 4242 }, text: '/hisobot' }), true);
+  const h = w.calls.filter((c) => c.method === 'sendMessage' && c.body.chat_id === 4242).pop().body.text;
+  assert(/3-kelishuv/.test(h) && /1-kelishuv .*: 3 ta \(kelishuv: 3\)/.test(h) && /2-kelishuv .*: 2 ta/.test(h), h);
 });
 
 test('at the agreed number the gate stops sending people there and the admin is told; /partner off stops it too', async () => {
