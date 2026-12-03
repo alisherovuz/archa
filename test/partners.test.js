@@ -6,7 +6,7 @@ const { create } = require('../src/partners.js');
 const CH = -1001234567890;
 function world() {
   const w = { t: Date.parse('2026-12-03T00:00:00Z'), settings: new Map(), joins: new Map(), users: new Set([1, 2, 3, 4, 5, 6]), members: new Set(), botAdmin: false, canInvite: true,
-    calls: [], stats: {}, tgDown: false };
+    calls: [], stats: {}, tgDown: false, gone: new Set(), flood: 0, editFails: false, slept: 0 };
   w.q = async (sql, p) => {
     const s = sql.replace(/\s+/g, ' ');
     if (/FROM settings/.test(s)) { return { rows: w.settings.has('partners') ? [{ value: w.settings.get('partners') }] : [] }; }
@@ -14,17 +14,22 @@ function world() {
     if (/INSERT INTO channel_joins/.test(s)) {
       const key = p[0] + '|' + p[1];
       if (!w.users.has(p[1]) || w.joins.has(key)) { return { rowCount: 0, rows: [] }; }
-      w.joins.set(key, { chat: p[0], user: p[1], joined: p[2] * 1000, left: null }); return { rowCount: 1, rows: [] };
+      w.joins.set(key, { chat: p[0], user: p[1], joined: p[2] * 1000, left: null, pending: /TRUE WHERE EXISTS/.test(s) }); return { rowCount: 1, rows: [] };
     }
+    if (/SELECT 1 FROM channel_joins WHERE chat_id=\$1 AND user_id=\$2/.test(s)) { return { rows: w.joins.has(p[0] + '|' + p[1]) ? [{}] : [] }; }
+    if (/UPDATE channel_joins SET pending=FALSE WHERE chat_id=\$1 AND user_id=\$2/.test(s)) { const j = w.joins.get(p[0] + '|' + p[1]); if (j) { j.pending = false; } return { rows: [] }; }
+    if (/UPDATE channel_joins SET pending=FALSE WHERE chat_id=\$1 AND user_id = ANY/.test(s)) { for (const u of p[1]) { const j = w.joins.get(p[0] + '|' + u); if (j) { j.pending = false; } } return { rows: [] }; }
+    if (/SELECT user_id FROM channel_joins WHERE chat_id=\$1 AND pending/.test(s)) { return { rows: [...w.joins.values()].filter((j) => j.chat === p[0] && j.pending).slice(0, 200).map((j) => ({ user_id: j.user })) }; }
+    if (/count\(\*\)::int AS n FROM channel_joins WHERE chat_id=\$1 AND pending/.test(s)) { return { rows: [{ n: [...w.joins.values()].filter((j) => j.chat === p[0] && j.pending).length }] }; }
     if (/UPDATE channel_joins SET left_at/.test(s)) { const j = w.joins.get(p[0] + '|' + p[1]); if (j && !j.left) { j.left = p[2] * 1000; } return { rows: [] }; }
     if (/kept3/.test(s)) {
       const day = 86400000, rows = [];
       p[0].forEach((key, i) => {
         const id = p[1][i], f = Date.parse(p[2][i]), t = p[3][i] ? Date.parse(p[3][i]) : Infinity;
-        const r = { key, joined: 0, day: 0, stay: 0, old1: 0, kept1: 0, old3: 0, kept3: 0 };
+        const r = { key, joined: 0, day: 0, stay: 0, old1: 0, kept1: 0, old3: 0, kept3: 0, pend: 0 };
         for (const j of w.joins.values()) {
           if (j.chat !== id || j.joined < f || j.joined >= t) { continue; }
-          r.joined++; if (j.joined > w.t - day) { r.day++; } if (!j.left) { r.stay++; }
+          r.joined++; if (j.joined > w.t - day) { r.day++; } if (!j.left) { r.stay++; } if (j.pending) { r.pend++; }
           if (j.joined < w.t - day) { r.old1++; if (!j.left || j.left > j.joined + day) { r.kept1++; } }
           if (j.joined < w.t - 3 * day) { r.old3++; if (!j.left || j.left > j.joined + 3 * day) { r.kept3++; } }
         }
@@ -46,13 +51,29 @@ function world() {
       return { ok: true, result: { status: w.members.has(body.user_id) ? 'member' : 'left' } };
     }
     if (method === 'createChatInviteLink') { return { ok: true, result: { invite_link: 'https://t.me/+ArchaLink', name: body.name } }; }
+    if (method === 'editChatInviteLink') { return w.editFails ? { ok: false, description: 'Bad Request: INVITE_HASH_EXPIRED' } : { ok: true, result: { invite_link: body.invite_link } }; }
+    if (method === 'approveChatJoinRequest') {
+      if (w.flood) { w.flood--; return { ok: false, error_code: 429, parameters: { retry_after: 2 } }; }
+      if (w.gone.has(body.user_id)) { return { ok: false, error_code: 400, description: 'Bad Request: HIDE_REQUESTER_MISSING' }; }
+      w.members.add(body.user_id); return { ok: true, result: true };
+    }
     return { ok: true, result: {} };
   } };
-  w.boot = async () => { w.p = create({ q: w.q, tg: w.tg, botId: 999, now: () => w.t, stat: (k) => { w.stats[k] = (w.stats[k] || 0) + 1; }, admins: new Set(['1']) }); await w.p.load(); return w.p; };
+  w.boot = async () => { w.p = create({ q: w.q, tg: w.tg, botId: 999, now: () => w.t, sleep: async (ms) => { w.slept += ms; w.t += ms; }, stat: (k) => { w.stats[k] = (w.stats[k] || 0) + 1; }, admins: new Set(['1']) }); await w.p.load(); return w.p; };
   w.say = async (text) => { await w.p.command({ chat: { id: 1 }, from: { id: 1 }, text }); return w.calls.filter((c) => c.method === 'sendMessage' && c.body.chat_id === 1).pop().body.text; };
   // Telegram's chat_member update: someone went from `from` to `to`, through `link`
   w.member = (user, from, to, link) => w.p.onChatMember({ chat: { id: CH }, date: Math.floor(w.t / 1000), from: { id: user },
     old_chat_member: { status: from, user: { id: user } }, new_chat_member: { status: to, user: { id: user } }, invite_link: link ? { invite_link: link } : undefined });
+  // Telegram's chat_join_request update: someone asked to join through `link`
+  w.request = (user, link) => w.p.onJoinRequest({ chat: { id: CH }, date: Math.floor(w.t / 1000), from: { id: user }, user_chat_id: user, invite_link: link ? { invite_link: link } : undefined });
+  // a message to the bot from an admin of the partner channel (not an Archa admin)
+  w.owner = async (text) => {
+    const call = w.tg.call;
+    w.tg.call = async (m, b) => (m === 'getChatMember' && b.user_id === 4242 ? { ok: true, result: { status: 'creator' } } : call(m, b));
+    const handled = await w.p.ownerCommand({ chat: { id: 4242 }, from: { id: 4242 }, text });
+    w.tg.call = call;
+    return { handled, texts: w.calls.filter((c) => c.method === 'sendMessage' && c.body.chat_id === 4242).map((c) => c.body.text) };
+  };
   return w;
 }
 const OURS = 'https://t.me/+ArchaLink';
@@ -142,6 +163,62 @@ test('a second deal: after the first is done, a new limit counts from zero; the 
   assert.strictEqual(await w.p.ownerCommand({ chat: { id: 4242 }, from: { id: 4242 }, text: '/hisobot' }), true);
   const h = w.calls.filter((c) => c.method === 'sendMessage' && c.body.chat_id === 4242).pop().body.text;
   assert(/3-kelishuv/.test(h) && /1-kelishuv .*: 3 ta \(kelishuv: 3\)/.test(h) && /2-kelishuv .*: 2 ta/.test(h), h);
+});
+
+test('a channel that collects requests: a real request counts and opens the gate at once, nothing is accepted until the owner says so', async () => {
+  const w = world(); w.botAdmin = true; w.users = new Set([1, 2, 3, 4, 5, 6, 7]); await w.boot();
+  const ok = await w.say('/partner @partner 70000 limit 20000 request');
+  assert(/send a join request/.test(ok) && /does not accept requests/.test(ok) && /\/qabul/.test(ok), ok);
+  assert.strictEqual(w.calls.find((c) => c.method === 'createChatInviteLink').body.creates_join_request, true);
+  // at the gate: told to send a request; tapping "done" without one does not get through
+  assert.deepStrictEqual(await w.p.gate(2), { ok: false, channel: 'Partner Kanal', url: OURS, req: true });
+  // a request through some other link, or from someone who is not a player, is not ours
+  await w.request(2, 'https://t.me/+Other'); await w.request(99, OURS);
+  assert.strictEqual(w.joins.size, 0); assert.strictEqual((await w.p.gate(2)).ok, false);
+  // the real thing: Telegram reports the request, the person is counted and goes on, and nobody was accepted
+  await w.request(2, OURS); await w.request(3, OURS); await w.request(2, OURS);
+  assert.strictEqual(w.joins.size, 2, 'once per person'); assert.strictEqual(await w.p.gate(2), null); assert.strictEqual(await w.p.gate(3), null);
+  assert(!w.calls.some((c) => c.method === 'approveChatJoinRequest'), 'the bot never accepts by itself');
+  assert.strictEqual(w.stats['pt_join_' + CH], 2);
+  // after a restart the gate still knows who sent a request
+  await w.boot(); assert.strictEqual(await w.p.gate(3), null); assert.strictEqual((await w.p.gate(4)).req, true);
+  // the owner accepts one in Telegram: it is no longer waiting, and is not counted twice
+  w.members.add(3); await w.member(3, 'left', 'member', OURS);
+  const r = await w.say('/partner');
+  assert(/Requests sent through Archa's link: <b>2<\/b> of 20,000/.test(r) && /Waiting to be accepted: 1 · accepted: 1/.test(r) && /To pay at 70,000 so'm per 1,000: <b>140 so'm<\/b>/.test(r), r);
+  const h = await w.owner('/hisobot');
+  assert(h.handled && /So'rov yubordi: <b>2<\/b> ta \(kelishuv: 20,000\)/.test(h.texts.pop()) , 'the owner sees requests');
+});
+
+test('/qabul: the owner accepts every waiting request in one go, through slow-downs, and requests that are gone are dropped', async () => {
+  const w = world(); w.botAdmin = true; w.users = new Set(Array.from({ length: 40 }, (_, i) => i + 1)); await w.boot();
+  await w.say('/partner @partner 70000 request');
+  for (let u = 2; u <= 26; u++) { await w.request(u, OURS); }
+  w.gone = new Set([5, 6]); w.flood = 3;
+  const start = await w.owner('/qabul');
+  assert(start.handled && /25 ta so'rov qabul qilinyapti/.test(start.texts.pop()));
+  for (let i = 0; i < 200 && !/qabul qilindi\./.test((w.calls.filter((c) => c.method === 'sendMessage' && c.body.chat_id === 4242).pop() || { body: { text: '' } }).body.text); i++) { await new Promise((r) => setImmediate(r)); }
+  const done = w.calls.filter((c) => c.method === 'sendMessage' && c.body.chat_id === 4242).pop().body.text;
+  assert(/23 ta so'rov qabul qilindi\. 2 tasi allaqachon yo'q edi/.test(done), done);
+  assert.strictEqual([...w.joins.values()].filter((j) => j.pending).length, 0); assert(w.members.has(26) && !w.members.has(5));
+  assert(w.slept >= 2500, 'waited when Telegram said to slow down');
+  assert.strictEqual(w.joins.size, 25, 'accepted or gone, they stay counted as requests');
+  const none = await w.owner('/qabul'); assert(/kutayotgan so'rov yo'q/.test(none.texts.pop()));
+  // someone who is not an admin of the channel gets nothing from /qabul
+  assert.strictEqual(await w.p.ownerCommand({ chat: { id: 7 }, from: { id: 7 }, text: '/qabul' }), false);
+});
+
+test('an existing partner switches to requests and back on the same link; a channel without requests has nothing to accept', async () => {
+  const w = world(); w.botAdmin = true; await w.boot();
+  await w.say('/partner @partner 70000 limit 100');
+  assert.strictEqual((await w.p.gate(2)).req, undefined);
+  assert(/so'rov yig'ish rejimida emas/.test((await w.owner('/qabul')).texts.pop()));
+  const on = await w.say('/partner @partner 70000 limit 100 request');
+  const ed = w.calls.filter((c) => c.method === 'editChatInviteLink').pop();
+  assert(ed.body.invite_link === OURS && ed.body.creates_join_request === true); assert.strictEqual((await w.p.gate(2)).req, true);
+  assert.strictEqual(JSON.parse(w.settings.get('partners'))[0].deals, undefined, 'not a new deal'); assert(/is a partner/.test(on));
+  await w.say('/partner @partner 70000 limit 100 direct');
+  assert.strictEqual(w.calls.filter((c) => c.method === 'editChatInviteLink').pop().body.creates_join_request, false); assert.strictEqual((await w.p.gate(2)).req, undefined);
 });
 
 test('at the agreed number the gate stops sending people there and the admin is told; /partner off stops it too', async () => {

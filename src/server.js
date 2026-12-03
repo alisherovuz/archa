@@ -1846,6 +1846,8 @@ async function onUpdate(u) {
   // a channel post: the only thing the bot does in a channel is the Qorbobo game, started with /qorbobo
   if (u.channel_post) { return QB.onChannelPost(u.channel_post).catch((e) => console.warn('[qorbobo] channel', e.message)); }
   if (u.chat_member) { return Partners.onChatMember(u.chat_member).catch((e) => console.warn('[partners]', e.message)); }
+  // a join request to a partner channel that collects them: counted, and the person goes on; it is not accepted here
+  if (u.chat_join_request) { return Partners.onJoinRequest(u.chat_join_request).catch((e) => console.warn('[partners]', e.message)); }
   if (u.callback_query) { return onCallback(u.callback_query); }
   if (u.pre_checkout_query) { return onPreCheckout(u.pre_checkout_query); }
   const msg = u.message;
@@ -1918,7 +1920,7 @@ async function onUpdate(u) {
   if (isAdmin && msg.chat.type === 'private' && /^\/(today|morning|recap)\b/.test(msg.text) && await Daily.command(msg)) { return; }
   if (isAdmin && msg.chat.type === 'private' && /^\/partner\b/.test(msg.text) && await Partners.command(msg)) { return; }
   // a partner channel's own admins see their numbers live with /hisobot
-  if (msg.chat.type === 'private' && /^\/hisobot\b/.test(msg.text || '') && await Partners.ownerCommand(msg).catch(() => false)) { return; }
+  if (msg.chat.type === 'private' && /^\/(hisobot|qabul)\b/.test(msg.text || '') && await Partners.ownerCommand(msg).catch(() => false)) { return; }
   const mc = isAdmin && msg.chat.type === 'private' && /^\/million(?:@\w+)?\s*(\S*)/.exec(msg.text);
   if (mc) {
     const arg = mc[1].toLowerCase();
@@ -2181,7 +2183,7 @@ setTimeout(() => q(`INSERT INTO card_invites (inviter, friend, at) SELECT substr
   WHERE source ~ '^i[0-9]{3,15}$' ON CONFLICT DO NOTHING`).then((r) => console.log('[invites] carried over', r.rowCount)).catch((e) => console.warn('[invites]', e.message)), 20000).unref();
 // chat_member: joins and leaves in channels where the bot is admin, to count partner subscribers (Telegram sends these
 // only when asked for by name)
-const BOT_UPDATES = ['message', 'channel_post', 'callback_query', 'my_chat_member', 'chat_member', 'inline_query', 'pre_checkout_query'];
+const BOT_UPDATES = ['message', 'channel_post', 'callback_query', 'my_chat_member', 'chat_member', 'chat_join_request', 'inline_query', 'pre_checkout_query'];
 const BOT_POLL = process.env.BOT_POLL !== '0';
 let pollOffset = 0, pollRunning = false;
 /** Long polling: ask Telegram for up to 100 updates at a time and handle each without waiting for the others. */
