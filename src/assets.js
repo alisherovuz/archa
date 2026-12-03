@@ -65,6 +65,8 @@ function build(publicDir) {
   files.set('/index.html', page);
   files.set('/play', page);
   files.set('/tabrik', page); // the greeting-card maker on the website // the game's own address on archa.site (the root there is the landing page)
+  // the service worker: shows the last good page when the network or the hosting's front door is briefly down
+  files.set('/sw.js', entry(fs.readFileSync(path.join(publicDir, 'sw.js')), 'text/javascript; charset=utf-8', 'no-cache'));
   // archa.site's front page: a plain product page; the game itself lives at /play
   const landing = entry(fs.readFileSync(path.join(publicDir, 'landing.html')), 'text/html; charset=utf-8', 'no-cache');
 
