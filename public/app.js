@@ -93,7 +93,7 @@
     app.innerHTML =
       '<div class="top"><div class="chips">' + (!tg && back._web ? '<button class="chip round" id="wback">‹</button>' : '') + '<button class="chip" id="lang">🌐 ' + I18N.get().toUpperCase() + '</button></div>' +
       '<div class="chips">' + '' + '<button class="chip round" id="snd">' + (S.isMuted() ? '🔇' : '🔊') + '</button></div></div>' +
-      '<div class="stage" id="stage">' + (opts.title ? '<div class="tree-title">' + opts.title + '</div>' : '') + (opts.hero ? '<div class="hero-title">' + opts.hero + '</div>' : '') + '<div class="verdict" id="verdict"></div></div>' +
+      '<div class="stage" id="stage">' + (opts.title ? '<div class="tree-title">' + opts.title + '</div>' : '') + (opts.crown ? '<div class="tree-crown">👑 ' + t('m2.crown') + '</div>' : '') + (opts.hero ? '<div class="hero-title">' + opts.hero + '</div>' : '') + '<div class="verdict" id="verdict"></div></div>' +
       '<div class="panel"><div class="inner fade-in" id="panel"></div></div>';
     $('#lang').onclick = function () { haptic(); langSheet(); };
     if ($('#totg')) { $('#totg').onclick = function () { S.tap(); tgSheet(); }; }
@@ -440,7 +440,7 @@
     var load = data ? Promise.resolve(data) : api.tree(code);
     return load.then(function (d) {
       current = function () { ownerView(code, d); };
-      var p = frame('full', { title: esc(t('owner.title', { n: d.tree.ownerName })) });
+      var p = frame('full', { title: esc(t('owner.title', { n: d.tree.ownerName })), crown: d.tree.crown });
       fullTree(d);
       var shareBtn = '<button class="btn" id="share">' + (tg ? t('owner.share') : t('web.share')) + '</button>', instaBtn = '<button class="btn insta" id="insta">' + t('insta.btn') + '</button>';
       p.innerHTML = (tg ? shareBtn + instaBtn +
@@ -1036,7 +1036,7 @@
   function friendInvite(d) {
     viewCode = d.tree.code;
     current = function () { friendInvite(d); }; back(null);
-    var p = frame('full', { title: esc(t('owner.title', { n: d.tree.ownerName })) });
+    var p = frame('full', { title: esc(t('owner.title', { n: d.tree.ownerName })), crown: d.tree.crown });
     fullTree(d, { stagger: 80 });
     var top = d.board[0];
     p.innerHTML = '<h2>' + t('friend.invite', { n: esc(d.tree.ownerName) }) + '</h2>' +
@@ -1106,7 +1106,7 @@
     viewCode = d.tree.code;
     current = function () { friendResult(d, false); }; back(null);
     var you = d.you, n = esc(d.tree.ownerName);
-    var p = frame('full', { title: esc(t('owner.title', { n: d.tree.ownerName })) });
+    var p = frame('full', { title: esc(t('owner.title', { n: d.tree.ownerName })), crown: d.tree.crown });
     var mine = d.board.filter(function (r) { return r.you; })[0];
     var placed = fullTree(d, { skip: animate === true && mine ? mine.id : null });
     if (animate === 'climbed' && mine) {
@@ -1258,6 +1258,151 @@
     })();
   }
 
+  // ── two million ───────────────────────────────────────────────────────────
+  // Over the last 10,000 players a small countdown sits at the top of the app. At the moment everyone in the app sees the
+  // show, and everyone who was a player before the moment sees it once on their next visit (for two days).
+  // The count comes with /api/me; near the end the app asks the public numbers again every few seconds.
+  // ?m2=demo (countdown, then the moment), ?m2=done (a later visit), ?m2=who (the 2,000,000th): nothing counted or saved.
+  var m2 = { s: null, t0: 0, chip: null, shown: Infinity, text: '', tick: null, polls: 0, playing: false, demo: null };
+  function m2Num(n) { return String(Math.max(0, Math.round(n))).replace(/\B(?=(\d{3})+(?!\d))/g, ' '); }
+  function m2Left() { var s = m2.s; return s.n - (s.u + (s.r || 0) * Math.min(45, (Date.now() - m2.t0) / 1000)); }
+  function m2Start(s) {
+    var demo = new URLSearchParams(location.search).get('m2');
+    if (!m2.s && (demo === 'demo' || demo === 'done' || demo === 'who')) {
+      m2.demo = demo;
+      if (demo === 'demo') {
+        s = { n: 2000000, near: 10000, u: 1999957, r: 3.1 };
+        setTimeout(function () { if (m2.s && !m2.s.at) { m2.s.at = Date.now(); m2Reached(); } }, 14000);
+      } else { s = { n: 2000000, near: 10000, at: Date.now() - 3600000, in: true, who: demo === 'who' || undefined }; }
+    }
+    if (!s || m2.s) { return; }
+    m2.s = s; m2.t0 = Date.now();
+    if (s.at) { if (s.in && (m2.demo || !stored('archa_m2'))) { setTimeout(function () { m2Show({ who: s.who }); }, 1300); } return; }
+    m2.tick = setInterval(m2Tick, 500); m2Tick(); m2Next();
+  }
+  function m2Tick() {
+    var s = m2.s; if (!s || s.at) { return; }
+    var left = m2Left();
+    if (left > s.near) { if (m2.chip) { m2.chip.remove(); m2.chip = null; } return; }
+    // never counts back up, and never reaches zero by itself: the moment is the server's to call
+    m2.shown = Math.max(1, Math.min(m2.shown, Math.ceil(left)));
+    var text = '<i></i><span>' + t('m2.chip', { n: m2Num(m2.shown) }) + '</span>';
+    if (!m2.chip) { m2.chip = document.createElement('div'); m2.chip.className = 'm2chip'; document.body.appendChild(m2.chip); m2.text = ''; }
+    if (text !== m2.text) { m2.chip.innerHTML = m2.text = text; }
+    m2.chip.classList.toggle('hot', m2.shown <= 100);
+  }
+  function m2Next() {
+    var s = m2.s; if (!s || s.at || m2.demo || ++m2.polls > 500) { return; }
+    var left = m2Left(), wait = left > s.near ? 240000 + Math.random() * 120000 : left > 2000 ? 45000 + Math.random() * 30000 : left > 400 ? 20000 + Math.random() * 10000 : 5000 + Math.random() * 3000;
+    setTimeout(function () {
+      if (document.hidden) { return m2Next(); }
+      fetch('/api/public/stats').then(function (r) { return r.json(); }).then(function (x) {
+        var n = x && x.m2; if (!n) { return; }
+        if (n.at) { s.at = n.at; return m2Reached(); }
+        if (n.u >= s.u) { s.u = n.u; s.r = n.r || s.r; m2.t0 = Date.now(); }
+      }).catch(function () {}).then(m2Next);
+    }, wait);
+  }
+  function m2Reached() {
+    var s = m2.s, from = s.n - (isFinite(m2.shown) ? m2.shown : 0);
+    clearInterval(m2.tick); if (m2.chip) { m2.chip.remove(); m2.chip = null; }
+    if (!m2.demo && stored('archa_m2')) { return; }
+    var go = function (who) { m2Show({ live: true, from: from < s.n ? from : 0, who: who }); };
+    // someone who joined in the last minutes may be the 2,000,000th: one more question to the server settles it
+    if (s.new && !m2.demo) { return api.me().then(function (m) { go(!!(m && m.m2 && m.m2.who)); }, function () { go(false); }); }
+    go(false);
+  }
+  function m2Show(o) {
+    if (m2.playing) { return; } m2.playing = true;
+    var demo = !!m2.demo, N = (m2.s && m2.s.n) || 2000000;
+    if (!demo) { store('archa_m2', '1'); api.event(o.live ? 'm2_live' : 'm2_show'); }
+    var from = Math.min(N - 1, Math.max(N - 9999, o.from || N - 13 - Math.floor(Math.random() * 60)));
+    var a = String(from), b = String(N), odo = '', turns = [1, 1, 1, 2, 2, 3, 3], steps = [];
+    while (a.length < b.length) { a = '0' + a; }
+    for (var i = 0; i < b.length; i++) {
+      var da = +a[i], st = (turns[i] || 1) * 10 + ((+b[i] - da + 10) % 10), strip = '';
+      for (var k = 0; k <= st; k++) { strip += '<u>' + ((da + k) % 10) + '</u>'; }
+      steps.push(st);
+      odo += '<span class="col"><span>' + strip + '</span></span>' + ((b.length - 1 - i) % 3 === 0 && i < b.length - 1 ? '<span class="gap"></span>' : '');
+    }
+    var story = !!(tg && tg.shareToStory), own = !!(me && me.tree);
+    var el = document.createElement('div'); el.className = 'm2';
+    el.innerHTML = '<canvas class="m2-fx"></canvas><div class="m2-in">' +
+      '<div class="m2-k">' + t('m2.k') + '</div><div class="m2-odo">' + odo + '</div><div class="m2-tree"></div>' +
+      '<div class="m2-l1">' + t(o.who ? 'm2.l1who' : 'm2.l1') + '</div><div class="m2-l2">' + t('m2.l2') + '</div>' +
+      '<div class="m2-btns"><button class="btn" id="m2go">' + (own ? t(story ? 'm2.story' : 'm2.share') : t('home.cta')) + '</button><button class="m2x" id="m2x">' + t('m2.close') + '</button></div></div>';
+    document.body.appendChild(el);
+    var tr = ArchaTree.create($('.m2-tree', el), { decorated: true });
+    // fireworks and falling baubles on one canvas
+    var cv = $('.m2-fx', el), cx = cv.getContext('2d'), dpr = Math.min(2, window.devicePixelRatio || 1), Wd = 0, Hd = 0, parts = [], alive = true, last = 0, timers = [];
+    var calm = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    var COL = ['#ffc93c', '#ff4d4d', '#4dd4ac', '#4db3ff', '#ff8a3d', '#ff6fae', '#ffffff'];
+    function size() { Wd = el.clientWidth; Hd = el.clientHeight; cv.width = Wd * dpr; cv.height = Hd * dpr; cx.setTransform(dpr, 0, 0, dpr, 0, 0); }
+    function burst(x, y, n, sp) {
+      if (calm) { return; }
+      for (var j = 0; j < n; j++) { var an = Math.random() * 6.283, v = sp * (.3 + Math.random() * .7); parts.push({ k: 0, x: x, y: y, vx: Math.cos(an) * v, vy: Math.sin(an) * v, g: 240, life: 0, ttl: .9 + Math.random() * .8, r: 1.5 + Math.random() * 2.3, c: COL[j % COL.length] }); }
+    }
+    function rain(n) {
+      if (calm) { return; }
+      for (var j = 0; j < n; j++) { parts.push({ k: 1, x: Math.random() * Wd, y: -20 - Math.random() * Hd * .6, vx: (Math.random() - .5) * 40, vy: 80 + Math.random() * 130, g: 26, life: 0, ttl: 4 + Math.random() * 3, r: 4 + Math.random() * 5, c: COL[j % (COL.length - 1)], w: Math.random() * 6.283 }); }
+    }
+    function draw(ts) {
+      if (!alive) { return; }
+      var dt = Math.min(.05, (ts - last) / 1000 || .016); last = ts;
+      cx.clearRect(0, 0, Wd, Hd);
+      for (var j = parts.length - 1; j >= 0; j--) {
+        var p = parts[j]; p.life += dt;
+        if (p.life > p.ttl || p.y > Hd + 30) { parts.splice(j, 1); continue; }
+        p.vy += p.g * dt;
+        if (p.k === 0) { p.vx *= 1 - 1.5 * dt; p.vy *= 1 - 1.1 * dt; } else { p.w += dt * 3; p.x += Math.sin(p.w) * 18 * dt; }
+        p.x += p.vx * dt; p.y += p.vy * dt;
+        var al = p.k === 0 ? Math.max(0, 1 - p.life / p.ttl) : Math.min(1, (p.ttl - p.life) / .6);
+        cx.globalAlpha = al; cx.fillStyle = p.c; cx.beginPath(); cx.arc(p.x, p.y, p.r, 0, 6.3); cx.fill();
+        if (p.k === 1) { cx.globalAlpha = al * .55; cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(p.x - p.r * .3, p.y - p.r * .35, p.r * .3, 0, 6.3); cx.fill(); }
+      }
+      cx.globalAlpha = 1;
+      requestAnimationFrame(draw);
+    }
+    function at(ms, f) { timers.push(setTimeout(function () { if (alive) { try { f(); } catch (e) {} } }, ms)); }
+    function close() {
+      if (!alive) { return; } alive = false;
+      timers.forEach(clearTimeout); window.removeEventListener('resize', size);
+      el.classList.add('out'); setTimeout(function () { el.remove(); m2.playing = false; }, 480);
+    }
+    size(); window.addEventListener('resize', size); requestAnimationFrame(draw);
+    requestAnimationFrame(function () { el.classList.add('in'); });
+    // 0.4 s: the counter rolls, and the garlands light from the bottom tier to the top, a bell each
+    at(400, function () {
+      var cols = el.querySelectorAll('.m2-odo .col > span');
+      for (var j = 0; j < cols.length; j++) { cols[j].style.transitionDelay = (j * 70) + 'ms'; cols[j].style.transform = 'translateY(' + (-steps[j] * 1.1).toFixed(1) + 'em)'; }
+    });
+    for (var n = 1; n <= 10; n++) { (function (n) { at(600 + n * 235, function () { tr.light(n, true); S.bell(n); haptic(); }); })(n); }
+    // 3.2 s: two million. the star, the fireworks, a firm tap on the phone
+    at(3200, function () {
+      // the rolled strips give way to the plain number, so its glow isn't cut off at the edges of each digit
+      var od = $('.m2-odo', el), fin = '';
+      for (var j = 0; j < b.length; j++) { fin += '<span class="col">' + b[j] + '</span>' + ((b.length - 1 - j) % 3 === 0 && j < b.length - 1 ? '<span class="gap"></span>' : ''); }
+      od.innerHTML = fin; od.classList.add('done'); tr.star(true); tr.sparkle(180, 44); tr.punch(); S.star(); haptic('ok'); haptic('heavy');
+      burst(Wd / 2, Hd * .3, 90, 430); rain(70);
+    });
+    at(3500, function () { burst(Wd * .2, Hd * .22, 60, 340); haptic('medium'); });
+    at(3850, function () { burst(Wd * .8, Hd * .26, 60, 340); haptic('medium'); });
+    at(4250, function () { burst(Wd * .5, Hd * .16, 80, 390); rain(40); haptic('medium'); });
+    at(3900, function () { $('.m2-l1', el).classList.add('on'); });
+    at(4500, function () { $('.m2-l2', el).classList.add('on'); });
+    at(5100, function () { $('.m2-btns', el).classList.add('on'); });
+    for (var e2 = 0; e2 < 6; e2++) { at(5800 + e2 * 1500, function () { burst(Wd * (.15 + Math.random() * .7), Hd * (.12 + Math.random() * .25), 45, 300); }); }
+    at(45000, close);
+    $('#m2x', el).onclick = function () { S.tap(); close(); };
+    $('#m2go', el).onclick = function () {
+      S.unlock(); S.tap(); haptic(); close();
+      if (!own) { if (!demo) { api.event('m2_make'); } return createName(); }
+      if (!demo) { api.event(story ? 'm2_story' : 'm2_share'); }
+      api.tree(me.tree).then(function (d) { if (story) { storyTree(d); } else { shareTree(d); } }).catch(function () {});
+    };
+    el.addEventListener('pointerdown', function () { S.unlock(); }, { once: true });
+  }
+
   function boot() {
     sky(); snow();
     if (tg) {
@@ -1293,6 +1438,7 @@
     if (!tg) { loginWatch(); }
     function start(m) {
       me = m;
+      m2Start(m.m2);
       if (fromGame) { fromGame = false; api.event('qb_tree'); }
       // opened from the morning message: counted, so the report can say how many came back with it
       { const fr = new URLSearchParams(location.search).get('from'); if (fr === 'morning') { api.event('morning_open'); } else if (fr === 'recap') { api.event('recap_open'); } }
@@ -1326,6 +1472,7 @@
       var li = /linkedin|lnkd\.in/i.test(document.referrer + ' ' + navigator.userAgent);
       I18N.set(ql === 'en' || ql === 'ru' || ql === 'uz' ? ql : li ? 'en' : nav.indexOf('ru') === 0 ? 'ru' : 'uz');
       me = { user: { name: '', lang: I18N.get(), langSet: true, web: true, anon: true }, tree: null, bot: 'archa_ai', link: location.origin };
+      m2Start(null); // only the ?m2= previews: a first-time visitor is not one of the two million yet
       if (param === 'tabrik') { home(); return cardMaker(); }
       if (param && /^[A-Za-z0-9]{4,12}$/.test(param)) {
         app.innerHTML = '<div class="loading">' + t('loading') + '</div>';
