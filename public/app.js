@@ -14,18 +14,25 @@
       var dev = new URLSearchParams(location.search).get('dev');
       if (dev) { h['x-dev-user'] = encodeURIComponent(JSON.stringify({ id: Number(dev), first_name: new URLSearchParams(location.search).get('name') || ('Dev' + dev), language_code: new URLSearchParams(location.search).get('lang') || 'uz' })); }
     }
-    // When the server is briefly busy (503) or the network drops, wait and try again by itself, up to ~25s,
-    // with a small "connecting…" note, instead of showing an error.
-    var waits = [1200, 2500, 4000, 6000, 8000], noted = false;
+    // When the server is briefly busy (503), the hosting's front door is down (502/504) or the network drops,
+    // wait and try again by itself, for up to ~2 minutes, with a small "connecting…" note, instead of showing an error.
+    // Reads (and opening the app) also give up on a hung connection after 12 s and try again.
+    var waits = [1200, 2500, 4000, 6000, 8000, 10000, 15000, 20000, 25000, 30000], noted = false;
     if (tries != null) { waits = waits.slice(0, tries); }
+    var limit = method === 'GET' || url === '/api/me' ? 12000 : 0;
     function attempt(n) {
-      return fetch(url, { method: method, headers: h, body: body ? JSON.stringify(body) : undefined }).then(function (r) {
+      var ctl = limit && window.AbortController ? new AbortController() : null;
+      var timer = ctl ? setTimeout(function () { ctl.abort(); }, limit) : null;
+      return fetch(url, { method: method, headers: h, body: body ? JSON.stringify(body) : undefined, signal: ctl ? ctl.signal : undefined }).then(function (r) {
+        if (timer) { clearTimeout(timer); timer = null; } // the answer started: a slow body is not a hung connection
         return r.json().catch(function () { return {}; }).then(function (j) {
           if (!r.ok) { var e = new Error(j.error || 'error'); e.status = r.status; throw e; }
           return j;
         });
       }, function (netErr) { var e = new Error('network'); e.status = 0; e.network = true; throw e; })
-        .catch(function (e) {
+        .then(function (j) { if (timer) { clearTimeout(timer); } return j; }, function (e) {
+          if (timer) { clearTimeout(timer); }
+          if (e && e.name === 'AbortError') { e = new Error('network'); e.status = 0; e.network = true; }
           var again = (e.status === 503 || e.status === 502 || e.status === 504 || e.network || (e.status === 500 && method === 'GET')) && n < waits.length;
           if (!again) { throw e; }
           if (!noted && typeof toast === 'function' && window.I18N) { noted = true; toast(I18N.t('reconnect')); }
@@ -1328,4 +1335,8 @@
     }
   }
   boot();
+  // keeps the app opening through a short outage of the network or of the hosting (public/sw.js)
+  if (!window.ARCHA_DEMO && 'serviceWorker' in navigator && location.protocol === 'https:') {
+    setTimeout(function () { navigator.serviceWorker.register('/sw.js').catch(function () {}); }, 3000);
+  }
 })();
