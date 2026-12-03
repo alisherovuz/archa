@@ -5,7 +5,7 @@ const path = require('path');
 const crypto = require('crypto');
 const zlib = require('zlib');
 const assets = require('./assets');
-const { migrate, q, dbStats, buildIndexes, indexReady, pool } = require('./db');
+const { migrate, q, dbStats, buildIndexes, indexReady, pool, dbLag } = require('./db');
 const tg = require('./telegram');
 const QUESTIONS = require('../public/questions.js');
 
@@ -275,7 +275,9 @@ const Daily = require('./daily').create({ q, tg, admins: ADMIN_IDS, stat: (type,
   // half speed only when many group games run: since the game paces its own messages (PR 16), a few dozen games use ~3 a second
   // measured at 12:30 on 3 December with 4 GB and 14 connections: 300 queries queuing was normal for 40,000 requests a minute
   // and only 0.2% of requests took over 2 s, so the brakes are for real trouble, not for a busy minute
-  busy: () => (pool.waitingCount > 600 ? 2 : QB.liveCount() > 50 || pool.waitingCount > 250 ? 1 : 0), rate: Number(process.env.BCAST_RATE || 20), ready: () => indexReady('plays_finished'),
+  // slow down by how long queries actually take (a long queue is normal with 20 connections and fast queries):
+  // normal evenings sit at 50-350 ms; the 21:44 jam on 3 December was 2-4 s
+  busy: () => { const lag = dbLag(); return lag > 1500 ? 2 : lag > 600 || QB.liveCount() > 90 ? 1 : 0; }, rate: Number(process.env.BCAST_RATE || 20), ready: () => indexReady('plays_finished'),
   users: () => (pubStats ? pubStats.users : 0) });
 async function flushEvents() {
   if (!eventBuf.length) { return; }

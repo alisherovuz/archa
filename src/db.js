@@ -16,6 +16,20 @@ const pool = new Pool({
 });
 // a dropped connection (database restart) must not crash the app; the pool reconnects on its own
 pool.on('error', (e) => console.warn('[db] idle client error:', e.message));
+// A deploy runs the old and the new server side by side for ~15 s. With PG_POOL=20 the two pools (20 + 20) did not fit
+// in the database's 37 slots, and on 3 December at 21:56 the new server got "connection slots are reserved" for 11 s.
+// So a new server starts with a small pool and grows to the full size once the old one is gone.
+const POOL_MAX = pool.options.max;
+pool.options.max = Math.min(POOL_MAX, Number(process.env.PG_POOL_START || 12));
+setTimeout(() => { pool.options.max = POOL_MAX; }, Number(process.env.PG_POOL_GROW_MS || 30000)).unref();
+// if the database is out of slots anyway, the query waits and tries again (up to ~10 s) instead of failing
+const FULL = (e) => e && (e.code === '53300' || /remaining connection slots|too many clients/i.test(e.message || ''));
+function run(text, params, tries) {
+  return pool.query(text, params).catch((e) => {
+    if (FULL(e) && tries < 40) { return new Promise((r) => setTimeout(r, 250)).then(() => run(text, params, tries + 1)); }
+    throw e;
+  });
+}
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS users (
@@ -155,13 +169,15 @@ async function migrate() {
 // Every query is timed from the moment it is asked for (so waiting for a free connection counts): the health line
 // shows once a minute whether requests are slow because of the database, and whether the pool is too small.
 const stat = { n: 0, ms: 0, slow: 0, max: 0, waiting: 0, busy: 0 };
+// a running average of how long a query takes (waiting for a connection included): the senders slow down by this
+let lagAvg = 0;
 function q(text, params) {
   const t0 = Date.now();
   if (pool.waitingCount > stat.waiting) { stat.waiting = pool.waitingCount; }
   const used = pool.totalCount - pool.idleCount;
   if (used > stat.busy) { stat.busy = used; }
-  const done = () => { const ms = Date.now() - t0; stat.n++; stat.ms += ms; if (ms > 1000) { stat.slow++; } if (ms > stat.max) { stat.max = ms; } };
-  const p = pool.query(text, params);
+  const done = () => { const ms = Date.now() - t0; stat.n++; stat.ms += ms; if (ms > 1000) { stat.slow++; } if (ms > stat.max) { stat.max = ms; } lagAvg = lagAvg * 0.98 + ms * 0.02; };
+  const p = run(text, params, 0);
   p.then(done, done);
   return p;
 }
@@ -200,4 +216,4 @@ async function buildIndexes() {
 }
 const indexReady = (name) => ready.has(name);
 
-module.exports = { pool, migrate, q, dbStats, buildIndexes, indexReady };
+module.exports = { pool, migrate, q, dbStats, dbLag: () => Math.round(lagAvg), buildIndexes, indexReady };
