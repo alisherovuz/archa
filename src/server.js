@@ -5,7 +5,7 @@ const path = require('path');
 const crypto = require('crypto');
 const zlib = require('zlib');
 const assets = require('./assets');
-const { migrate, q, dbStats, buildIndexes, indexReady } = require('./db');
+const { migrate, q, dbStats, buildIndexes, indexReady, pool } = require('./db');
 const tg = require('./telegram');
 const QUESTIONS = require('../public/questions.js');
 
@@ -208,8 +208,10 @@ async function auth(req) {
   const lang = langOf(user.language_code);
   const sig = name + '|' + (user.username || ''), seen = seenAt.get(user.id);
   if (!seen || seen.sig !== sig || Date.now() - seen.at > 120000) {
-    await q(`INSERT INTO users (id, first_name, username, lang) VALUES ($1,$2,$3,$4)
-             ON CONFLICT (id) DO UPDATE SET first_name=EXCLUDED.first_name, username=EXCLUDED.username, last_seen=now()`, [user.id, name, user.username || null, lang]);
+    const up = await q(`INSERT INTO users (id, first_name, username, lang) VALUES ($1,$2,$3,$4)
+             ON CONFLICT (id) DO UPDATE SET first_name=EXCLUDED.first_name, username=EXCLUDED.username, last_seen=now()
+             RETURNING (xmax = 0) AS fresh`, [user.id, name, user.username || null, lang]);
+    if (up.rows[0] && up.rows[0].fresh) { userAdds.users++; }
     if (seenAt.size > 100000) { seenAt.clear(); }
     seenAt.set(user.id, { at: Date.now(), sig });
   }
@@ -271,7 +273,7 @@ const Partners = require('./partners').create({ q, tg, botId: () => BOT_ID, stat
 const Daily = require('./daily').create({ q, tg, admins: ADMIN_IDS, stat: (type, n) => bump(type, n), appUrl: () => APP_URL,
   extraButton: (lang) => (QB.privateCommand(lang) ? QB.groupButton(lang) : null), // "🎅 Guruhda o'ynash" under the tree button while the game is on
   // half speed only when many group games run: since the game paces its own messages (PR 16), a few dozen games use ~3 a second
-  busy: () => QB.liveCount() > 50, rate: Number(process.env.BCAST_RATE || 20), ready: () => indexReady('plays_finished'),
+  busy: () => (pool.waitingCount > 30 ? 2 : QB.liveCount() > 50 || pool.waitingCount > 5 ? 1 : 0), rate: Number(process.env.BCAST_RATE || 20), ready: () => indexReady('plays_finished'),
   users: () => (pubStats ? pubStats.users : 0) });
 async function flushEvents() {
   if (!eventBuf.length) { return; }
@@ -401,7 +403,9 @@ route('POST', '/api/web/hello', async (req) => {
   if (!name) { throw new HttpError(400, 'name'); }
   const lang = ['uz', 'ru', 'en'].includes(body.lang) ? body.lang : 'uz';
   const id = -(Date.now() * 1000 + crypto.randomInt(1000));
-  await q("INSERT INTO users (id, first_name, lang, lang_set, source, via) VALUES ($1,$2,$3,$4,'web',$5)", [id, name, lang, !!body.langSet, uaKind(req)]);
+  const via = uaKind(req);
+  await q("INSERT INTO users (id, first_name, lang, lang_set, source, via) VALUES ($1,$2,$3,$4,'web',$5)", [id, name, lang, !!body.langSet, via]);
+  userAdds.users++; userAdds.web++; if (!via || !String(via).startsWith('telegram')) { userAdds.insta++; }
   webNames.set(id, { name, lang });
   return { ok: true, __cookie: webCookie(id) };
 });
@@ -471,23 +475,43 @@ function paceFrom(row) {
 // be three passes over users plus full counts of trees and plays). Trees and games, which no page shows any more,
 // are counted every 15 minutes for the stats answer.
 let bigAt = 0, bigTotals = { trees: 0, games: 0 };
+// Counting every player means reading the whole users table (about 160 MB), and doing that every minute kept pushing the
+// data people actually use out of the database's memory. So players are counted in full every 15 minutes, and in
+// between the server adds up the new players it creates itself (one server, so it sees every one of them).
+let userBase = null, userBaseAt = 0;
+const userAdds = { users: 0, web: 0, insta: 0 };
 function refreshPub() {
   if (pubBusy || Date.now() - pubAt < PUB_EVERY - 1000) { return pubBusy; }
   const big = Date.now() - bigAt > 15 * 60000;
+  if (userBase && Date.now() - userBaseAt < 15 * 60000) {
+    const row = { users: userBase.users + userAdds.users, web: userBase.web + userAdds.web, insta: userBase.insta + userAdds.insta };
+    pubStats = Object.assign({}, row, bigTotals); pubAt = Date.now();
+    paceFrom(pubStats); millionCheck(pubStats.users); snapUsers(pubStats.users);
+    try { buildLanding(pubStats); } catch (e) { console.warn('[landing]', e.message); }
+    if (big) { pubBusy = bigCount().finally(() => { pubBusy = null; }); }
+    return pubBusy;
+  }
+  const adds = { ...userAdds };
   pubBusy = Promise.all([
     q(`SELECT count(*)::int AS users, (count(*) FILTER (WHERE id < 0))::int AS web,
               -- "from Instagram" on the landing page: everyone who plays on the website (Instagram's own browser and phone or
               -- computer browsers), not counting those who opened the site from inside Telegram
               (count(*) FILTER (WHERE id < 0 AND (via IS NULL OR via NOT LIKE 'telegram%')))::int AS insta FROM users`),
-    big ? q(`SELECT (SELECT count(*) FROM trees WHERE deleted_at IS NULL)::int AS trees, (SELECT count(*) FROM plays WHERE finished_at IS NOT NULL)::int AS games`)
-      .then((r) => { bigTotals = r.rows[0]; bigAt = Date.now(); }, () => {}) : null
+    big ? bigCount() : null
   ]).then(([r]) => {
+    // new players created while the count ran are in the count already or in the adds after it: start the adds afresh
+    for (const k of Object.keys(userAdds)) { userAdds[k] -= adds[k]; }
+    userBase = r.rows[0]; userBaseAt = Date.now();
     pubStats = Object.assign({}, r.rows[0], bigTotals); pubAt = Date.now();
     paceFrom(pubStats); millionCheck(pubStats.users); snapUsers(pubStats.users);
     try { buildLanding(pubStats); } catch (e) { console.warn('[landing]', e.message); }
   }, () => { pubAt = Date.now() - 15 * 1000; })
     .finally(() => { pubBusy = null; });
   return pubBusy;
+}
+function bigCount() {
+  return q(`SELECT (SELECT count(*) FROM trees WHERE deleted_at IS NULL)::int AS trees, (SELECT count(*) FROM plays WHERE finished_at IS NOT NULL)::int AS games`)
+    .then((r) => { bigTotals = r.rows[0]; bigAt = Date.now(); }, () => { bigAt = Date.now() - 10 * 60000; });
 }
 // the number of players at the first count of every hour: "players today" and "yesterday by this time" come from these
 let snapHour = '';
@@ -907,13 +931,14 @@ route('POST', '/api/admin/logout', async () => ({ ok: true, __cookie: `${ADMIN_C
 const TODAY = "(now() AT TIME ZONE 'Asia/Tashkent')::date";
 const DAY = (col) => `(${col} AT TIME ZONE 'Asia/Tashkent')::date`;
 
-// the overview is heavy; compute it at most once a minute however often it's opened
-// The overview never makes the admin wait: the server keeps a fresh copy ready (recounted every
-// 30 seconds while someone has looked at it in the last 15 minutes) and answers from that copy at once.
+// The overview is heavy (it reads big tables for seconds), so it is recounted at most every 10 minutes, only while
+// someone has looked at it lately, and never while players are queuing for the database. The admin gets the last copy at once.
 let statsCache = null, statsAt = 0, statsBusy = null, statsWanted = 0;
 let statsFailAt = 0;
 function refreshStats() {
   if (!statsBusy && Date.now() - statsFailAt < 180000) { return Promise.reject(new Error('stats resting after a failure')); }
+  // its queries read big tables for seconds; while players are queuing for the database they wait
+  if (!statsBusy && statsCache && pool.waitingCount > 5) { return Promise.reject(new Error('stats waiting for a quieter moment')); }
   if (!statsBusy) { statsBusy = adminStats().then((r) => { statsCache = r; statsAt = Date.now(); return r; }, (e) => { statsFailAt = Date.now(); throw e; }).finally(() => { statsBusy = null; }); }
   return statsBusy;
 }
@@ -921,7 +946,7 @@ route('GET', '/api/admin/stats', async (req) => {
   await admin(req);
   statsWanted = Date.now();
   if (statsCache) {
-    if (Date.now() - statsAt > 120000) { refreshStats().catch(() => {}); }
+    if (Date.now() - statsAt > 600000) { refreshStats().catch(() => {}); }
     return { ...statsCache, asOf: statsAt };
   }
   // first count after a restart: wait a few seconds at most, then say it's still counting
@@ -930,8 +955,8 @@ route('GET', '/api/admin/stats', async (req) => {
   const r = await Promise.race([first.catch(() => null), new Promise((ok) => setTimeout(() => ok(null), 6000))]);
   return r ? { ...r, asOf: statsAt } : { warming: true };
 });
-// recount at most every 2 minutes, and only while the admin panel was opened in the last 5 minutes
-setInterval(() => { if (Date.now() - statsWanted < 5 * 60000 && Date.now() - statsAt > 115000) { refreshStats().catch((e) => console.warn('[stats]', e.message)); } }, 30000);
+// recount at most every 10 minutes, and only while the admin panel was opened in the last 5 minutes
+setInterval(() => { if (Date.now() - statsWanted < 5 * 60000 && Date.now() - statsAt > 595000) { refreshStats().catch(() => {}); } }, 30000); // every 10 minutes at most
 async function adminStats() {
   const one = async (sql, p) => (await q(sql, p)).rows[0];
   const totals = await one(`SELECT
@@ -1824,6 +1849,7 @@ async function onUpdate(u) {
   const name = clean(msg.from.first_name || 'Friend', NAME_MAX);
   const saved = await q(`INSERT INTO users (id, first_name, username, lang, can_notify) VALUES ($1,$2,$3,$4,TRUE)
            ON CONFLICT (id) DO UPDATE SET can_notify=TRUE RETURNING lang, (xmax = 0) AS fresh, source`, [msg.from.id, name, msg.from.username || null, langOf(msg.from.language_code)]);
+  if (saved.rows[0] && saved.rows[0].fresh) { userAdds.users++; }
   // an invite link: counts only for someone new to Archa (never for yourself or people already here)
   const inv = /^\/start\s+[ic](\d{3,15})$/.exec(msg.text); // i = invite link, c = the link inside a card (opens the card maker)
   if (inv && inv[1] !== String(msg.from.id)) {
