@@ -1775,6 +1775,13 @@ async function onMyChatMember(c) {
         + (can ? `To make it a partner channel, send (change the price and limit):\n<code>/partner ${id} 70000 limit 20000</code>`
           : `It still needs the right to invite users, so it can make its own "Archa" link there. Ask them to turn that on.`);
       for (const a of ADMIN_IDS) { tg.call('sendMessage', { chat_id: Number(a), text, parse_mode: 'HTML' }).catch(() => {}); }
+      // and the person who added it: how to play Qorbobo with their subscribers (if they never started the bot, Telegram refuses, which is fine)
+      if (QB.privateCommand('uz')) {
+        q('SELECT lang FROM users WHERE id=$1', [c.from.id]).then((r) => {
+          const lang = (r.rows[0] && r.rows[0].lang) || (/^ru/.test(c.from.language_code || '') ? 'ru' : /^uz/.test(c.from.language_code || '') || !c.from.language_code ? 'uz' : 'en');
+          return tg.call('sendMessage', { chat_id: c.from.id, text: QB.channelIntro(lang, c.chat.title || ''), parse_mode: 'HTML' });
+        }).catch(() => {});
+      }
     }
     return;
   }
@@ -1832,6 +1839,8 @@ async function onUpdate(u) {
   if (QB.maybe(u) && await QB.onUpdate(u)) { return; }
   if (u.inline_query) { return onInlineQuery(u.inline_query).catch((e) => console.warn('[inline]', e.message)); }
   if (u.my_chat_member) { return onMyChatMember(u.my_chat_member); }
+  // a channel post: the only thing the bot does in a channel is the Qorbobo game, started with /qorbobo
+  if (u.channel_post) { return QB.onChannelPost(u.channel_post).catch((e) => console.warn('[qorbobo] channel', e.message)); }
   if (u.chat_member) { return Partners.onChatMember(u.chat_member).catch((e) => console.warn('[partners]', e.message)); }
   if (u.callback_query) { return onCallback(u.callback_query); }
   if (u.pre_checkout_query) { return onPreCheckout(u.pre_checkout_query); }
@@ -2168,7 +2177,7 @@ setTimeout(() => q(`INSERT INTO card_invites (inviter, friend, at) SELECT substr
   WHERE source ~ '^i[0-9]{3,15}$' ON CONFLICT DO NOTHING`).then((r) => console.log('[invites] carried over', r.rowCount)).catch((e) => console.warn('[invites]', e.message)), 20000).unref();
 // chat_member: joins and leaves in channels where the bot is admin, to count partner subscribers (Telegram sends these
 // only when asked for by name)
-const BOT_UPDATES = ['message', 'callback_query', 'my_chat_member', 'chat_member', 'inline_query', 'pre_checkout_query'];
+const BOT_UPDATES = ['message', 'channel_post', 'callback_query', 'my_chat_member', 'chat_member', 'inline_query', 'pre_checkout_query'];
 const BOT_POLL = process.env.BOT_POLL !== '0';
 let pollOffset = 0, pollRunning = false;
 /** Long polling: ask Telegram for up to 100 updates at a time and handle each without waiting for the others. */

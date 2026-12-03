@@ -493,6 +493,77 @@ test('load: 500 games of eight at once, every tap answered in a few milliseconds
   assert.strictEqual([...w.qb._games.values()].filter((g) => g.r === 1).length, 500, 'all 500 opened their answer');
 });
 
+test('a channel: the host (a channel admin) is asked every question, subscribers guess, lists are cut to the top, the host leaving ends it', async () => {
+  const w = world(); await w.boot('on');
+  const CH = -1009000, admin = w.user(1001, 'Kanalchi'), subs = Array.from({ length: 40 }, (_, i) => w.user(2000 + i, 'Obunachi' + i));
+  w.admins.set(CH, [1001]);
+  const ctap = async (from, data) => { const n = w.calls.length; await w.qb.onUpdate({ callback_query: { id: 'c' + Math.random(), from, data, message: { chat: { id: CH, type: 'channel', title: 'Mening kanalim' } } } }); const a = w.calls.slice(n).find((c) => c.method === 'answerCallbackQuery'); return a ? (a.body.text || '') : null; };
+  assert.strictEqual(await w.qb.onChannelPost({ chat: { id: CH, type: 'channel', title: 'Mening kanalim' }, text: '/qorbobo' }), true);
+  const g = w.game(CH); assert(g && g.ch && g.phase === 'lobby');
+  const lob = w.last('sendMessage', CH);
+  assert(/Kanal egasini qanchalik yaxshi bilasiz/.test(lob.text) && lob.reply_markup.inline_keyboard[1][0].text === TEXT.uz.bHost, lob.text);
+  assert.strictEqual(await w.qb.onChannelPost({ chat: { id: CH, type: 'channel' }, text: '/qorbobo' }), true); assert.strictEqual(w.qb._games.size, 1, 'one game per channel');
+  for (const u of subs.slice(0, 25)) { assert.strictEqual(await ctap(u, `qb|${g.id}|L|join`), TEXT.uz.joined); }
+  await w.run(5000); assert.strictEqual(g.phase, 'lobby', 'no countdown in a channel: it waits for its host');
+  assert.strictEqual(await ctap(subs[0], `qb|${g.id}|L|go`), TEXT.uz.onlyAdmin);
+  await ctap(admin, `qb|${g.id}|L|go`);
+  assert.strictEqual(g.host, 1001);
+  assert(/Bugun hamma savol Kanalchi haqida/.test(w.calls.filter((c) => c.method === 'editMessageText').pop().body.text));
+  await w.run(4000); assert.strictEqual(g.phase, 'round'); assert.strictEqual(g.round.m, 1001, 'the host is asked');
+  assert.strictEqual(g.rounds, 10);
+  // round 1: the host marks the truth, everyone guesses (30 right), and 15 more subscribers join by answering
+  assert(/Rostini belgiladingiz/.test(await ctap(admin, `qb|${g.id}|0|a1`)));
+  for (let i = 0; i < 40; i++) { await ctap(subs[i], `qb|${g.id}|0|a${i < 30 ? 1 : 2}`); }
+  await w.run(31000);
+  const rv = w.calls.filter((c) => c.method === 'editMessageText' && c.body.chat_id === CH).pop().body.text;
+  assert(/🎯 Topdi: (Obunachi\d+, ){19}Obunachi\d+ va yana 10 kishi/.test(rv), 'the list of who got it is cut at 20: ' + rv);
+  const score = rv.split('\n').find((l) => l.startsWith('🏆'));
+  assert.strictEqual(score.split(' · ').length, 10, 'the score line shows the top 10'); assert(!/Kanalchi/.test(score), 'the host is not on the board');
+  // nine more questions; on two of them the edit is refused (no right to edit): the answer comes as a new post
+  let refused = 0;
+  w.fail = (m, b) => (m === 'editMessageText' && b.chat_id === CH && /Topdi|topa olmadi/.test(b.text || '') && refused++ < 2 ? { ok: false, error_code: 400, description: 'Bad Request: MESSAGE_AUTHOR_REQUIRED' } : null);
+  while (w.game(CH)) {
+    if (g.phase === 'round') { await ctap(admin, `qb|${g.id}|${g.r}|a0`); for (let i = 0; i < 40; i++) { await ctap(subs[i], `qb|${g.id}|${g.r}|a${i % 3 ? 0 : 1}`); } await w.run(31000); } else { await w.run(1000); }
+  }
+  assert(w.calls.some((c) => c.method === 'sendMessage' && c.body.chat_id === CH && /Topdi/.test(c.body.text) && c.body.reply_parameters), 'a refused edit: the answer posted instead');
+  const fin = w.last('sendMessage', CH);
+  assert(/^🏁|O'yin tugadi|tugadi/.test(fin.text) || fin.text.includes('1. '), fin.text);
+  const ranks = fin.text.split('\n').filter((l) => /^\d+\. /.test(l));
+  assert.strictEqual(ranks.length, 10, 'the top 10 at the end'); assert(!/Kanalchi/.test(ranks.join()), 'the host is not ranked');
+  assert(!JSON.stringify(fin.reply_markup).includes('qd|on'), 'no daily question offered in a channel');
+  assert.strictEqual(w.stats.qb_channel_finish, 1);
+  // "again": only an admin, and it opens a channel lobby again
+  const fid = [...w.qb._done.keys()].pop();
+  assert.strictEqual(await ctap(subs[3], `qb|${fid}|E|again`), TEXT.uz.onlyAdmin);
+  await ctap(admin, `qb|${fid}|E|again`); const g2 = w.game(CH); assert(g2 && g2.ch && g2.phase === 'lobby' && !g2.host);
+  // the host starts and then never answers: after two silent questions it ends
+  await ctap(admin, `qb|${g2.id}|L|go`); await w.run(4000);
+  await ctap(subs[1], `qb|${g2.id}|0|a0`); await w.run(31000); // a subscriber guessed: the first question is not "an empty room"
+  await w.run(80000);
+  assert(!w.game(CH), 'the host was away for two questions: the game ended');
+});
+
+test('a channel lobby that no admin starts closes after its time, and a channel game survives a restart', async () => {
+  const w = world(); await w.boot('on');
+  const CH = -1009100; w.admins.set(CH, [7]);
+  await w.qb.onChannelPost({ chat: { id: CH, type: 'channel', title: 'K' }, text: '/start@archa_ai qb' });
+  const g = w.game(CH); assert(g);
+  await w.run(15 * 60000 + 2000);
+  assert(!w.game(CH)); assert(/Boshlovchi chiqmadi/.test(w.calls.filter((c) => c.method === 'editMessageText').pop().body.text));
+  // posts that are not the game's are not ours; a group command does nothing in a channel post
+  assert.strictEqual(await w.qb.onChannelPost({ chat: { id: CH, type: 'channel' }, text: 'Salom hammaga' }), false);
+  assert.strictEqual(await w.qb.onChannelPost({ chat: { id: CH, type: 'channel' }, text: '/qorbobo@otherbot' }), false);
+  // a restart in the middle
+  await w.qb.onChannelPost({ chat: { id: CH, type: 'channel', title: 'K' }, text: '/qorbobo' });
+  const g3 = w.game(CH);
+  await w.qb.onUpdate({ callback_query: { id: 'x', from: w.user(7, 'Host'), data: `qb|${g3.id}|L|go`, message: { chat: { id: CH, type: 'channel' } } } });
+  await w.run(4000); assert.strictEqual(g3.phase, 'round');
+  await w.qb.shutdown(); w.t += 1000;
+  const w2 = Object.assign(world(), { db: w.db, t: w.t }); w2.admins.set(CH, [7]); await w2.boot('on');
+  const back = w2.game(CH); assert(back && back.ch && back.host === 7, 'resumed with its host');
+  await w2.run(5000); assert.strictEqual(back.phase, 'round'); assert.strictEqual(back.round.m, 7);
+});
+
 (async () => {
   let bad = 0;
   for (const [name, fn] of tests) {
