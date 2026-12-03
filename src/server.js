@@ -446,23 +446,23 @@ const PUB_EVERY = 60 * 1000; // four counts over whole tables: once a minute is 
 // take seconds or never finish, and visitors saw "0 · 0 · 0". The page is rebuilt (and compressed) on each recount.
 let landingLive = null;
 const LANDING_SRC = fs.readFileSync(path.join(PUBLIC, 'landing.html'), 'utf8');
-// ── the million: a 3D tree on the landing page that fills with ornaments over the last 1,000 players and lights its star
-// at 1,000,000. Off until an admin sends /million on to the bot; it goes away by itself two days after the million.
-const MILLION = { on: false, at: 0 }; // at: the moment the count first reached 1,000,000 (ms), kept in settings
-const MILLION_N = 1000000, MILLION_STAYS = 48 * 3600 * 1000;
-const millionOn = () => MILLION.on && (!MILLION.at || Date.now() - MILLION.at < MILLION_STAYS);
+// ── the 3D tree on the landing page: it fills with ornaments over the last 1,000 players and lights its star at the
+// number. It ran for the first million; now it runs for the two million, on the same moment as the app's show (M2 below).
+// By itself it comes on over the last 10,000 players and goes away two days after the moment. An admin can show it
+// earlier with /million on, or hide it with /million off.
+const MILLION = { mode: 'auto' }; // 'auto' | 'on' | 'off', kept in settings
+const MILLION_N = 2000000, MILLION_STAYS = 48 * 3600 * 1000;
+const millionAt = () => M2._state.at || 0;
+const millionOn = () => MILLION.mode !== 'off' && (millionAt() ? Date.now() - millionAt() < MILLION_STAYS : MILLION.mode === 'on' || M2.near());
 const MJS = assets.entry(fs.readFileSync(path.join(PUBLIC, 'million.js')), 'text/javascript; charset=utf-8', 'public, max-age=31536000, immutable');
 const MJS_PATH = '/m/' + MJS.etag.replace(/"/g, '') + '.js';
-function millionCheck(users) {
-  if (MILLION.at || !(users >= MILLION_N)) { return; }
-  MILLION.at = Date.now();
-  console.log('[million] reached at', new Date(MILLION.at).toISOString());
-  q("INSERT INTO settings (key, value) VALUES ('million_at', $1) ON CONFLICT (key) DO NOTHING", [String(MILLION.at)]).catch((e) => console.warn('[million]', e.message));
-}
+// the big show for the two-million moment (public/big.js), served the same way
+const BJS = assets.entry(fs.readFileSync(path.join(PUBLIC, 'big.js')), 'text/javascript; charset=utf-8', 'public, max-age=31536000, immutable');
+const BJS_PATH = '/m/' + BJS.etag.replace(/"/g, '') + '.js';
 function buildLanding(st) {
   const f = (n) => (n ? Number(n).toLocaleString('en-US') : '—');
   const html = LANDING_SRC.replace('__USERS__', f(st.users)).replace('__INSTA__', f(st.insta))
-    .replace('__RATE__', pubPace ? pubPace.join(',') : '').replace('__M__', millionOn() ? 'on' : '').replace('__MAT__', MILLION.at || '').replace('__MJS__', MJS_PATH);
+    .replace('__RATE__', pubPace ? pubPace.join(',') : '').replace('__M__', millionOn() ? 'on' : '').replace('__MAT__', millionAt() || '').replace('__MN__', String(MILLION_N)).replace('__MJS__', MJS_PATH).replace('__BJS__', BJS_PATH);
   landingLive = assets.entry(Buffer.from(html), 'text/html; charset=utf-8', 'no-cache');
 }
 // the pace of new players per second [everyone, from Instagram], measured between two counts. The landing page gets it
@@ -488,7 +488,9 @@ const userAdds = { users: 0, web: 0, insta: 0 };
 // the count as of this second: the last full count plus everyone this server has created since
 const liveUsers = () => (userBase ? userBase.users + userAdds.users : 0);
 // two million: the countdown and the show in the app (src/milestone.js)
-const M2 = require('./milestone').create({ q, tg, admins: ADMIN_IDS, live: liveUsers, pace: () => (pubPace ? pubPace[0] : 0), appUrl: () => APP_URL });
+const M2 = require('./milestone').create({ q, tg, admins: ADMIN_IDS, live: liveUsers, pace: () => (pubPace ? pubPace[0] : 0), appUrl: () => APP_URL, n: MILLION_N,
+  // the landing page is rebuilt at once, so a visitor arriving this second already gets the lit star
+  onReached: () => { try { buildLanding(pubStats || {}); } catch (e) { /* the next count rebuilds it */ } } });
 function refreshPub() {
   if (pubBusy || Date.now() - pubAt < PUB_EVERY - 1000) { return pubBusy; }
   const big = Date.now() - bigAt > 15 * 60000;
@@ -496,7 +498,7 @@ function refreshPub() {
   if (userBase && Date.now() - userBaseAt < (M2.near() ? 5 : 15) * 60000) {
     const row = { users: userBase.users + userAdds.users, web: userBase.web + userAdds.web, insta: userBase.insta + userAdds.insta };
     pubStats = Object.assign({}, row, bigTotals); pubAt = Date.now();
-    paceFrom(pubStats); millionCheck(pubStats.users); M2.check(); snapUsers(pubStats.users);
+    paceFrom(pubStats); M2.check(); snapUsers(pubStats.users);
     try { buildLanding(pubStats); } catch (e) { console.warn('[landing]', e.message); }
     if (big) { pubBusy = bigCount().finally(() => { pubBusy = null; }); }
     return pubBusy;
@@ -513,7 +515,7 @@ function refreshPub() {
     for (const k of Object.keys(userAdds)) { userAdds[k] -= adds[k]; }
     userBase = r.rows[0]; userBaseAt = Date.now();
     pubStats = Object.assign({}, r.rows[0], bigTotals); pubAt = Date.now();
-    paceFrom(pubStats); millionCheck(pubStats.users); M2.check(); snapUsers(pubStats.users);
+    paceFrom(pubStats); M2.check(); snapUsers(pubStats.users);
     try { buildLanding(pubStats); } catch (e) { console.warn('[landing]', e.message); }
   }, () => { pubAt = Date.now() - 15 * 1000; })
     .finally(() => { pubBusy = null; });
@@ -540,23 +542,16 @@ setTimeout(() => {
   q("SELECT count(*)::int AS users, (count(*) FILTER (WHERE id < 0 AND (via IS NULL OR via NOT LIKE 'telegram%')))::int AS insta FROM users")
     .then((r) => { paceFrom(r.rows[0]); if (pubStats) { try { buildLanding(pubStats); } catch (e) { /* the next count rebuilds it */ } } }).catch(() => {});
 }, 20000).unref();
-// the last stretch before the million: one light count every 5 seconds, so the page lights the star within seconds of the
-// real moment, not up to a minute late. Only between 995,000 and the million, and only while the celebration is on.
-let fastBusy = false;
-const millionNear = () => millionOn() && !MILLION.at && pubStats && pubStats.users >= MILLION_N - 5000;
-setInterval(() => {
-  if (fastBusy || !millionNear()) { return; }
-  fastBusy = true;
-  q('SELECT count(*)::int AS users FROM users').then((r) => {
-    const u = r.rows[0].users; if (pubStats && u > pubStats.users) { pubStats.users = u; millionCheck(u); try { buildLanding(pubStats); } catch (e) { /* next round */ } }
-  }).catch(() => {}).finally(() => { fastBusy = false; });
-}, 5000).unref();
 route('GET', '/api/public/stats', async () => {
   refreshPub();
   if (!pubStats && pubBusy) { await pubBusy; }
   // the same answer for everyone: the browser may reuse it for 20 s (several tabs, reloads) instead of asking again
   // m2: the two-million countdown, with the count as of this second (the app asks every few seconds near the end)
-  return Object.assign({ __cache: millionNear() || M2.near() ? 'public, max-age=3' : 'public, max-age=20' }, pubStats || { users: 0, trees: 0, games: 0, web: 0, insta: 0 }, { ig: IGF, qb: QB.isOpen(0), rate: pubPace || undefined, m: millionOn(), mAt: MILLION.at || undefined, m2: M2.pub() });
+  // near the number the count is the live one (the last full count plus everyone created since), so the landing page's
+  // counter and the star are within seconds of the real moment without counting the whole table every few seconds
+  const live = M2.near() && pubStats ? { users: Math.max(pubStats.users, liveUsers()) } : null;
+  return Object.assign({ __cache: M2.near() ? 'public, max-age=3' : 'public, max-age=20' }, pubStats || { users: 0, trees: 0, games: 0, web: 0, insta: 0 }, live,
+    { ig: IGF, qb: QB.isOpen(0), rate: pubPace || undefined, m: millionOn(), mN: MILLION_N, mAt: (millionOn() && millionAt()) || undefined, m2: M2.pub() });
 });
 
 route('GET', '/api/peek/:code', async (req, p) => {
@@ -1933,16 +1928,16 @@ async function onUpdate(u) {
   const mc = isAdmin && msg.chat.type === 'private' && /^\/million(?:@\w+)?\s*(\S*)/.exec(msg.text);
   if (mc) {
     const arg = mc[1].toLowerCase();
-    if (arg === 'on' || arg === 'off') {
-      MILLION.on = arg === 'on';
-      await q("INSERT INTO settings (key, value) VALUES ('million', $1) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value", [arg]);
+    if (arg === 'on' || arg === 'off' || arg === 'auto') {
+      MILLION.mode = arg;
+      await q("INSERT INTO settings (key, value) VALUES ('m2_landing', $1) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value", [arg]);
       try { buildLanding(pubStats || {}); } catch (e) { /* the next recount rebuilds it */ }
     }
-    const u = pubStats ? pubStats.users : 0, left = Math.max(0, MILLION_N - u);
+    const u = liveUsers() || (pubStats ? pubStats.users : 0), left = Math.max(0, MILLION_N - u), at = millionAt(), big = MILLION_N.toLocaleString('en-US');
     await tg.call('sendMessage', { chat_id: msg.chat.id, disable_web_page_preview: true, text: [
-      `🎄 Million tree on archa.site: ${MILLION.on ? (millionOn() ? 'ON ✅' : 'ON, but two days have passed since the million, so the phone picture is back') : 'OFF'}`,
-      MILLION.at ? `1,000,000 was reached at ${new Date(MILLION.at + 5 * 3600000).toISOString().slice(0, 16).replace('T', ' ')} Tashkent time.` : `Players now: ${u.toLocaleString('en-US')} · ${left.toLocaleString('en-US')} to go.`,
-      '', '/million on · show it to everyone', '/million off · back to the phone picture', '',
+      `🎄 The ${big} tree on archa.site: ${millionOn() ? 'showing ✅' : MILLION.mode === 'off' ? 'OFF' : at ? 'over (two days have passed), the phone picture is back' : `not yet. It comes on by itself over the last 10,000 players`} · mode: ${MILLION.mode}`,
+      at ? `${big} was reached at ${new Date(at + 5 * 3600000).toISOString().slice(0, 16).replace('T', ' ')} Tashkent time.` : `Players now: ${u.toLocaleString('en-US')} · ${left.toLocaleString('en-US')} to go.`,
+      '', '/million on · show it now', '/million auto · by itself over the last 10,000 (the default)', '/million off · the phone picture', '',
       'Try it without switching it on:', `${SHARE_URL}/?million=demo  (the whole show in half a minute)`, `${SHARE_URL}/?million=wait  (as it looks right now)`, `${SHARE_URL}/?million=done  (what later visits see)`
     ].join('\n') });
     return;
@@ -2068,6 +2063,7 @@ const server = http.createServer(async (req, res) => {
       return assets.serve(req, res, landingLive || ASSETS.landing);
     }
     if (req.method === 'GET' && url.pathname === MJS_PATH) { return assets.serve(req, res, MJS); }
+    if (req.method === 'GET' && url.pathname === BJS_PATH) { return assets.serve(req, res, BJS); }
     if (req.method === 'GET' && ASSETS.files.has(url.pathname)) { return assets.serve(req, res, ASSETS.files.get(url.pathname)); }
     // short web link for Instagram's Link sticker (shows our name instead of T.ME), forwards to the tree in Telegram
     // straight to Instagram's story camera (Telegram only opens web links, so this page makes the jump)
@@ -2359,7 +2355,7 @@ migrate().then(() => q("SELECT value FROM settings WHERE key='storage_chat'")).t
   if (jr) { try { JOIN = JSON.parse(jr.value); } catch (e) { JOIN = null; } }
   const ig = (await q("SELECT value FROM settings WHERE key='ig_follow'")).rows[0];
   if (ig) { IGF = ig.value; }
-  for (const r of (await q("SELECT key, value FROM settings WHERE key IN ('million', 'million_at')")).rows) { if (r.key === 'million') { MILLION.on = r.value === 'on'; } else { MILLION.at = Number(r.value) || 0; } }
+  { const r = (await q("SELECT value FROM settings WHERE key='m2_landing'")).rows[0]; if (r && ['on', 'off', 'auto'].includes(r.value)) { MILLION.mode = r.value; } }
   await M2.load().catch((e) => console.warn('[m2]', e.message));
   server.listen(PORT, () => console.log(`archa listening on :${PORT} (${APP_URL})`));
   setTimeout(() => backfillShortCodes().catch((e) => console.warn('[codes]', e.message)), 60000);
