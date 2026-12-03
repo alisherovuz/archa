@@ -48,6 +48,7 @@ function create(opts) {
       }
     } catch (e) { console.warn('[m2] who:', e.message); }
     st.at = at; st.who = who || 0; st.busy = false;
+    if (opts.onReached) { try { opts.onReached(); } catch (e) { /* not ours to fail on */ } }
     console.log('[m2] reached at', new Date(at).toISOString(), 'player', who || 'unknown');
     await q("INSERT INTO settings (key, value) VALUES ('m2_at', $1) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value", [String(st.at)]).catch((e) => console.warn('[m2]', e.message));
     if (st.who) { await q("INSERT INTO settings (key, value) VALUES ('m2_who', $1) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value", [String(st.who)]).catch((e) => console.warn('[m2]', e.message)); }

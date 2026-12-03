@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="uz" data-rate="__RATE__" data-m="__M__" data-mat="__MAT__" data-mjs="__MJS__">
+<html lang="uz" data-rate="__RATE__" data-m="__M__" data-mat="__MAT__" data-mn="__MN__" data-mjs="__MJS__">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -224,19 +224,19 @@
         lead: "O'zing haqingda 10 ta savolga javob ber, archangni do'stlaringga yubor. Kim seni yaxshiroq bilsa, o'sha tepada turadi.",
         play: "Brauzerda o'ynash", tg: "Telegramda o'ynash",
         'st.unit': 'kishi', 'st.insta': 'Instagramdan', 'st.users': "o'ynadi", by: 'Yaratuvchi',
-        m: { wait: ['1 000 000 ga yana', 'kishi qoldi'], fill: ['yana', 'kishi!'], done: "1 000 000 kishi o'ynadi! Rahmat!" },
+        m: { wait: ['{N} ga yana', 'kishi qoldi'], fill: ['yana', 'kishi!'], done: "{N} kishi o'ynadi! Rahmat!" },
         since: function (d, h, m) { return '<b>' + (d ? d + ' kun ' : '') + h + ' soat ' + m + ' daqiqada</b> o\'ynadi'; } },
       ru: { title: 'Кто на верхушке<br><em>твоей ёлки?</em>',
         lead: 'Ответь на 10 вопросов о себе и отправь ёлку друзьям. Кто знает тебя лучше всех, тот и наверху.',
         play: 'Играть в браузере', tg: 'Играть в Telegram',
         'st.unit': 'человек', 'st.insta': 'из Instagram', 'st.users': 'уже сыграли', by: 'Автор',
-        m: { wait: ['До 1 000 000 осталось', ''], fill: ['осталось всего', ''], done: 'Нас уже 1 000 000! Спасибо!' },
+        m: { wait: ['До {N} осталось', ''], fill: ['осталось всего', ''], done: 'Нас уже {N}! Спасибо!' },
         since: function (d, h, m) { return 'сыграли за <b>' + (d ? d + ' дн. ' : '') + h + ' ч ' + m + ' мин</b>'; } },
       en: { title: "Who's at the top of<br><em>your New Year tree?</em>",
         lead: 'Answer 10 questions about yourself and send your tree to friends. Whoever knows you best ends up on top.',
         play: 'Play in browser', tg: 'Play in Telegram',
         'st.unit': 'people', 'st.insta': 'from Instagram', 'st.users': 'played already', by: 'Made by',
-        m: { wait: ['', 'more to reach 1,000,000'], fill: ['only', 'to go!'], done: '1,000,000 players! Thank you!' },
+        m: { wait: ['', 'more to reach {N}'], fill: ['only', 'to go!'], done: '{N} players! Thank you!' },
         since: function (d, h, m) { var p = function (n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); };
           return 'played in <b>' + (d ? p(d, 'day') + ' ' : '') + p(h, 'hour') + ' ' + p(m, 'minute') + '</b>'; } }
     };
@@ -261,7 +261,9 @@
     //   filling (the last 1,000): ornaments fall on, bottom to top
     //   one million: the star lights up. The server says when (mAt); the page never decides that from its own ticking.
     // ?million=demo plays the whole thing in half a minute; =wait, =done and =party show single states. For trying it out.
+    // the number it counts to comes from the server (one million the first time, two million now)
     var root = document.documentElement, mDemo = qs.get('million'), stageEl = document.getElementById('stage');
+    var MN = Number(root.getAttribute('data-mn')) || 2000000, MSEEN = 'archa_ml' + MN;
     var M = { on: (root.getAttribute('data-m') === 'on' || !!mDemo) && !matchMedia('(prefers-reduced-motion: reduce)').matches, api: null, popped: false, started: false, first: false, demoLeft: null,
       reached: mDemo === 'demo' || mDemo === 'wait' ? false : (Number(root.getAttribute('data-mat')) > 0 || mDemo === 'party' || mDemo === 'done') };
     var mEl = { box: document.getElementById('m3d'), count: document.getElementById('mcount'), pre: document.getElementById('mpre'), num: document.getElementById('mnum'), post: document.getElementById('mpost'), canvas: document.getElementById('mcanvas') };
@@ -269,23 +271,23 @@
     function mLeft() {
       if (M.demoLeft != null) { return Math.max(0, Math.ceil(M.demoLeft)); }
       var u = shown ? Math.floor(shown.sUsers || real.sUsers || 0) : 0; // (the first call comes before the numbers are read)
-      return u ? Math.max(1, 1000000 - u) : null; // never 0 by the page's own counting: the last step is the server's
+      return u ? Math.max(1, MN - u) : null; // never 0 by the page's own counting: the last step is the server's
     }
     function mRender() {
       if (!M.on || !T[lang]) { return; }
-      var d = T[lang].m, left = mLeft();
-      if (M.reached) { mEl.count.className = M.popped ? 'mcount gold' : 'mcount'; mEl.pre.textContent = ''; mEl.num.textContent = mFmt(1000000); mEl.post.textContent = M.popped ? d.done : ''; return; }
+      var d = T[lang].m, left = mLeft(), big = function (x) { return x.replace('{N}', mFmt(MN)); };
+      if (M.reached) { mEl.count.className = M.popped ? 'mcount gold' : 'mcount'; mEl.pre.textContent = ''; mEl.num.textContent = mFmt(MN); mEl.post.textContent = M.popped ? big(d.done) : ''; return; }
       if (left == null) { return; }
       var w = left <= 1000 ? d.fill : d.wait;
-      mEl.count.className = 'mcount'; mEl.pre.textContent = w[0]; mEl.num.textContent = mFmt(left); mEl.post.textContent = w[1];
+      mEl.count.className = 'mcount'; mEl.pre.textContent = big(w[0]); mEl.num.textContent = mFmt(left); mEl.post.textContent = big(w[1]);
     }
     function mUpdate() {
       if (!M.on) { return; }
       if (M.api && M.reached && !M.started) {
         M.started = true;
-        var seen = mDemo === 'done'; if (!mDemo) { try { seen = localStorage.getItem('archa_m') === '1'; } catch (e) {} }
+        var seen = mDemo === 'done'; if (!mDemo) { try { seen = localStorage.getItem(MSEEN) === '1'; } catch (e) {} }
         if (seen) { M.api.done(); M.popped = true; } // a later visit: the full tree, the star already lit
-        else { M.api.celebrate(function () { M.popped = true; mRender(); }, function () { if (!mDemo) { try { localStorage.setItem('archa_m', '1'); } catch (e) {} } }); }
+        else { M.api.celebrate(function () { M.popped = true; mRender(); }, function () { if (!mDemo) { try { localStorage.setItem(MSEEN, '1'); } catch (e) {} } }); }
       } else if (M.api && !M.reached) {
         var left = mLeft();
         if (left != null) { M.api.setOrnaments(left <= 1000 ? Math.round(M.api.total * (1000 - left) / 1000) : 0, !M.first); M.first = true; }
@@ -352,7 +354,7 @@
         if (s.m && !M.on && !M.no && !mDemo && !matchMedia('(prefers-reduced-motion: reduce)').matches) { M.on = true; if (s.mAt) { M.reached = true; } mStart(); mRender(); }
         if (M.on && s.mAt && !M.reached && mDemo !== 'demo' && mDemo !== 'wait') { M.reached = true; mUpdate(); }
         // the last stretch: ask every 5 seconds, so the star lights within seconds of the real moment
-        if (M.on && !M.reached && !mDemo && s.users >= 995000 && !load.fast) { load.fast = setInterval(function () { if (M.reached) { clearInterval(load.fast); } else if (!document.hidden) { load(); } }, 5000); }
+        if (M.on && !M.reached && !mDemo && s.users >= MN - 5000 && !load.fast) { load.fast = setInterval(function () { if (M.reached) { clearInterval(load.fast); } else if (!document.hidden) { load(); } }, 5000); }
       }).catch(function () {});
     }
     // ask once a minute, and only while the page is actually on screen (a tab left open in the background asked
@@ -368,7 +370,7 @@
       IDS.forEach(function (x) {
         var id = x[0]; if (!rate[id] || shown[id] == null) { return; }
         var next = shown[id] + rate[id] * dt;
-        if (id === 'sUsers' && M.on && !M.reached && next > 999999) { next = 999999; } // the million itself is announced by the server, never guessed
+        if (id === 'sUsers' && M.on && !M.reached && next > MN - 1) { next = MN - 1; } // the number itself is announced by the server, never guessed
         if (next < real[id] + rate[id] * 60) { show(id, next); }
       });
     }, 200);
