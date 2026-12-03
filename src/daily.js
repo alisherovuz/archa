@@ -100,7 +100,9 @@ function create(opts) {
   const sleep = opts.sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
   const stat = opts.stat || (() => {});
   const appUrl = opts.appUrl || (() => '');
-  const rate = () => (opts.busy && opts.busy() ? 10 : (opts.rate || 20)); // messages a second; half while group games are live
+  // messages a second: full speed, half while many group games run, and a trickle while the database is struggling
+  // (every message brings people back into the app, so sending fast at a busy moment makes the busy moment worse)
+  const rate = () => { const b = opts.busy ? opts.busy() : 0; return b >= 2 ? 3 : b ? 10 : (opts.rate || 20); };
   const extra = opts.extraButton || (() => null); // a second button under the tree one (the Qorbobo game, while it is on)
   const ready = opts.ready || (() => true); // the plays_finished index, without which the overnight list reads the whole table
 
