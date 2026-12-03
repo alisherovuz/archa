@@ -34,7 +34,7 @@ const share = (a, b) => (b > 0 ? Math.round((a / b) * 100) + '%' : '-');
 const RECAP = {
   uz: {
     head: '🎄 archangning hisoboti keldi!',
-    played: (s) => `${s.n} ta do'sting o'ynadi` + (s.night && s.night < s.n ? ` (kechasi +${s.night})` : ''),
+    played: (s) => `${s.n} ta do'sting o'ynadi` + (s.night && s.night < s.n ? ` (${s.today ? 'bugun' : 'kechasi'} +${s.night})` : ''),
     top: (s) => `seni eng yaxshi biladi: ${s.top}, ${s.topSc}/10`,
     low: (s) => `eng kam biladi: ${s.low}, ${s.lowSc}/10`,
     avg: (s) => `o'rtacha: ${s.avg}/10`,
@@ -47,7 +47,7 @@ const RECAP = {
   },
   ru: {
     head: '🎄 отчёт по твоей ёлке готов!',
-    played: (s) => `твою ёлку прошли друзья: ${s.n}` + (s.night && s.night < s.n ? ` (за ночь +${s.night})` : ''),
+    played: (s) => `твою ёлку прошли друзья: ${s.n}` + (s.night && s.night < s.n ? ` (${s.today ? 'сегодня' : 'за ночь'} +${s.night})` : ''),
     top: (s) => `лучше всех тебя знает: ${s.top}, ${s.topSc}/10`,
     low: (s) => `хуже всех: ${s.low}, ${s.lowSc}/10`,
     avg: (s) => `в среднем: ${s.avg}/10`,
@@ -60,7 +60,7 @@ const RECAP = {
   },
   en: {
     head: '🎄 your tree report is here!',
-    played: (s) => `${s.n === 1 ? '1 friend' : s.n + ' friends'} played your tree` + (s.night && s.night < s.n ? ` (+${s.night} overnight)` : ''),
+    played: (s) => `${s.n === 1 ? '1 friend' : s.n + ' friends'} played your tree` + (s.night && s.night < s.n ? ` (+${s.night} ${s.today ? 'today' : 'overnight'})` : ''),
     top: (s) => `knows you best: ${s.top}, ${s.topSc}/10`,
     low: (s) => `knows you least: ${s.low}, ${s.lowSc}/10`,
     avg: (s) => `average: ${s.avg}/10`,
@@ -314,7 +314,9 @@ function create(opts) {
           if (!page.length) { r.end = true; break; }
           cursor = Number(page[page.length - 1].tree_id);
           const st = await treeStats(list.map((o) => o.tree_id), since);
-          for (const o of list) { o.s = st.get(Number(o.tree_id)) || null; }
+          // plays since midnight: "overnight" for a morning send, "today" for one later in the day
+          const today = tashNow(now()).hour >= 12;
+          for (const o of list) { o.s = st.get(Number(o.tree_id)) || null; if (o.s) { o.s.today = today; } }
           queue = list;
           if (!queue.length) { continue; }
         }
