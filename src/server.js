@@ -273,7 +273,9 @@ const Partners = require('./partners').create({ q, tg, botId: () => BOT_ID, stat
 const Daily = require('./daily').create({ q, tg, admins: ADMIN_IDS, stat: (type, n) => bump(type, n), appUrl: () => APP_URL,
   extraButton: (lang) => (QB.privateCommand(lang) ? QB.groupButton(lang) : null), // "🎅 Guruhda o'ynash" under the tree button while the game is on
   // half speed only when many group games run: since the game paces its own messages (PR 16), a few dozen games use ~3 a second
-  busy: () => (pool.waitingCount > 30 ? 2 : QB.liveCount() > 50 || pool.waitingCount > 5 ? 1 : 0), rate: Number(process.env.BCAST_RATE || 20), ready: () => indexReady('plays_finished'),
+  // measured at 12:30 on 3 December with 4 GB and 14 connections: 300 queries queuing was normal for 40,000 requests a minute
+  // and only 0.2% of requests took over 2 s, so the brakes are for real trouble, not for a busy minute
+  busy: () => (pool.waitingCount > 600 ? 2 : QB.liveCount() > 50 || pool.waitingCount > 250 ? 1 : 0), rate: Number(process.env.BCAST_RATE || 20), ready: () => indexReady('plays_finished'),
   users: () => (pubStats ? pubStats.users : 0) });
 async function flushEvents() {
   if (!eventBuf.length) { return; }
