@@ -25,7 +25,7 @@ const LETTERS = ['A', 'B', 'C', 'D'];
 //   firstWaitMs 10'  the first question stays open until somebody taps, up to ten minutes: whoever opened the lobby
 //                    has often left the chat by the time a second person joins
 //   wakeMs 2'        after two silent minutes, one short message calls the players by name again
-const DEF = { lobbyMs: 15 * 60000, soonMs: 30000, growMs: 10000, soonMaxMs: 60000, roundMs: 30000, graceMs: 3000, pauseMs: 6000, firstWaitMs: 10 * 60000, wakeMs: 2 * 60000, min: 2, max: 10, cap: 20, goal: 31, maxRounds: 12, rate: Number(process.env.QB_RATE || 25) };
+const DEF = { lobbyMs: 15 * 60000, soonMs: 30000, growMs: 10000, soonMaxMs: 60000, roundMs: 30000, graceMs: 3000, pauseMs: 6000, firstWaitMs: 10 * 60000, wakeMs: 2 * 60000, min: 2, max: 10, cap: 20, goal: 31, maxRounds: 12, chRounds: 10, chCap: 2000, chTop: 10, rate: Number(process.env.QB_RATE || 25) };
 
 function create(opts) {
   const tg = opts.tg, q = opts.q, stat = opts.stat || (() => {}), admins = opts.admins || new Set();
@@ -71,6 +71,9 @@ function create(opts) {
       disable_web_page_preview: true, reply_markup: { inline_keyboard: [[pickButton(lang)]] } });
   }
   const P = (g, id) => g.players.find((p) => p.id === id);
+  // In a channel the questions are all about one host (a channel admin) and the subscribers guess; lists are cut to the top
+  const guessers = (g) => (g.ch ? g.players.filter((p) => p.id !== g.host) : g.players);
+  const cut = (g, names) => (g.ch && names.length > 20 ? names.slice(0, 20).join(', ') + T(g.lang).more(names.length - 20) : names.join(', '));
   const active = (g) => g.players.filter((p) => p.away < 2);
   const to = (x) => (x.thread ? { chat_id: x.chat, message_thread_id: x.thread } : { chat_id: x.chat }); // forum groups: stay in the topic the game started in
 
@@ -182,8 +185,8 @@ function create(opts) {
   }
 
   // ── lobby: two buttons, join and start ──
-  const kbLobby = (g) => { const t = T(g.lang); return { inline_keyboard: [[{ text: t.bJoin, callback_data: `qb|${g.id}|L|join` }], [{ text: t.bGo, callback_data: `qb|${g.id}|L|go` }]] }; };
-  const lobbyText = (g) => T(g.lang).lobby(g.players.map((p) => esc(p.name)), C.min, Math.max(5, Math.round((g.due - now()) / 5000) * 5), Math.round(C.lobbyMs / 60000));
+  const kbLobby = (g) => { const t = T(g.lang); return { inline_keyboard: [[{ text: t.bJoin, callback_data: `qb|${g.id}|L|join` }], [{ text: g.ch ? t.bHost : t.bGo, callback_data: `qb|${g.id}|L|go` }]] }; };
+  const lobbyText = (g) => g.ch ? T(g.lang).chLobby(esc(g.title || ''), g.players.length, g.players.slice(-12).map((p) => esc(p.name))) : T(g.lang).lobby(g.players.map((p) => esc(p.name)), C.min, Math.max(5, Math.round((g.due - now()) / 5000) * 5), Math.round(C.lobbyMs / 60000));
   const newPlayer = (u) => ({ id: u.id, name: nameOf(u), lang: langOf(u.language_code), pts: 0, right: 0, asked: 0, away: 0, tapped: false });
 
   /**
@@ -196,8 +199,8 @@ function create(opts) {
     if (!g) { byUser.delete(uid); return true; }
     if (g.phase !== 'lobby' || g.busy) { return false; }
     g.players = g.players.filter((p) => p.id !== uid); byUser.delete(uid);
-    if (!g.players.length) { g.busy = true; closeLobby(g, T(g.lang).tooFew()).catch(() => {}).finally(() => { g.busy = false; }); return true; }
-    if (g.starter === uid) { g.starter = g.players[0].id; }
+    if (!g.players.length && !g.ch) { g.busy = true; closeLobby(g, T(g.lang).tooFew()).catch(() => {}).finally(() => { g.busy = false; }); return true; }
+    if (g.starter === uid && g.players.length) { g.starter = g.players[0].id; }
     if (g.players.length < C.min) { g.minAt = null; g.due = Math.max(now() + 60000, g.created + C.lobbyMs); } // back to waiting for people
     g.dirty = true;
     return true;
@@ -224,12 +227,30 @@ function create(opts) {
     snapshot(g);
     return r;
   }
+  /** A lobby in a channel: nobody is its starter yet; the first channel admin to tap "I'm the host" starts it and is asked about. */
+  async function openChannelLobby(chat, title, lang) {
+    if (byChat.has(chat)) { return { ok: false }; }
+    const id = Math.floor(rnd() * 2176782336).toString(36).padStart(6, '0') + (games.size % 36).toString(36);
+    const g = { id, chat, thread: null, ch: true, title: String(title || '').slice(0, 60), host: null, lang: lang || 'uz', phase: 'lobby', due: now() + C.lobbyMs, starter: 0, players: [], order: [], mi: 0, r: 0, rounds: 0, msg: null, round: null, used: [], know: {}, seen: {}, dirty: false, edited: now(), created: now() };
+    games.set(id, g); byChat.set(chat, id);
+    const grp = await group(chat);
+    if (grp.isNew) { grp.isNew = false; stat('qb_group_new'); stat('qb_channel_new'); }
+    if (title) { grp.title = String(title).slice(0, 80); }
+    grp.lang = g.lang; grp.dirty = true;
+    const r = await api('sendMessage', { chat_id: chat, text: lobbyText(g), parse_mode: 'HTML', reply_markup: kbLobby(g) });
+    if (!r.ok) { forget(g); return r; }
+    g.msg = r.result.message_id;
+    stat('qb_lobby'); stat('qb_channel_lobby');
+    snapshot(g);
+    return r;
+  }
   function join(g, cb, t) {
     const from = cb.from;
     if (P(g, from.id)) { return toast(cb, t.already); }
-    if (g.players.length >= C.max) { return toast(cb, t.full); }
+    if (g.players.length >= (g.ch ? C.chCap : C.max)) { return toast(cb, t.full); }
     if (byUser.has(from.id) && !freeFromLobby(from.id)) { return toast(cb, t.elsewhere); }
     g.players.push(newPlayer(from)); byUser.set(from.id, g.id); g.dirty = true; stat('qb_join');
+    if (g.ch) { return toast(cb, t.joined); } // a channel waits for its host, there is no countdown
     const grp = groups.get(g.chat); if (grp) { member(grp, from.id, nameOf(from), 0); }
     if (g.players.length === C.min) { g.minAt = now(); g.due = Math.min(g.due, now() + C.soonMs); } // enough people: a short countdown instead of the long wait
     else if (g.minAt) { g.due = Math.min(g.minAt + C.soonMaxMs, Math.max(g.due, now() + C.growMs)); } // people are still coming: a little more time, never more than a minute in all
@@ -250,12 +271,21 @@ function create(opts) {
     stat('qb_cancel');
   }
   async function lobbyEnd(g) {
+    if (g.ch) { return closeLobby(g, T(g.lang).chNoHost); } // the host never came
     if (g.players.length >= C.min) { return startGame(g); }
     return closeLobby(g, T(g.lang).tooFew());
   }
   async function startGame(g) {
     if (g.phase !== 'lobby') { return; }
     g.phase = 'pause'; g.due = now() + 3000;
+    if (g.ch) {
+      const h = P(g, g.host);
+      g.order = [g.host]; g.rounds = C.chRounds;
+      await api('editMessageText', { chat_id: g.chat, message_id: g.msg, text: T(g.lang).chStarted(esc(h.name), guessers(g).length), parse_mode: 'HTML' });
+      stat('qb_start'); stat('qb_channel_start'); stat('qb_players', g.players.length);
+      snapshot(g);
+      return;
+    }
     g.order = shuffle(g.players.map((p) => p.id));
     // everybody is mehmon the same number of times: twice in a small group, once in a big one; two people get three turns each
     g.rounds = g.players.length <= 5 ? Math.max(6, g.players.length * 2) : g.players.length;
@@ -278,7 +308,8 @@ function create(opts) {
     return lines.join('\n');
   }
   async function nextRound(g) {
-    if (active(g).length < 2) { return finish(g, 'empty'); }
+    if (g.ch) { const h = P(g, g.host); if (!h || h.away >= 2) { return finish(g, 'empty'); } } // in a channel only the host's absence ends it
+    else if (active(g).length < 2) { return finish(g, 'empty'); }
     let mh = null;
     for (let i = 0; i < g.order.length && !mh; i++) { const p = P(g, g.order[(g.mi + i) % g.order.length]); if (p && p.away < 2) { mh = p; g.mi = (g.mi + i + 1) % g.order.length; } }
     if (!mh) { return finish(g, 'empty'); }
@@ -313,7 +344,8 @@ function create(opts) {
       g.due = now() + C.roundMs; rd0.half = 0;
       if (!g.woke && now() - g.waitFrom >= C.wakeMs) {
         g.woke = true;
-        const w = await api('sendMessage', Object.assign(to(g), { text: T(g.lang).wake(mentions(g)), parse_mode: 'HTML', reply_parameters: { message_id: g.msg, allow_sending_without_reply: true } }));
+        const h = g.ch ? P(g, g.host) : null;
+        const w = await api('sendMessage', Object.assign(to(g), { text: g.ch ? T(g.lang).chWake(`<a href="tg://user?id=${h.id}">${esc(h.name)}</a>`) : T(g.lang).wake(mentions(g)), parse_mode: 'HTML', reply_parameters: { message_id: g.msg, allow_sending_without_reply: true } }));
         if (!w.ok && gone(w)) { forget(g); snapshot(g, 'cancelled'); return; } // removed from the group meanwhile
       }
       snapshot(g);
@@ -327,7 +359,7 @@ function create(opts) {
     if (rd.ans === null) {
       // skipped as mehmon until they tap something again. Not in a duel: there it ended the game on the spot,
       // so one missed question gets a second chance (two in a row and they are away, like anyone else)
-      if (g.players.length >= 3) { mh.away = 2; }
+      if (g.players.length >= 3 && !g.ch) { mh.away = 2; }
       lines.push(t.noAnswer(esc(mh.name)));
     } else {
       lines.push(t.answer(esc(mh.name), `${LETTERS[rd.ans]}) ${esc(qq.o[rd.ans])}`));
@@ -339,19 +371,21 @@ function create(opts) {
         if (pick === rd.ans) { p.pts++; p.right++; g.know[k][0]++; knew.push(esc(p.name)); } // guess right: 1 point
       }
       const s = g.seen[mh.id] = g.seen[mh.id] || [0, 0]; s[0] += knew.length; s[1] += Object.keys(rd.picks).length;
-      lines.push(knew.length ? t.knew(knew.join(', ')) : t.nobody);
+      lines.push(knew.length ? t.knew(cut(g, knew)) : t.nobody);
       // and the mehmon gets 1 for everyone who knew. Not in a duel: there both would score on every right guess and the game could only end level.
-      if (knew.length && g.players.length >= 3) { mh.pts += knew.length; lines.push(t.mehmonPts(esc(mh.name), knew.length)); }
+      if (knew.length && g.players.length >= 3 && !g.ch) { mh.pts += knew.length; lines.push(t.mehmonPts(esc(mh.name), knew.length)); }
       const guesses = Object.keys(rd.picks).length;
       if (guesses) { stat('qqg_' + rd.qid, guesses); if (knew.length) { stat('qqr_' + rd.qid, knew.length); } } // per question: how often it is guessed right
     }
     if (rd.ans === null) { stat('qqn_' + rd.qid); } // per question: how often the guest leaves it unanswered
-    const board = g.players.slice().sort((a, b) => b.pts - a.pts);
-    lines.push('', t.score(board.map((p) => `${esc(p.name)} ${p.pts}`).join(' · ')));
+    const board = guessers(g).slice().sort((a, b) => b.pts - a.pts).slice(0, g.ch ? C.chTop : 99);
+    if (board.length) { lines.push('', t.score(board.map((p) => `${esc(p.name)} ${p.pts}`).join(' · '))); }
     g.r++; g.round = null;
     g.phase = 'pause'; g.due = now() + C.pauseMs;
-    const r = await api('editMessageText', { chat_id: g.chat, message_id: g.msg, text: lines.join('\n'), parse_mode: 'HTML' });
+    let r = await api('editMessageText', { chat_id: g.chat, message_id: g.msg, text: lines.join('\n'), parse_mode: 'HTML' });
     if (!r.ok && gone(r)) { forget(g); snapshot(g, 'cancelled'); return; }
+    // a channel where the bot may post but not edit: the answer comes as a new post instead
+    if (!r.ok && g.ch) { r = await api('sendMessage', { chat_id: g.chat, text: lines.join('\n'), parse_mode: 'HTML', reply_parameters: { message_id: g.msg, allow_sending_without_reply: true } }); }
     g.due = now() + C.pauseMs;
     snapshot(g);
   }
@@ -382,33 +416,35 @@ function create(opts) {
     const t = T(g.lang);
     forget(g);
     if (!g.rounds || g.r === 0) { snapshot(g, 'cancelled'); stat('qb_cancel'); return api('sendMessage', Object.assign(to(g), { text: t.stopped })); }
-    if (why === 'empty' && g.players.every((p) => !p.pts)) {
+    if (why === 'empty' && guessers(g).every((p) => !p.pts)) {
       // it fizzled out before anyone scored: no scoreboard of zeros, just a way to start again when people are really here
       done.set(g.id, g); g.endedAt = now();
       snapshot(g, 'cancelled'); stat('qb_cancel'); stat('qb_dead');
       return api('sendMessage', Object.assign(to(g), { text: t.nobodyHere, reply_markup: { inline_keyboard: [[{ text: t.bAgain, callback_data: `qb|${g.id}|E|again` }]] } }));
     }
-    const board = g.players.slice().sort((a, b) => b.pts - a.pts || b.right - a.right);
+    const board = guessers(g).slice().sort((a, b) => b.pts - a.pts || b.right - a.right);
+    if (!board.length) { done.set(g.id, g); g.endedAt = now(); snapshot(g, 'cancelled'); stat('qb_cancel'); return api('sendMessage', Object.assign(to(g), { text: t.nobodyHere })); }
     const winners = board.filter((p) => p.pts === board[0].pts);
     const grp = await group(g.chat);
     const full = g.r >= g.rounds;
     const hung = full ? hang(grp) : false;
     if (full) { grp.d.games++; }
     grp.d.used = (grp.d.used || []).concat(g.used).slice(-400);
-    for (const p of g.players) { member(grp, p.id, p.name, p.right); }
-    const lines = [why ? t.stoppedEarly : t.over, '', winners.length > 1 ? t.winners(winners.map((p) => esc(p.name)).join(', '), board[0].pts) : t.winner(esc(board[0].name), board[0].pts), ''];
-    lines.push(...board.map((p, i) => `${i + 1}. ${esc(p.name)} · ${p.pts}`));
+    if (!g.ch) { for (const p of g.players) { member(grp, p.id, p.name, p.right); } } // a channel's subscribers are not "the group's people"
+    const lines = [why ? t.stoppedEarly : t.over, '', winners.length > 1 ? t.winners(cut(g, winners.map((p) => esc(p.name))), board[0].pts) : t.winner(esc(board[0].name), board[0].pts), ''];
+    lines.push(...board.slice(0, g.ch ? C.chTop : 99).map((p, i) => `${i + 1}. ${esc(p.name)} · ${p.pts}`));
     if (winners.length === 1 && board[1] && board[0].pts - board[1].pts === 1) { lines.push('', t.close(esc(board[1].name))); }
-    const aw = full ? awards(g, t) : [];
+    const aw = full && !g.ch ? awards(g, t) : [];
     if (aw.length) { lines.push('', t.awardsHead, ...aw); }
     if (full) { lines.push('', ...treeLines(grp, t, hung)); const rk = grp.d.games >= 2 ? rankLine(grp, t) : null; if (rk) { lines.push(rk); } }
     const d = (a) => `qb|${g.id}|E|${a}`;
     const kb = [[{ text: t.bAgain, callback_data: d('again') }, { text: t.bMine, callback_data: d('me') }]];
-    if (full && !grp.daily) { kb.push([{ text: t.bDailyOn, callback_data: 'qd|on|x' }]); } // the easiest moment to ask: right after a good game
+    if (full && !grp.daily && !g.ch) { kb.push([{ text: t.bDailyOn, callback_data: 'qd|on|x' }]); } // the easiest moment to ask: right after a good game
     kb.push([{ text: t.bAdd, url: groupLink() }]);
     if (appLink()) { kb[kb.length - 1].push({ text: t.bTree, url: appLink() }); }
     await api('sendMessage', Object.assign(to(g), { text: lines.join('\n'), parse_mode: 'HTML', reply_markup: { inline_keyboard: kb } }));
     g.board = board.map((p) => p.id); g.endedAt = now();
+    if (g.ch) { stat('qb_channel_finish'); }
     done.set(g.id, g);
     stat(full ? 'qb_finish' : 'qb_cancel');
     snapshot(g, full ? 'done' : 'cancelled');
@@ -440,6 +476,11 @@ function create(opts) {
       const cur = games.get(byChat.get(chat));
       if (cur && cur.phase === 'lobby') { return join(cur, cb, t); }
       if (cur) { return toast(cb, t.busyChat); }
+      if (cb.message.chat.type === 'channel') { // in a channel only an admin opens the next game, and it waits for its host again
+        if (!(await isGroupAdmin(chat, from.id))) { return toast(cb, t.onlyAdmin); }
+        toast(cb); stat('qb_again');
+        return openChannelLobby(chat, cb.message.chat.title, old ? old.lang : null);
+      }
       if (byUser.has(from.id) && !freeFromLobby(from.id)) { return toast(cb, t.elsewhere); }
       toast(cb); stat('qb_again');
       return openLobby(chat, from, cb.message.chat.title, old ? old.lang : null, cb.message.is_topic_message ? cb.message.message_thread_id : null);
@@ -448,6 +489,14 @@ function create(opts) {
     if (where === 'L') {
       if (g.phase !== 'lobby') { return toast(cb, t.old); }
       if (act === 'join') { return join(g, cb, t); }
+      if (g.ch) {
+        if (!(await isGroupAdmin(g.chat, from.id))) { return toast(cb, t.onlyAdmin); }
+        if (g.phase !== 'lobby' || g.busy) { return toast(cb); }
+        if (byUser.has(from.id) && byUser.get(from.id) !== g.id && !freeFromLobby(from.id)) { return toast(cb, t.elsewhere); }
+        if (!P(g, from.id)) { g.players.push(newPlayer(from)); byUser.set(from.id, g.id); }
+        g.host = from.id; g.starter = from.id;
+        toast(cb); g.busy = true; return startGame(g).finally(() => { g.busy = false; });
+      }
       if (from.id !== g.starter && !(await isGroupAdmin(g.chat, from.id))) { return toast(cb, t.onlyStarter); }
       if (g.phase !== 'lobby' || g.busy) { return toast(cb); }
       if (g.players.length < C.min) { return toast(cb, t.need(C.min)); }
@@ -460,15 +509,15 @@ function create(opts) {
     let p = P(g, from.id), fresh = false;
     if (!p) { // late? answering is joining: they guess from now on, and are mehmon in the next game
       if (byUser.has(from.id) && !freeFromLobby(from.id)) { return toast(cb, t.elsewhere); }
-      if (g.players.length >= C.cap) { return toast(cb, t.full); }
+      if (g.players.length >= (g.ch ? C.chCap : C.cap)) { return toast(cb, t.full); }
       p = newPlayer(from); g.players.push(p); byUser.set(from.id, g.id); fresh = true; stat('qb_late');
-      const grp = groups.get(g.chat); if (grp) { member(grp, from.id, nameOf(from), 0); }
+      const grp = groups.get(g.chat); if (grp && !g.ch) { member(grp, from.id, nameOf(from), 0); }
       // a small game grows with its latecomers: they get their own turns as mehmon, and the game gets the rounds for it
-      if (g.order.length < 6 && g.rounds < C.maxRounds) { g.order.push(p.id); g.rounds = Math.min(C.maxRounds, g.rounds + 2); }
+      if (!g.ch && g.order.length < 6 && g.rounds < C.maxRounds) { g.order.push(p.id); g.rounds = Math.min(C.maxRounds, g.rounds + 2); }
     }
     const tp = T(p.lang), opt = `${LETTERS[i]}) ${qText(rd.qid, p.lang, '').o[i]}`;
     p.tapped = true; p.away = 0; stat('qb_answer');
-    if (rd.m === p.id) { rd.ans = i; earlyEnd(g); return toast(cb, tp.mehmonPicked(opt)); }
+    if (rd.m === p.id) { rd.ans = i; earlyEnd(g); return toast(cb, g.ch ? tp.chHostDone(opt) : tp.mehmonPicked(opt)); }
     rd.picks[p.id] = i; earlyEnd(g);
     return toast(cb, fresh ? tp.joinedLate(opt) : tp.picked(opt));
   }
@@ -630,6 +679,20 @@ function create(opts) {
     }
     return true;
   }
+  /** A post in a channel where the bot is an admin: "/qorbobo" (or "/start qb") opens a game there. Returns true when it was ours. */
+  async function onChannelPost(post) {
+    if (!post || !post.chat || post.chat.type !== 'channel' || !post.text) { return false; }
+    const c = CMD.exec(post.text);
+    if (!c) { return false; }
+    const cmd = c[1].toLowerCase();
+    if (c[2] && botName() && c[2].toLowerCase() !== String(botName()).toLowerCase()) { return false; }
+    if (!(cmd === 'qorbobo' || (cmd === 'start' && (c[3] || '').toLowerCase() === 'qb'))) { return false; }
+    if (!enabled(post.chat.id)) { return true; }
+    if (byChat.has(post.chat.id)) { return true; } // one game at a time; the open one is right there
+    const grp = await group(post.chat.id);
+    await openChannelLobby(post.chat.id, post.chat.title, grp.isNew ? null : grp.lang);
+    return true;
+  }
   /** Returns true when the update was ours. */
   async function onUpdate(u) {
     if (u.callback_query) {
@@ -747,7 +810,7 @@ function create(opts) {
     m.taps = 0; m.worst = 0; m.flood = 0; m.waited = 0; m.skipped = 0;
     return out;
   }
-  return { maybe, onUpdate, tick, start, shutdown, health, liveCount: () => games.size, setMode, isOpen, groupLink, groupButton, statsText,
+  return { maybe, onUpdate, onChannelPost, channelIntro: (lang, title) => T(lang).chIntro(esc(title || ''), '/qorbobo@' + botName()), tick, start, shutdown, health, liveCount: () => games.size, setMode, isOpen, groupLink, groupButton, statsText,
     privateCommand: (lang) => (mode === 'on' ? { command: 'qorbobo', description: T(lang).cmdPrivate } : null), _games: games, _groups: groups, _done: done, config: C, bank: BANK };
 }
 
