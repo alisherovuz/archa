@@ -210,9 +210,11 @@
   }
   function joinSheet(r, next) {
     var m = document.createElement('div'); m.className = 'modal';
-    m.innerHTML = '<div class="sheet"><div class="big-ball">📢</div><h2>' + t('join.title') + '</h2><p class="sub" id="jnsub">' + t('join.sub', { ch: '<b>' + esc(r.channel || '') + '</b>' }) + '</p>' +
+    // a channel that collects join requests (r.req): sending the request is enough, so the words say "request"
+    var jk = function (k) { return r.req ? k + 'Req' : k; };
+    m.innerHTML = '<div class="sheet"><div class="big-ball">📢</div><h2>' + t('join.title') + '</h2><p class="sub" id="jnsub">' + t(jk('join.sub'), { ch: '<b>' + esc(r.channel || '') + '</b>' }) + '</p>' +
       '<button class="btn" id="jn1">' + t('join.open') + '</button><div style="height:12px"></div>' +
-      '<button class="btn green" id="jn2">' + t('join.done') + '</button>' +
+      '<button class="btn green" id="jn2">' + t(jk('join.done')) + '</button>' +
       '<button class="link" id="jn3">' + t('fresh.later') + '</button></div>';
     document.body.appendChild(m);
     $('#jn1', m).onclick = function () { S.tap(); if (tg && /^https:\/\/t\.me\//.test(r.url)) { tg.openTelegramLink(r.url); } else if (r.url) { window.open(r.url, '_blank'); } };
@@ -222,8 +224,8 @@
         b.disabled = false;
         if (x.ok) { m.remove(); haptic('ok'); next(); return; }
         // joined that one, and there is one more channel: the same sheet now shows the next one
-        if (x.url && x.url !== r.url) { r = x; haptic('ok'); $('#jnsub', m).innerHTML = t('join.sub', { ch: '<b>' + esc(r.channel || '') + '</b>' }); return; }
-        haptic('error'); toast(t('join.notyet'));
+        if (x.url && x.url !== r.url) { r = x; haptic('ok'); $('#jnsub', m).innerHTML = t(jk('join.sub'), { ch: '<b>' + esc(r.channel || '') + '</b>' }); b.textContent = t(jk('join.done')); return; }
+        haptic('error'); toast(t(jk('join.notyet')));
       }).catch(function () { m.remove(); next(); });
     };
     $('#jn3', m).onclick = function () { m.remove(); };
