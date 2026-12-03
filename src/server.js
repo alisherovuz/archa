@@ -456,10 +456,13 @@ const millionAt = () => M2._state.at || 0;
 const millionOn = () => MILLION.mode !== 'off' && (millionAt() ? Date.now() - millionAt() < MILLION_STAYS : MILLION.mode === 'on' || M2.near());
 const MJS = assets.entry(fs.readFileSync(path.join(PUBLIC, 'million.js')), 'text/javascript; charset=utf-8', 'public, max-age=31536000, immutable');
 const MJS_PATH = '/m/' + MJS.etag.replace(/"/g, '') + '.js';
+// the big show for the two-million moment (public/big.js), served the same way
+const BJS = assets.entry(fs.readFileSync(path.join(PUBLIC, 'big.js')), 'text/javascript; charset=utf-8', 'public, max-age=31536000, immutable');
+const BJS_PATH = '/m/' + BJS.etag.replace(/"/g, '') + '.js';
 function buildLanding(st) {
   const f = (n) => (n ? Number(n).toLocaleString('en-US') : '—');
   const html = LANDING_SRC.replace('__USERS__', f(st.users)).replace('__INSTA__', f(st.insta))
-    .replace('__RATE__', pubPace ? pubPace.join(',') : '').replace('__M__', millionOn() ? 'on' : '').replace('__MAT__', millionAt() || '').replace('__MN__', String(MILLION_N)).replace('__MJS__', MJS_PATH);
+    .replace('__RATE__', pubPace ? pubPace.join(',') : '').replace('__M__', millionOn() ? 'on' : '').replace('__MAT__', millionAt() || '').replace('__MN__', String(MILLION_N)).replace('__MJS__', MJS_PATH).replace('__BJS__', BJS_PATH);
   landingLive = assets.entry(Buffer.from(html), 'text/html; charset=utf-8', 'no-cache');
 }
 // the pace of new players per second [everyone, from Instagram], measured between two counts. The landing page gets it
@@ -2060,6 +2063,7 @@ const server = http.createServer(async (req, res) => {
       return assets.serve(req, res, landingLive || ASSETS.landing);
     }
     if (req.method === 'GET' && url.pathname === MJS_PATH) { return assets.serve(req, res, MJS); }
+    if (req.method === 'GET' && url.pathname === BJS_PATH) { return assets.serve(req, res, BJS); }
     if (req.method === 'GET' && ASSETS.files.has(url.pathname)) { return assets.serve(req, res, ASSETS.files.get(url.pathname)); }
     // short web link for Instagram's Link sticker (shows our name instead of T.ME), forwards to the tree in Telegram
     // straight to Instagram's story camera (Telegram only opens web links, so this page makes the jump)
