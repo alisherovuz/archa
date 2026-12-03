@@ -369,3 +369,38 @@ body.cm-open { overflow: hidden; }
 .row2 .btn { margin-top: 0; padding: 14px 8px; font-size: 16px; text-align: center; text-decoration: none; display: flex; align-items: center; justify-content: center; gap: 6px; }
 .btn.insta + .btn { margin-top: 12px; }
 a.btn { text-decoration: none; text-align: center; box-sizing: border-box; }
+
+/* ── two million: the countdown chip and the one-time show ── */
+.m2chip { position: fixed; top: calc(12px + var(--safe-t, 0px)); left: 0; right: 0; margin: 0 auto; width: -moz-fit-content; width: fit-content; z-index: 6; display: flex; align-items: center; gap: 7px; white-space: nowrap; pointer-events: none;
+  background: rgba(11,26,51,.72); border: 1px solid rgba(255,201,60,.55); color: #fff; border-radius: 999px; padding: 7px 12px; font-size: 12px; font-weight: 800; backdrop-filter: blur(6px); animation: fadeIn .4s ease both; }
+.m2chip b { color: var(--gold); font-weight: 900; font-variant-numeric: tabular-nums; display: inline-block; min-width: 2ch; text-align: center; }
+.m2chip i { width: 7px; height: 7px; border-radius: 50%; background: var(--gold); animation: livepulse 1.8s infinite; box-shadow: 0 0 0 0 rgba(255,201,60,.6); }
+.m2chip.hot { border-color: var(--gold); box-shadow: 0 0 18px rgba(255,201,60,.45); }
+.m2chip.hot b { animation: breathe .8s ease infinite; }
+@media (max-width: 350px) { .m2chip { font-size: 11px; padding: 6px 9px; } }
+.m2 { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; overflow: hidden; color: #fff; text-align: center;
+  background: radial-gradient(120% 80% at 50% 38%, #17386e 0%, #0b1a33 55%, #060f20 100%); opacity: 0; transition: opacity .45s ease; }
+.m2.in { opacity: 1; } .m2.out { opacity: 0; pointer-events: none; }
+.m2-fx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.m2-in { position: relative; z-index: 1; width: 100%; max-width: 460px; padding: calc(18px + var(--safe-t, 0px)) 20px calc(20px + var(--safe-b, 0px)); display: flex; flex-direction: column; align-items: center; }
+.m2-k { font-size: 14px; font-weight: 800; letter-spacing: .04em; color: rgba(255,255,255,.7); margin-bottom: 4px; }
+.m2-odo { display: flex; justify-content: center; align-items: flex-start; font-size: min(15vw, 68px); font-weight: 900; line-height: 1.1; height: 1.1em; overflow: hidden; font-variant-numeric: tabular-nums;
+  transition: color .5s ease, text-shadow .5s ease, transform .5s cubic-bezier(.2,1.8,.4,1); }
+.m2-odo .col { display: block; width: .62em; height: 1.1em; overflow: hidden; }
+.m2-odo .col > span { display: block; will-change: transform; transition: transform 2.3s cubic-bezier(.12,.62,.12,1); }
+.m2-odo .col > span > u { display: block; height: 1.1em; text-decoration: none; }
+.m2-odo .gap { width: .26em; }
+.m2-odo.done { color: var(--gold); text-shadow: 0 0 34px rgba(255,201,60,.65), 0 4px 0 var(--gold3); transform: scale(1.1); overflow: visible; }
+.m2-odo.done .col { overflow: visible; text-align: center; }
+.m2-tree { height: min(36vh, 300px); width: 100%; margin: 10px 0 2px; }
+.m2-tree .xtree { height: 100%; width: 100%; overflow: visible; }
+.m2-l1, .m2-l2, .m2-btns { opacity: 0; transform: translateY(10px); transition: opacity .5s ease, transform .5s ease; }
+.m2-l1.on, .m2-l2.on, .m2-btns.on { opacity: 1; transform: none; }
+.m2-l1 { font-size: 21px; font-weight: 900; margin-top: 4px; line-height: 1.25; }
+@media (max-width: 340px) { .m2-l1 { font-size: 19px; } }
+.m2-l2 { font-size: 15px; font-weight: 700; color: rgba(255,255,255,.75); margin-top: 6px; }
+.m2-btns { margin-top: 18px; width: 100%; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.m2-btns .btn { width: 100%; max-width: 320px; }
+.m2-btns .m2x { background: none; border: 0; color: rgba(255,255,255,.75); font: inherit; font-weight: 800; font-size: 15px; padding: 8px 14px; }
+.tree-crown { position: absolute; top: 100px; left: 50%; transform: translateX(-50%); z-index: 4; background: linear-gradient(180deg, #ffd85a, var(--gold2)); color: #3a2400; border-radius: 999px; padding: 3px 11px; font-size: 12px; font-weight: 900; white-space: nowrap; box-shadow: 0 3px 0 var(--gold3), 0 6px 14px rgba(0,0,0,.25); }
+@media (prefers-reduced-motion: reduce) { .m2-odo .col > span { transition-duration: .01s; } }

@@ -134,6 +134,16 @@
       'demo': 'demo mode, outside Telegram', 'shareFallback': 'link copied. send it to your friends.'
     }
   };
+  // the two million: the countdown chip over the last 10,000 players and the one-time show (app.js, "two million")
+  var M2T = {
+    uz: { 'm2.chip': '2 000 000 gacha <b>{n}</b> qoldi', 'm2.k': 'archa o\'yinchilari', 'm2.l1': 'sen shu 2 millionning birisan 🎄', 'm2.l1who': '👑 aynan sen<br>2\u00a0000\u00a0000-o\'yinchisan!',
+      'm2.l2': 'rahmat, sensiz bo\'lmasdi ;)', 'm2.story': '📸 Storyga qo\'yish', 'm2.share': 'Do\'stlarimga tashlash', 'm2.close': 'davom etish', 'm2.crown': '2 000 000-o\'yinchi' },
+    ru: { 'm2.chip': 'до 2 000 000 осталось <b>{n}</b>', 'm2.k': 'игроков в archa', 'm2.l1': 'ты один из этих 2 миллионов 🎄', 'm2.l1who': '👑 именно ты<br>2\u00a0000\u00a0000-й игрок!',
+      'm2.l2': 'спасибо, без тебя не вышло бы ;)', 'm2.story': '📸 В сторис', 'm2.share': 'Отправить друзьям', 'm2.close': 'продолжить', 'm2.crown': '2 000 000-й игрок' },
+    en: { 'm2.chip': '<b>{n}</b> to go until 2 000 000', 'm2.k': 'archa players', 'm2.l1': 'you are one of these 2 million 🎄', 'm2.l1who': '👑 you are player<br>number 2\u00a0000\u00a0000!',
+      'm2.l2': 'thank you, it would not have happened without you ;)', 'm2.story': '📸 Post to story', 'm2.share': 'Send to my friends', 'm2.close': 'continue', 'm2.crown': 'player no. 2 000 000' }
+  };
+  for (var ml in M2T) { for (var mk in M2T[ml]) { S[ml][mk] = M2T[ml][mk]; } }
   var lang = 'uz';
   root.I18N = {
     set: function (l) { lang = S[l] ? l : 'uz'; document.documentElement.lang = lang; },

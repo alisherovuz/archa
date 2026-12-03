@@ -211,7 +211,7 @@ async function auth(req) {
     const up = await q(`INSERT INTO users (id, first_name, username, lang) VALUES ($1,$2,$3,$4)
              ON CONFLICT (id) DO UPDATE SET first_name=EXCLUDED.first_name, username=EXCLUDED.username, last_seen=now()
              RETURNING (xmax = 0) AS fresh`, [user.id, name, user.username || null, lang]);
-    if (up.rows[0] && up.rows[0].fresh) { userAdds.users++; }
+    if (up.rows[0] && up.rows[0].fresh) { userAdds.users++; M2.hit(user.id); }
     if (seenAt.size > 100000) { seenAt.clear(); }
     seenAt.set(user.id, { at: Date.now(), sig });
   }
@@ -254,7 +254,7 @@ async function flushStats() {
 setInterval(() => { flushStats(); }, 30000).unref();
 // Counted every day in stat_days, but not kept as rows: these four were about two thirds of the activity log
 // (3 million rows a day) and every one of them can be read from the plays table. The log is for the rarer things.
-const COUNT_ONLY = new Set(['tree_view', 'play_start', 'play_resume', 'play_finish', 'qb_tree', 'morning_open', 'recap_open']);
+const COUNT_ONLY = new Set(['tree_view', 'play_start', 'play_resume', 'play_finish', 'qb_tree', 'morning_open', 'recap_open', 'm2_show', 'm2_live', 'm2_story', 'm2_share', 'm2_make']);
 function log(user, type, tree, data) {
   if (COUNT_ONLY.has(type)) { bump(type); return; }
   // Postgres refuses half an emoji (a lone surrogate, e.g. a name cut mid-emoji) and \u0000 inside json:
@@ -410,6 +410,7 @@ route('POST', '/api/web/hello', async (req) => {
   const via = uaKind(req);
   await q("INSERT INTO users (id, first_name, lang, lang_set, source, via) VALUES ($1,$2,$3,$4,'web',$5)", [id, name, lang, !!body.langSet, via]);
   userAdds.users++; userAdds.web++; if (!via || !String(via).startsWith('telegram')) { userAdds.insta++; }
+  M2.hit(id);
   webNames.set(id, { name, lang });
   return { ok: true, __cookie: webCookie(id) };
 });
@@ -484,13 +485,18 @@ let bigAt = 0, bigTotals = { trees: 0, games: 0 };
 // between the server adds up the new players it creates itself (one server, so it sees every one of them).
 let userBase = null, userBaseAt = 0;
 const userAdds = { users: 0, web: 0, insta: 0 };
+// the count as of this second: the last full count plus everyone this server has created since
+const liveUsers = () => (userBase ? userBase.users + userAdds.users : 0);
+// two million: the countdown and the show in the app (src/milestone.js)
+const M2 = require('./milestone').create({ q, tg, admins: ADMIN_IDS, live: liveUsers, pace: () => (pubPace ? pubPace[0] : 0), appUrl: () => APP_URL });
 function refreshPub() {
   if (pubBusy || Date.now() - pubAt < PUB_EVERY - 1000) { return pubBusy; }
   const big = Date.now() - bigAt > 15 * 60000;
-  if (userBase && Date.now() - userBaseAt < 15 * 60000) {
+  // near the two million the full count runs every 5 minutes, so the live count can't drift before the moment
+  if (userBase && Date.now() - userBaseAt < (M2.near() ? 5 : 15) * 60000) {
     const row = { users: userBase.users + userAdds.users, web: userBase.web + userAdds.web, insta: userBase.insta + userAdds.insta };
     pubStats = Object.assign({}, row, bigTotals); pubAt = Date.now();
-    paceFrom(pubStats); millionCheck(pubStats.users); snapUsers(pubStats.users);
+    paceFrom(pubStats); millionCheck(pubStats.users); M2.check(); snapUsers(pubStats.users);
     try { buildLanding(pubStats); } catch (e) { console.warn('[landing]', e.message); }
     if (big) { pubBusy = bigCount().finally(() => { pubBusy = null; }); }
     return pubBusy;
@@ -507,7 +513,7 @@ function refreshPub() {
     for (const k of Object.keys(userAdds)) { userAdds[k] -= adds[k]; }
     userBase = r.rows[0]; userBaseAt = Date.now();
     pubStats = Object.assign({}, r.rows[0], bigTotals); pubAt = Date.now();
-    paceFrom(pubStats); millionCheck(pubStats.users); snapUsers(pubStats.users);
+    paceFrom(pubStats); millionCheck(pubStats.users); M2.check(); snapUsers(pubStats.users);
     try { buildLanding(pubStats); } catch (e) { console.warn('[landing]', e.message); }
   }, () => { pubAt = Date.now() - 15 * 1000; })
     .finally(() => { pubBusy = null; });
@@ -549,7 +555,8 @@ route('GET', '/api/public/stats', async () => {
   refreshPub();
   if (!pubStats && pubBusy) { await pubBusy; }
   // the same answer for everyone: the browser may reuse it for 20 s (several tabs, reloads) instead of asking again
-  return Object.assign({ __cache: millionNear() ? 'public, max-age=3' : 'public, max-age=20' }, pubStats || { users: 0, trees: 0, games: 0, web: 0, insta: 0 }, { ig: IGF, qb: QB.isOpen(0), rate: pubPace || undefined, m: millionOn(), mAt: MILLION.at || undefined });
+  // m2: the two-million countdown, with the count as of this second (the app asks every few seconds near the end)
+  return Object.assign({ __cache: millionNear() || M2.near() ? 'public, max-age=3' : 'public, max-age=20' }, pubStats || { users: 0, trees: 0, games: 0, web: 0, insta: 0 }, { ig: IGF, qb: QB.isOpen(0), rate: pubPace || undefined, m: millionOn(), mAt: MILLION.at || undefined, m2: M2.pub() });
 });
 
 route('GET', '/api/peek/:code', async (req, p) => {
@@ -592,7 +599,7 @@ route('POST', '/api/me', async (req) => {
   const start = /^[A-Za-z0-9]{4,12}$/.test(raw) ? raw : null;
   const [u, t] = await Promise.all([
     // a plain read on every app open; the write only happens once, for someone without a source yet
-    q('SELECT (created_at > now() - interval \'10 seconds\') AS fresh, can_notify, lang, lang_set, source IS NULL AS nosrc FROM users WHERE id=$1', [me.id]).then((r) => {
+    q('SELECT (created_at > now() - interval \'10 seconds\') AS fresh, created_at, can_notify, lang, lang_set, source IS NULL AS nosrc FROM users WHERE id=$1', [me.id]).then((r) => {
       const row = r.rows[0];
       if (row && row.nosrc) { q('UPDATE users SET source=$2 WHERE id=$1 AND source IS NULL', [me.id, start || 'direct']).catch(() => {}); }
       return row;
@@ -605,7 +612,8 @@ route('POST', '/api/me', async (req) => {
   // a tree link: send the tree along, so the phone doesn't have to ask a second time
   const open = start && start !== 'qorbobo' ? await treeView(me, start).catch(() => null) : null; // 'qorbobo' is the game's link into the app, not a tree
   return { __cookie: me.web ? `archa_in=1; Path=/; Max-Age=${365 * 86400}; Secure; SameSite=Lax` : undefined,
-    user: { id: me.id, name: me.name, lang: u.lang, langSet: u.lang_set, canNotify: u.can_notify, web: !!me.web }, tree: t ? t.code : null, bot: BOT_USERNAME, qb: QB.isOpen(me.id), link: me.web ? SHARE_URL : deepLink(), open, joinGate: gateOn() && !me.web };
+    user: { id: me.id, name: me.name, lang: u.lang, langSet: u.lang_set, canNotify: u.can_notify, web: !!me.web }, tree: t ? t.code : null, bot: BOT_USERNAME, qb: QB.isOpen(me.id), link: me.web ? SHARE_URL : deepLink(), open, joinGate: gateOn() && !me.web,
+    m2: M2.forMe(me.id, u && u.created_at) };
 });
 
 route('POST', '/api/lang', async (req) => {
@@ -701,7 +709,8 @@ async function treeView(me, code) {
   const meRow = rows.find((r) => Number(r.user_id) === me.id);
   if (!isOwner && me.id) { log(me, 'tree_view', t.code, { owner: t.owner_name, players: rows.length }); }
   return {
-    tree: { code: t.code, short: t.short_code, ownerName: t.owner_name, lang: t.lang, questions: t.questions.map((x) => x.q), mine: isOwner ? t.questions.map((x) => x.a) : undefined },
+    tree: { code: t.code, short: t.short_code, ownerName: t.owner_name, lang: t.lang, questions: t.questions.map((x) => x.q), mine: isOwner ? t.questions.map((x) => x.a) : undefined,
+      crown: M2.isWho(t.owner_id) || undefined }, // the 2,000,000th player's tree
     isOwner,
     link: me.web ? `${SHARE_URL}/t/${t.code}` : deepLink(t.code),
     webLink: `${SHARE_URL}/t/${t.code}`,
@@ -1105,7 +1114,7 @@ route('GET', '/api/admin/tree/:code', async (req, m) => {
 
 // a card picture (JPEG drawn by the app) for the share message and Stories
 // actions only the app sees (Stories, copy link, language sheet …)
-const CLIENT_EVENTS = new Set(['card_open_bot', 'card_make', 'card_share', 'card_lock_tg', 'tgp_show', 'tgc_tap_sheet', 'insta_friend', 'igf_show', 'igf_tap', 'igf_done', 'tgc_tap_owner', 'tgc_tap_friend', 'insta_shot', 'insta', 'story', 'copy_link', 'share_sheet', 'error', 'qb_tree', 'morning_open', 'recap_open']);
+const CLIENT_EVENTS = new Set(['card_open_bot', 'card_make', 'card_share', 'card_lock_tg', 'tgp_show', 'tgc_tap_sheet', 'insta_friend', 'igf_show', 'igf_tap', 'igf_done', 'tgc_tap_owner', 'tgc_tap_friend', 'insta_shot', 'insta', 'story', 'copy_link', 'share_sheet', 'error', 'qb_tree', 'morning_open', 'recap_open', 'm2_show', 'm2_live', 'm2_story', 'm2_share', 'm2_make']);
 route('POST', '/api/event', async (req) => {
   const me = await auth(req);
   const body = await readBody(req);
@@ -1862,7 +1871,7 @@ async function onUpdate(u) {
   const name = clean(msg.from.first_name || 'Friend', NAME_MAX);
   const saved = await q(`INSERT INTO users (id, first_name, username, lang, can_notify) VALUES ($1,$2,$3,$4,TRUE)
            ON CONFLICT (id) DO UPDATE SET can_notify=TRUE RETURNING lang, (xmax = 0) AS fresh, source`, [msg.from.id, name, msg.from.username || null, langOf(msg.from.language_code)]);
-  if (saved.rows[0] && saved.rows[0].fresh) { userAdds.users++; }
+  if (saved.rows[0] && saved.rows[0].fresh) { userAdds.users++; M2.hit(msg.from.id); }
   // an invite link: counts only for someone new to Archa (never for yourself or people already here)
   const inv = /^\/start\s+[ic](\d{3,15})$/.exec(msg.text); // i = invite link, c = the link inside a card (opens the card maker)
   if (inv && inv[1] !== String(msg.from.id)) {
@@ -1934,6 +1943,14 @@ async function onUpdate(u) {
       '', '/million on · show it to everyone', '/million off · back to the phone picture', '',
       'Try it without switching it on:', `${SHARE_URL}/?million=demo  (the whole show in half a minute)`, `${SHARE_URL}/?million=wait  (as it looks right now)`, `${SHARE_URL}/?million=done  (what later visits see)`
     ].join('\n') });
+    return;
+  }
+  if (isAdmin && msg.chat.type === 'private' && /^\/m2\b/.test(msg.text)) {
+    await tg.call('sendMessage', { chat_id: msg.chat.id, text: `🎄 Two million\n\n${M2.status()}\n\nSee it yourself (nothing is counted or saved):`,
+      reply_markup: { inline_keyboard: [
+        [{ text: '▶️ The countdown, then the moment', web_app: { url: `${APP_URL}/?m2=demo` } }],
+        [{ text: '🎉 What people see when they open later', web_app: { url: `${APP_URL}/?m2=done` } }],
+        [{ text: '👑 What the 2,000,000th player sees', web_app: { url: `${APP_URL}/?m2=who` } }]] } });
     return;
   }
   const ic = isAdmin && msg.chat.type === 'private' && /^\/igfollow(?:@\w+)?\s*(\S*)/.exec(msg.text);
@@ -2341,6 +2358,7 @@ migrate().then(() => q("SELECT value FROM settings WHERE key='storage_chat'")).t
   const ig = (await q("SELECT value FROM settings WHERE key='ig_follow'")).rows[0];
   if (ig) { IGF = ig.value; }
   for (const r of (await q("SELECT key, value FROM settings WHERE key IN ('million', 'million_at')")).rows) { if (r.key === 'million') { MILLION.on = r.value === 'on'; } else { MILLION.at = Number(r.value) || 0; } }
+  await M2.load().catch((e) => console.warn('[m2]', e.message));
   server.listen(PORT, () => console.log(`archa listening on :${PORT} (${APP_URL})`));
   setTimeout(() => backfillShortCodes().catch((e) => console.warn('[codes]', e.message)), 60000);
   setTimeout(() => buildIndexes().catch((e) => console.warn('[db] index build:', e.message)), 60000);
