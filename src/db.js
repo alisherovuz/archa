@@ -4,10 +4,11 @@ const { Pool } = require('pg');
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   ssl: process.env.PGSSL === '1' ? { rejectUnauthorized: false } : undefined,
-  // the database allows 20, 3 of them kept for its own admin. 13 was tried on 2 December and changed nothing (the
-  // database itself was the slow part, see trees_owner_any below), and during a deploy the old and the new server
-  // run side by side: 13 + 13 did not fit and queries failed with "too many clients". 8 + 8 fits
-  max: 8,
+  // The database allows 40 connections since 3 December (it was 20), 3 of them kept for its own admin, and a few are
+  // used by the host's monitoring. During a deploy the old and the new server run side by side, so two pools must fit:
+  // 14 + 14 + the rest stays under 37. (At 8, the morning of 3 December had up to 700 queries queuing for a connection
+  // while the database itself, with 4 GB of memory by then, answered in a few milliseconds.) PG_POOL overrides it.
+  max: Number(process.env.PG_POOL || 14),
   statement_timeout: 15000, // one slow query must never tie up the database for minutes
   // writes don't wait for the disk flush: at peak every write queued behind WAL sync. A database crash could lose
   // the last fraction of a second of answers, never corrupt anything; worth it for a game
