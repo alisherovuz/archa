@@ -1258,7 +1258,7 @@ route('POST', '/api/share', async (req) => {
     const r = await tg.call('savePreparedInlineMessage', { user_id: me.id, result, allow_user_chats: true, allow_group_chats: true, allow_channel_chats: true });
     if (!r.ok) { log(me, 'share_fail', null, { kind: 'box', error: r.description }); throw new HttpError(502, 'share failed'); }
     log(me, 'share', null, { kind: 'box' });
-    return { id: r.result.id, link: deepLink('ny' + me.id), text: result.caption.replace(/<[^>]+>/g, '') };
+    return { id: r.result.id, link: deepLink('ny' + me.id), text: String(result.caption || (result.input_message_content || {}).message_text || '').replace(/<[^>]+>/g, '') };
   }
   if (body.card && !body.code) {
     // a greeting card: the picture is the message, the button lets the person who gets it make their own
