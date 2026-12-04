@@ -408,3 +408,65 @@ a.btn { text-decoration: none; text-align: center; box-sizing: border-box; }
 .m2-btns .m2x { background: none; border: 0; color: rgba(255,255,255,.75); font: inherit; font-weight: 800; font-size: 15px; padding: 8px 14px; }
 .tree-crown { position: absolute; top: 100px; left: 50%; transform: translateX(-50%); z-index: 4; background: linear-gradient(180deg, #ffd85a, var(--gold2)); color: #3a2400; border-radius: 999px; padding: 3px 11px; font-size: 12px; font-weight: 900; white-space: nowrap; box-shadow: 0 3px 0 var(--gold3), 0 6px 14px rgba(0,0,0,.25); }
 @media (prefers-reduced-motion: reduce) { .m2-odo .col > span { transition-duration: .01s; } }
+
+/* ── tree levels: Kumush, Oltin, Olmos ── */
+.xglint { transform-box: fill-box; transform-origin: center; opacity: 0; animation: xglint 2.6s ease-in-out infinite; }
+@keyframes xglint { 0%, 100% { opacity: 0; transform: scale(.2) rotate(0deg); } 45% { opacity: 1; transform: scale(1) rotate(45deg); } 60% { opacity: .9; } }
+.lv3 .xglint { fill: #e9fdff; }
+.xaura { animation: xaura 3.2s ease-in-out infinite; }
+@keyframes xaura { 0%, 100% { opacity: .75; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .xglint, .xaura { animation: none; } .xglint { opacity: .8; } }
+.lvcard { display: block; width: 100%; text-align: left; margin: 14px 0 6px; padding: 14px 16px 12px; border-radius: 18px; border: 2px solid #ecdcbc; background: #fff; box-shadow: 0 4px 0 #ecdcbc; color: var(--ink); font: inherit; cursor: pointer; }
+.lvcard:active { transform: translateY(2px); box-shadow: 0 2px 0 #ecdcbc; }
+.lvtop { display: flex; align-items: center; justify-content: space-between; font-weight: 900; font-size: 17px; }
+.lvn { font-size: 14px; opacity: .7; }
+.lvbar { height: 10px; border-radius: 6px; background: #f1e6cf; margin: 10px 0 8px; overflow: hidden; }
+.lvbar i { display: block; height: 100%; border-radius: 6px; background: linear-gradient(90deg, #2fbf86, #6fdc9f); transition: width 1s cubic-bezier(.3,0,.2,1); }
+.lvcard.lv1 .lvbar i { background: linear-gradient(90deg, #9fb9c9, #e3f1ff); }
+.lvcard.lv2 .lvbar i { background: linear-gradient(90deg, #e8a92a, #ffe08a); }
+.lvcard.lv3 .lvbar i { background: linear-gradient(90deg, #3f93d3, #b9f2ff); }
+.lvcard.lv1 { border-color: #c9dbe6; box-shadow: 0 4px 0 #c9dbe6; }
+.lvcard.lv2 { border-color: #f3cf6b; box-shadow: 0 4px 0 #f3cf6b; }
+.lvcard.lv3 { border-color: #8fdcff; box-shadow: 0 4px 0 #8fdcff; }
+.lvnext { font-size: 14px; font-weight: 700; opacity: .8; }
+.lvbadge { display: inline-block; margin-left: 6px; padding: 2px 9px; border-radius: 12px; font-size: 13px; font-weight: 900; vertical-align: middle; background: rgba(255,255,255,.16); }
+.lvlist { text-align: left; margin: 6px 0 16px; }
+.lvrow { display: flex; align-items: center; gap: 12px; padding: 10px 4px; border-bottom: 1px solid #f1e6cf; font-weight: 800; }
+.lvrow:last-child { border-bottom: 0; }
+.lvrow .em { font-size: 26px; width: 34px; text-align: center; }
+.lvrow .rq { margin-left: auto; font-size: 13px; opacity: .65; font-weight: 700; }
+.lvrow.on .rq { opacity: 1; color: #2fbf86; }
+.lvrow.cur { background: #fff8e6; border-radius: 12px; }
+
+/* ── O'zbekiston archasi: the regions race ── */
+.rgcard { display: flex; align-items: center; gap: 12px; width: 100%; margin: 10px 0 6px; padding: 14px 16px; border-radius: 18px; border: 0; background: linear-gradient(120deg, #13244f, #1f3d7a 55%, #2a5aa0); color: #fff; font: inherit; text-align: left; cursor: pointer; box-shadow: 0 4px 0 #0c1838; }
+.rgcard:active { transform: translateY(2px); box-shadow: 0 2px 0 #0c1838; }
+.rgcard .ic { font-size: 30px; }
+.rgcard b { display: block; font-size: 16px; font-weight: 900; }
+.rgcard span { display: block; font-size: 13px; opacity: .85; margin-top: 2px; }
+.rgcard .go { margin-left: auto; font-size: 22px; opacity: .7; }
+.rgline { margin: 0 0 14px; padding: 10px 14px; border-radius: 14px; background: #10224a; color: #fff; font-weight: 800; font-size: 14px; text-align: center; }
+.rgline button { display: block; margin: 8px auto 0; }
+.rgtotal { text-align: center; margin: -6px 0 6px; }
+.rgtotal .big { display: inline-flex; align-items: baseline; gap: 8px; padding: 10px 22px; border-radius: 22px; background: #fff8e6; border: 2px solid #f3cf6b; font-size: 34px; font-weight: 900; color: #b27400; }
+.rgtotal .big small { font-size: 15px; color: #8a6a2a; }
+.rgtotal .today { margin-top: 8px; font-size: 13px; font-weight: 800; color: #2fbf86; }
+.rglist { margin: 12px 0 14px; padding: 6px 12px; border-radius: 18px; background: #fff; border: 2px solid #ecdcbc; text-align: left; }
+.rgrow { display: grid; grid-template-columns: 28px 1fr auto; grid-template-rows: auto auto; align-items: center; column-gap: 10px; padding: 9px 4px 8px; border-bottom: 1px solid #f4ecdc; }
+.rgrow:last-child { border-bottom: 0; }
+.rgrow .rk { grid-row: span 2; font-weight: 900; font-size: 16px; color: #8a7a5a; text-align: center; }
+.rgrow .nm { font-weight: 900; font-size: 15px; }
+.rgrow .nm em { font-style: normal; font-size: 12px; color: #c98a0b; margin-left: 6px; font-weight: 800; }
+.rgrow .n { font-weight: 900; font-size: 15px; text-align: right; }
+.rgrow .n small { display: block; font-size: 11px; color: #2fbf86; font-weight: 800; }
+.rgrow .bar { grid-column: 2 / 4; height: 8px; border-radius: 5px; background: #f3ebdb; overflow: hidden; margin-top: 5px; }
+.rgrow .bar i { display: block; height: 100%; border-radius: 5px; transition: width 1.1s cubic-bezier(.3,0,.2,1); }
+.rgrow.mine { background: #fff8e6; border-radius: 12px; border: 2px solid #f3cf6b; margin: 2px -6px; padding: 9px 10px 8px; }
+.rgrow.top1 .rk::after { content: ''; }
+.rgrow.bump .n { animation: rgbump .6s ease-out; }
+@keyframes rgbump { 30% { transform: scale(1.25); color: #2fbf86; } }
+.rgpick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0 14px; }
+.rgpick button { padding: 12px 8px; border-radius: 14px; border: 2px solid #ecdcbc; background: #fff; font: inherit; font-weight: 800; font-size: 14px; color: var(--ink); cursor: pointer; box-shadow: 0 3px 0 #ecdcbc; }
+.rgpick button.on { border-color: #2fbf86; background: #eafaf2; box-shadow: 0 3px 0 #2fbf86; }
+.rgpick button:active { transform: translateY(2px); box-shadow: 0 1px 0 #ecdcbc; }
+.rgpick button:last-child:nth-child(odd) { grid-column: span 2; }

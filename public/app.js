@@ -53,6 +53,8 @@
     peek: function (c) { return http('GET', '/api/peek/' + c); },
     start: function (c, b) { return http('POST', '/api/trees/' + c + '/start', b); },
     chans: function () { return http('GET', '/api/channels'); },
+    regions: function () { return http('GET', '/api/regions'); },
+    region: function (id) { return http('POST', '/api/region', { id: id }, 1); },
     chanIntent: function () { return http('POST', '/api/channels/intent', {}); },
     chanPost: function (id) { return http('POST', '/api/channels/post', { id: id }, 1); },
     reveal: function (c) { return http('POST', '/api/trees/' + c + '/reveal'); },
@@ -173,11 +175,13 @@
       '<button class="btn" id="go">' + t('home.cta') + '</button>' +
       (webHome ? '<div class="row2"><a class="btn tg half" id="hometg" href="/go" target="_blank" rel="noopener">✈️ Telegram</a><button class="btn ghost-card half" id="mkcard">🎁 ' + t('card.title') + '</button></div>' + qbButton()
                : '<button class="btn ghost-card" id="mkcard">' + t('home.card') + '</button>' + qbButton()) +
+      (webHome ? '' : regionCard()) +
       '<p class="small">' + t('home.time') + (webHome ? '' : '<br>' + t(me && me.joinGate ? 'trust.gate' : 'trust')) + '</p>' +
       (window.ARCHA_DEMO ? '<button class="link" id="demoFriend">' + ({ uz: 'Do\'st sifatida o\'ynab ko\'rish →', ru: 'Попробовать как друг →', en: 'Try it as a friend →' })[I18N.get()] + '</button>' : '');
     $('#go').onclick = function () { S.unlock(); S.tap(); haptic(); createName(); };
     $('#mkcard').onclick = function () { S.unlock(); S.tap(); haptic(); cardMaker(); };
     qbBind();
+    bindRegionCard(p);
     if (!tg && me.user && me.user.id <= 0 || !tg && me.user && me.user.anon) {
       // the website is also the landing page (people come from LinkedIn, Instagram, Telegram posts):
       // what it is, how many already played, play here or open the bot
@@ -368,6 +372,7 @@
     opts = opts || {};
     tree.lightAll(opts.stagger || 0); tree.star(true);
     tree.decorateAll();
+    tree.level(levelOf(d.board.length));
     zoomControls();
     return tree.placeFriends(d.board, { onTap: function (pl) { showPlayer(pl, d); }, onGroup: function (list, n) { showGroup(list, n, d); }, skip: opts.skip });
   }
@@ -446,12 +451,13 @@
     var load = data ? Promise.resolve(data) : api.tree(code);
     return load.then(function (d) {
       current = function () { ownerView(code, d); };
-      var p = frame('full', { title: esc(t('owner.title', { n: d.tree.ownerName })), crown: d.tree.crown });
+      var p = frame('full', { title: esc(t('owner.title', { n: d.tree.ownerName })) + lvBadge(d), crown: d.tree.crown });
       fullTree(d);
       var shareBtn = '<button class="btn" id="share">' + (tg ? t('owner.share') : t('web.share')) + '</button>', instaBtn = '<button class="btn insta" id="insta">' + t('insta.btn') + '</button>';
       p.innerHTML = (tg ? shareBtn + instaBtn + (api.chans ? '<button class="btn ghost-card' + (d.board.length >= 3 ? ' glow' : '') + '" id="chpost">' + t('ch.btn') + '</button>' : '') +
           '<div class="minor"><button id="story">' + t('owner.story') + '</button><span>·</span><button id="copy">' + t('owner.copy') + '</button><span>·</span><button id="onweb">' + t('owner.web') + '</button></div>'
         : instaBtn + '<div class="row2"><button class="btn half" id="share">📤 ' + t('web.sendShort') + '</button><button class="btn ghost-card half" id="copy">🔗 ' + t('web.copyShort') + '</button></div>') +
+        levelCard(d) + regionCard() +
         '<div class="board-title">' + t('owner.board') + '</div>' + boardHtml(d) +
         tgConnectHtml('owner', d.board.length) +
         '<button class="btn ghost-card" id="mkcard">' + t('home.card') + '</button>' + qbButton() +
@@ -472,6 +478,9 @@
       bindTgConnect('owner', code);
       $('#mkcard').onclick = function () { S.tap(); haptic(); cardMaker(); };
       qbBind();
+      $('#lvcard').onclick = function () { S.tap(); haptic(); levelSheet(d); };
+      bindRegionCard(p);
+      levelUpCheck(d);
       if (fresh) { setTimeout(function () { freshShare(d); }, 900); }
     }).catch(fail);
   }
@@ -1130,6 +1139,7 @@
   function friendQuiz(d, qs, progress, score) {
     back(null);
     var p = frame('quiz'), marks = [], climb = score || 0;
+    tree.level(levelOf(d.board.length));
     tree.placeFriends(d.board, { dim: true });
     for (var k = 1; k <= climb; k++) { tree.light(k, true); }
     var ball = tree.climber(me.user.name, climb);
@@ -1156,7 +1166,7 @@
           }
           var dots = p.querySelectorAll('.progress span'); if (dots[i]) { dots[i].className = marks[i]; }
           return wait(1400).then(function () {
-            if (res.result) { return api.tree(d.tree.code).then(function (d2) { friendResult(d2, 'climbed'); }); }
+            if (res.result) { return api.tree(d.tree.code).then(function (d2) { d2.region = res.region; friendResult(d2, 'climbed'); }); }
             ask(i + 1);
           });
         }).catch(function (e) { if (e.status === 409) { return openTree(d.tree.code); } fail(e); box.classList.remove('locked'); btn.classList.remove('is-picked'); });
@@ -1169,7 +1179,7 @@
     viewCode = d.tree.code;
     current = function () { friendResult(d, false); }; back(null);
     var you = d.you, n = esc(d.tree.ownerName);
-    var p = frame('full', { title: esc(t('owner.title', { n: d.tree.ownerName })), crown: d.tree.crown });
+    var p = frame('full', { title: esc(t('owner.title', { n: d.tree.ownerName })) + lvBadge(d), crown: d.tree.crown });
     var mine = d.board.filter(function (r) { return r.you; })[0];
     var placed = fullTree(d, { skip: animate === true && mine ? mine.id : null });
     if (animate === 'climbed' && mine) {
@@ -1192,19 +1202,21 @@
     p.innerHTML = '<h2>' + t('r.' + z) + '</h2><p class="sub">' + t('r.' + z + 'Sub', { n: n }) + '</p>' +
       '<p class="score-big">' + t(you.score ? 'r.score' : 'r.scoreBox', { s: you.score, r: you.rank }) + '</p>' +
       (you.rescored ? '<p class="small" style="margin:-8px 0 14px">' + t('rescored', { n: n }) + '</p>' : '') +
-      avgLine(d) +
+      avgLine(d) + regionLine(d) +
       '<div class="challenge"><p>' + t('challenge.sub', { n: n }) + '</p><button class="btn insta" id="fig" style="margin:0 0 12px">' + t('fstory.btn') + '</button><button class="btn green" id="chal">' + t('challenge.btn') + '</button></div>' +
       '<div id="wishBox"></div>' +
       '<div class="cta-box"><p>' + (me.tree ? t('cta.own') : you.score >= 8 ? t('cta.hi', { n: esc(d.tree.ownerName) }) : you.score <= 3 ? t('cta.lo', { n: esc(d.tree.ownerName) }) : t('cta.own')) + '</p><button class="btn" id="own">' + (me.tree ? t('cta.mine') : t('cta.make')) + '</button></div>' +
       tgConnectHtml('friend') +
       revealHtml(d) +
-      '<div class="board-title">' + t('owner.board') + '</div>' + boardHtml(d) +
+      '<div class="board-title">' + t('owner.board') + '</div>' + boardHtml(d) + regionCard() +
       (me.tree ? '' : '<div style="height:84px"></div>');
     bindBoard(p, d);
+    bindRegionCard(p);
     $('#own').onclick = function () { S.tap(); haptic(); if (me.tree) { ownerView(me.tree); } else { createName(); } };
     $('#chal').onclick = function () { S.tap(); haptic(); shareChallenge(d); };
     $('#fig').onclick = function () { S.tap(); haptic(); instaShare(d, this, true); };
     bindTgConnect('friend', d.tree.code);
+    bindRegionLine(p, d);
     if (animate && webAccount()) { setTimeout(function () { tgPushSheet(d.tree.code); }, 3200); }
     if ($('#seeAns')) {
       $('#seeAns').onclick = function () {
@@ -1296,6 +1308,160 @@
       }).catch(fail);
     };
     $('#wk').onclick = function () { d.you.wishSkipped = true; box.innerHTML = ''; api.wish(d.tree.code, ''); };
+  }
+
+  // ── tree levels: Kumush (3 friends), Oltin (10), Olmos (25) ───────────────
+  // The tree changes colour as friends play: silver frost, then gold, then ice-blue diamond with glints.
+  var LV = [{ min: 0, em: '🌲' }, { min: 3, em: '🥈' }, { min: 10, em: '🥇' }, { min: 25, em: '💎' }];
+  function levelOf(n) { var i = 0; for (var k = 1; k < LV.length; k++) { if (n >= LV[k].min) { i = k; } } return i; }
+  function lvName(i) { return LV[i].em + ' ' + t('lv.' + i); }
+  function lvBadge(d) { var i = levelOf(d.board.length); return i ? '<span class="lvbadge">' + lvName(i) + '</span>' : ''; }
+  function levelCard(d) {
+    var n = d.board.length, i = levelOf(n), nx = LV[i + 1];
+    var pct = nx ? Math.max(4, Math.round(100 * (n - LV[i].min) / (nx.min - LV[i].min))) : 100;
+    return '<button class="lvcard lv' + i + '" id="lvcard"><div class="lvtop"><span>' + lvName(i) + '</span><span class="lvn">👥 ' + n + '</span></div>' +
+      '<div class="lvbar"><i style="width:' + pct + '%"></i></div>' +
+      '<div class="lvnext">' + (nx ? t('lv.next', { k: nx.min - n, l: lvName(i + 1) }) : t('lv.max')) + '</div></button>';
+  }
+  function levelSheet(d) {
+    var n = d.board.length, cur = levelOf(n);
+    var m = document.createElement('div'); m.className = 'modal';
+    m.innerHTML = '<div class="sheet"><h2>' + t('lv.title') + '</h2><p class="sub">' + t('lv.sub') + '</p><div class="lvlist">' +
+      LV.map(function (L, i) {
+        return '<div class="lvrow' + (n >= L.min ? ' on' : '') + (i === cur ? ' cur' : '') + '"><span class="em">' + L.em + '</span><span>' + t('lv.' + i) + '</span><span class="rq">' +
+          (n >= L.min ? '✓ ' : '') + (L.min ? t('lv.req', { n: L.min }) : t('lv.free')) + '</span></div>';
+      }).join('') + '</div>' +
+      (cur < 3 ? '<button class="btn" id="lvsh">' + t('lv.push') + '</button><div style="height:10px"></div>' : '') +
+      '<button class="btn green" id="ok">OK</button></div>';
+    m.onclick = function (e) { if (e.target === m || e.target.id === 'ok') { m.remove(); } };
+    document.body.appendChild(m);
+    if ($('#lvsh', m)) { $('#lvsh', m).onclick = function () { S.tap(); haptic(); m.remove(); shareTree(d); }; }
+  }
+  /** The first time the owner sees their tree at a new level: a little moment. */
+  function levelUpCheck(d) {
+    var i = levelOf(d.board.length), key = 'archa_lv_' + d.tree.code, seen = stored(key);
+    store(key, String(i));
+    if (seen === null || !(i > Number(seen))) { return; }
+    setTimeout(function () {
+      S.star(); haptic('ok');
+      [[180, 44], [120, 210], [240, 250], [150, 380], [225, 430], [100, 450]].forEach(function (p, k) { setTimeout(function () { tree.sparkle(p[0], p[1]); }, k * 170); });
+      toast(t('lv.up', { l: lvName(i) }));
+    }, 900);
+  }
+
+  // ── O'zbekiston archasi: the regions race ──────────────────────────────────
+  // Every finished game lights one light for the player's region (picked once, one tap). A live board.
+  var RG = [null, ["Toshkent sh.", 'г. Ташкент', 'Tashkent city'], ["Toshkent vil.", 'Ташкентская обл.', 'Tashkent region'], ['Andijon', 'Андижан', 'Andijan'],
+    ["Farg'ona", 'Фергана', 'Fergana'], ['Namangan', 'Наманган', 'Namangan'], ['Samarqand', 'Самарканд', 'Samarkand'], ['Buxoro', 'Бухара', 'Bukhara'],
+    ['Navoiy', 'Навои', 'Navoi'], ['Qashqadaryo', 'Кашкадарья', 'Kashkadarya'], ['Surxondaryo', 'Сурхандарья', 'Surkhandarya'], ['Jizzax', 'Джизак', 'Jizzakh'],
+    ['Sirdaryo', 'Сырдарья', 'Syrdarya'], ['Xorazm', 'Хорезм', 'Khorezm'], ["Qoraqalpog'iston", 'Каракалпакстан', 'Karakalpakstan'], ['Chet el 🌍', 'Зарубежье 🌍', 'Abroad 🌍']];
+  var RGC = ['#ff5a5f', '#ff8a3d', '#ffc93c', '#9bd84b', '#4dd4ac', '#3ec7c2', '#4db3ff', '#5b7cff', '#8a6cff', '#c86bff', '#ff6fae', '#e98a5b', '#7fc28a', '#7fb7d9', '#c9a96e'];
+  var rgBoard = null, rgAt = 0;
+  function rgName(id) { var r = RG[id]; if (!r) { return ''; } var l = I18N.get(); return r[l === 'ru' ? 1 : l === 'en' ? 2 : 0]; }
+  function myRegion() { return (me && me.user && me.user.region) || null; }
+  function rgFmt(n) { return Number(n || 0).toLocaleString('en-US').replace(/,/g, ' '); }
+  function loadRegions(fresh) {
+    if (!fresh && rgBoard && Date.now() - rgAt < 20000) { return Promise.resolve(rgBoard); }
+    return api.regions().then(function (b) { rgBoard = b; rgAt = Date.now(); if (b.mine && me && me.user) { me.user.region = b.mine; } return b; });
+  }
+  function rgRow(b, id) { return b && b.list.filter(function (x) { return x.id === id; })[0]; }
+  function regionCardText(b) {
+    var r = myRegion(), row = rgRow(b, r);
+    return r ? (row ? t('rg.card', { r: rgName(r), k: row.rank }) + ' · ' + rgFmt(row.n) + ' ✨' : rgName(r)) : t('rg.cardAsk');
+  }
+  function regionCard() {
+    if (!api.regions) { return ''; }
+    return '<button class="rgcard" id="rgcard"><span class="ic">🏙</span><div><b>' + t('rg.title') + '</b><span id="rgtxt">' + regionCardText(rgBoard) + '</span></div><span class="go">›</span></button>';
+  }
+  function bindRegionCard(p) {
+    var c = $('#rgcard', p); if (!c) { return; }
+    c.onclick = function () { S.tap(); haptic(); regionsView(); };
+    loadRegions().then(function (b) { var x = $('#rgtxt', p); if (x) { x.textContent = regionCardText(b); } }).catch(function () {});
+  }
+  /** On the result screen: the light this game just lit, or one tap to pick the region it should light. */
+  function regionLine(d) {
+    var r = d.region; if (!r || !api.regions) { return ''; }
+    if (r.ask) { return '<div class="rgline">' + t('rg.ask') + '<button class="btn green" id="rgask" style="max-width:260px;margin:10px auto 0">' + t('rg.askBtn') + '</button></div>'; }
+    return '<div class="rgline" id="rglit">' + t('rg.played', { r: esc(rgName(r.id)), k: '…' }) + '</div>';
+  }
+  function bindRegionLine(p, d) {
+    var r = d.region; if (!r) { return; }
+    if (r.ask && $('#rgask', p)) {
+      $('#rgask', p).onclick = function () { S.tap(); haptic(); regionPick(function () { var l = $('.rgline', p); if (l) { l.innerHTML = t('rg.played', { r: esc(rgName(myRegion())), k: rgRow(rgBoard, myRegion()) ? rgRow(rgBoard, myRegion()).rank : '…' }); } }); };
+      return;
+    }
+    if (me && me.user) { me.user.region = r.id; }
+    setTimeout(function () { S.bell(9); }, 1600);
+    loadRegions(true).then(function (b) { var row = rgRow(b, r.id), l = $('#rglit', p); if (l && row) { l.textContent = t('rg.played', { r: rgName(r.id), k: row.rank }); } }).catch(function () {});
+  }
+  function regionPick(after) {
+    var cur = myRegion();
+    var m = document.createElement('div'); m.className = 'modal';
+    m.innerHTML = '<div class="sheet"><h2>' + t('rg.pickTitle') + '</h2><p class="sub">' + t('rg.pickSub') + '</p><div class="rgpick">' +
+      RG.map(function (x, id) { return id ? '<button data-id="' + id + '"' + (id === cur ? ' class="on"' : '') + '>' + esc(rgName(id)) + '</button>' : ''; }).join('') +
+      '</div><button class="link" id="rgx">' + t('fresh.later') + '</button></div>';
+    document.body.appendChild(m);
+    m.onclick = function (e) {
+      if (e.target === m || e.target.id === 'rgx') { m.remove(); return; }
+      var b = e.target.closest && e.target.closest('[data-id]'); if (!b) { return; }
+      var id = Number(b.getAttribute('data-id'));
+      [].forEach.call(m.querySelectorAll('[data-id]'), function (x) { x.disabled = true; });
+      b.classList.add('on'); S.tap(); haptic();
+      api.region(id).then(function (r) {
+        if (me && me.user) { me.user.region = id; }
+        rgBoard = r; rgAt = Date.now();
+        m.remove(); S.star(); haptic('ok');
+        toast(r.gained ? t('rg.gained', { n: r.gained, r: rgName(id) }) : t('rg.picked', { r: rgName(id) }));
+        if (after) { after(r); }
+      }).catch(function (e) { [].forEach.call(m.querySelectorAll('[data-id]'), function (x) { x.disabled = false; }); fail(e); });
+    };
+  }
+  function regionsView() {
+    var from = current;
+    current = regionsView;
+    back(function () { if (timer) { clearInterval(timer); } (from && from !== regionsView ? from : home)(); });
+    var p = frame('home', { hero: t('rg.title') });
+    tree.level(2); // the whole country's tree is a gold one
+    tree.lightAll(90); setTimeout(function () { tree.star(true); }, 1100);
+    var timer = null, shown = {};
+    function paint(b, bump) {
+      if (current !== regionsView) { clearInterval(timer); return; }
+      var mine = myRegion(), top = b.list[0] ? b.list[0].n : 1, fast = b.list.slice().sort(function (x, y) { return y.today - x.today; })[0];
+      var html = '<div class="rgtotal"><div class="big">💡 <span id="rgsum">' + rgFmt(b.total) + '</span> <small>' + t('rg.lights') + '</small></div>' +
+        '<div class="today">' + t('rg.today', { n: rgFmt(b.today) }) + (fast && fast.today ? ' · ' + t('rg.lead', { r: esc(rgName(fast.id)) }) : '') + '</div></div>' +
+        '<p class="sub" style="margin-top:10px">' + t('rg.sub') + '</p>' +
+        '<div class="rglist">' + b.list.map(function (x, i) {
+          var pct = top ? Math.max(3, Math.round(100 * x.n / top)) : 3, medal = x.rank === 1 ? '🥇' : x.rank === 2 ? '🥈' : x.rank === 3 ? '🥉' : x.rank;
+          var up = bump && shown[x.id] != null && x.n > shown[x.id];
+          return '<div class="rgrow' + (x.id === mine ? ' mine' : '') + (up ? ' bump' : '') + '"><span class="rk">' + medal + '</span><span class="nm">' + esc(rgName(x.id)) +
+            (x.id === mine ? '<em>📍 ' + t('rg.mine') + '</em>' : '') + '</span><span class="n">' + rgFmt(x.n) + (x.today ? '<small>+' + rgFmt(x.today) + '</small>' : '') + '</span>' +
+            '<span class="bar"><i style="width:' + pct + '%;background:' + RGC[(x.id - 1) % RGC.length] + '"></i></span></div>';
+        }).join('') + '</div>' +
+        '<p class="small" style="margin:-2px 0 14px">' + t('rg.how') + '</p>' +
+        (mine ? '<button class="btn" id="rgsh">' + t('rg.share') + '</button><button class="link" id="rgch" style="margin-top:10px">' + t('rg.change') + '</button>'
+              : '<button class="btn green" id="rgpk">' + t('rg.pick') + '</button>');
+      p.innerHTML = html;
+      b.list.forEach(function (x) { shown[x.id] = x.n; });
+      if (bump) { S.pop(); }
+      if ($('#rgpk')) { $('#rgpk').onclick = function () { S.tap(); haptic(); regionPick(function (r) { paint(r, true); }); }; }
+      if ($('#rgch')) { $('#rgch').onclick = function () { S.tap(); haptic(); regionPick(function (r) { paint(r, true); }); }; }
+      if ($('#rgsh')) { $('#rgsh').onclick = function () { S.tap(); haptic(); shareRegion(b); }; }
+    }
+    loadRegions(true).then(function (b) { paint(b, false); }).catch(fail);
+    // live: new lights come in while they look
+    timer = setInterval(function () {
+      if (current !== regionsView || document.hidden) { if (current !== regionsView) { clearInterval(timer); } return; }
+      loadRegions(true).then(function (b) { var changed = b.list.some(function (x) { return shown[x.id] !== x.n; }); if (changed) { paint(b, true); } }).catch(function () {});
+    }, 12000);
+  }
+  /** "Namangan is #8! Play my tree and light a light for Namangan": their own tree's link, or make one first. */
+  function shareRegion(b) {
+    var r = myRegion(), row = rgRow(b, r), text = t('rg.shareText', { r: rgName(r), k: row ? row.rank : '' });
+    if (!me.tree) { return createName(); }
+    api.tree(me.tree).then(function (d) {
+      if (!tg) { return webShare(text, d.link); }
+      tg.openTelegramLink('https://t.me/share/url?url=' + encodeURIComponent(d.link) + '&text=' + encodeURIComponent(text));
+    }).catch(fail);
   }
 
   // ── sky, snow, boot ───────────────────────────────────────────────────────

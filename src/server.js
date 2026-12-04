@@ -40,6 +40,7 @@ const T = {
     startFriend: (n) => `${n} seni archasiga chaqirdi.\nUni qanchalik bilasan? Ko'ramiz ;)`,
     open: '🎄 Archani ochish', play: '🎄 O\'ynash',
     joined: (n, r, s) => s > 0 ? `${n} archangga chiqdi: ${s}-shox, ${s}/10. Hozir ${r}-o'rinda.` : `${n} archangga chiqa olmadi, qutida qoldi. 0/10 ;)`,
+    level: { 3: "🥈 archang <b>Kumush archa</b> bo'ldi! qor bosgandek yaltirab turibdi ;) 10 ta do'st bo'lsa, Oltin bo'ladi", 10: "🥇 archang <b>Oltin archa</b> bo'ldi! 25 ta do'st bo'lsa, Olmos bo'ladi 💎", 25: "💎 archang <b>Olmos archa</b> bo'ldi! eng zo'rlaridan birisan ;)" },
     wished: (n, w) => `💌 ${n} archangga tilak ildi:\n«${w}»`,
     replied: (n, r) => `💬 ${n} tilagingga javob yozdi:\n«${r}»`,
     replySent: 'Javobing yuborildi.', replyStored: 'Saqlandi. Do\'sting archani ochganda ko\'radi.', seeTree: (n) => `🎄 ${n}ning archasi`,
@@ -58,6 +59,7 @@ const T = {
     startFriend: (n) => `${n} зовёт тебя на свою ёлку.\nНасколько хорошо ты знаешь ${n}? Посмотрим ;)`,
     open: '🎄 Открыть ёлку', play: '🎄 Играть',
     joined: (n, r, s) => s > 0 ? `${n} теперь на твоей ёлке: ветка ${s}, ${s}/10. Сейчас ${r}-е место.` : `${n} не попал(а) на ёлку и остался(ась) в коробке. 0/10 ;)`,
+    level: { 3: '🥈 твоя ёлка стала <b>Серебряной</b>! блестит, как под снегом ;) 10 друзей, и будет Золотой', 10: '🥇 твоя ёлка стала <b>Золотой</b>! 25 друзей, и будет Алмазной 💎', 25: '💎 твоя ёлка стала <b>Алмазной</b>! ты среди лучших ;)' },
     wished: (n, w) => `💌 ${n} повесил(а) пожелание на твою ёлку:\n«${w}»`,
     replied: (n, r) => `💬 ${n} ответил(а) на твоё пожелание:\n«${r}»`,
     replySent: 'Ответ отправлен.', replyStored: 'Сохранено. Друг увидит, когда откроет ёлку.', seeTree: (n) => `🎄 Ёлка ${n}`,
@@ -76,6 +78,7 @@ const T = {
     startFriend: (n) => `${n} invited you to their tree.\nhow well do you know them? let's see ;)`,
     open: '🎄 Open the tree', play: '🎄 Play',
     joined: (n, r, s) => s > 0 ? `${n} is on your tree: branch ${s}, ${s}/10. #${r} right now.` : `${n} didn't make it onto your tree. stuck in the box, 0/10 ;)`,
+    level: { 3: "🥈 your tree is now <b>Silver</b>! sparkling like fresh snow ;) 10 friends and it turns Gold", 10: '🥇 your tree is now <b>Gold</b>! 25 friends and it turns Diamond 💎', 25: "💎 your tree is now <b>Diamond</b>! one of the very best ;)" },
     wished: (n, w) => `💌 ${n} hung a wish on your tree:\n"${w}"`,
     replied: (n, r) => `💬 ${n} replied to your wish:\n"${r}"`,
     replySent: 'reply sent.', replyStored: 'saved. your friend will see it when they open the tree.', seeTree: (n) => `🎄 ${n}'s tree`,
@@ -277,6 +280,8 @@ const Channels = require('./channels').create({ q, tg, stat: (type, n) => bump(t
 const GroupMsg = require('./groupmsg').create({ q, tg, stat: (type, n) => bump(type, n), deepLink: (p) => deepLink(p),
   reached: () => !!M2._state.at, busy: () => QB.liveCount() > 90,
   tell: (text) => Promise.all([...ADMIN_IDS].map((a) => tg.call('sendMessage', { chat_id: Number(a), text }).catch(() => {}))) });
+// O'zbekiston archasi: every finished game lights a light for the player's region (src/regions.js)
+const Regions = require('./regions').create({ q, stat: (type, n) => bump(type, n) });
 const Daily = require('./daily').create({ q, tg, admins: ADMIN_IDS, stat: (type, n) => bump(type, n), appUrl: () => APP_URL,
   extraButton: (lang) => (QB.privateCommand(lang) ? QB.groupButton(lang) : null), // "🎅 Guruhda o'ynash" under the tree button while the game is on
   // half speed only when many group games run: since the game paces its own messages (PR 16), a few dozen games use ~3 a second
@@ -351,8 +356,8 @@ async function sendUser(body) {
   if (!r.ok && r.error_code === 403 && Number(body.chat_id) > 0) { q('UPDATE users SET can_notify=FALSE WHERE id=$1', [body.chat_id]).catch(() => {}); }
   return r;
 }
-function sendOwner(t, text) {
-  return sendUser({ chat_id: t.owner_id, text, reply_markup: { inline_keyboard: [[{ text: L(t.lang).see, web_app: { url: `${APP_URL}/?t=${t.code}` } }]] } });
+function sendOwner(t, text, parseMode) {
+  return sendUser({ chat_id: t.owner_id, text, parse_mode: parseMode, reply_markup: { inline_keyboard: [[{ text: L(t.lang).see, web_app: { url: `${APP_URL}/?t=${t.code}` } }]] } });
 }
 /** Tells the owner the moment a friend lands on the tree: which branch, which place. */
 /** A player from the website gets a tag after the name in the owner's notes: (Instagram) or (sayt orqali). */
@@ -369,7 +374,9 @@ async function notifyOwner(playId) {
   if (!t || !t.can_notify) { return; }
   const rows = await board(p.tree_id);
   const me = rows.find((x) => Number(x.user_id) === Number(p.user_id));
-  await sendOwner(t, L(t.lang).joined(await tagName(p.user_id, p.name, t.lang), me ? me.rank : rows.length, p.score));
+  const tx = L(t.lang), lv = tx.level && tx.level[rows.length]; // 3, 10, 25 friends: a new tree level (Kumush, Oltin, Olmos)
+  const line = tx.joined(await tagName(p.user_id, p.name, t.lang), me ? me.rank : rows.length, p.score);
+  await sendOwner(t, lv ? escH(line) + '\n\n' + lv : line, lv ? 'HTML' : undefined);
 }
 async function notifyWish(treeId, name, wish, playId) {
   const t = await ownerFor(treeId);
@@ -603,7 +610,7 @@ route('POST', '/api/me', async (req) => {
   const start = chp ? chp.code : /^[A-Za-z0-9]{4,12}$/.test(raw) ? raw : null;
   const [u, t] = await Promise.all([
     // a plain read on every app open; the write only happens once, for someone without a source yet
-    q('SELECT (created_at > now() - interval \'10 seconds\') AS fresh, created_at, can_notify, lang, lang_set, source IS NULL AS nosrc FROM users WHERE id=$1', [me.id]).then((r) => {
+    q('SELECT (created_at > now() - interval \'10 seconds\') AS fresh, created_at, can_notify, lang, lang_set, source IS NULL AS nosrc, (SELECT region FROM user_regions WHERE user_id=$1) AS region FROM users WHERE id=$1', [me.id]).then((r) => {
       const row = r.rows[0];
       if (row && row.nosrc) { q('UPDATE users SET source=$2 WHERE id=$1 AND source IS NULL', [me.id, chp ? 'k' + chp.cid : start || 'direct']).catch(() => {}); }
       return row;
@@ -613,11 +620,12 @@ route('POST', '/api/me', async (req) => {
   // only first visits are logged; plain re-opens were the biggest share of database writes
   // web visitors: which browser they came through (Instagram's own on iPhone/Android, Safari, Chrome...)
   if (chp && !me.web) { Channels.arrive(me.id, chp.cid, !!(u && u.fresh)); }
+  if (u) { Regions.remember(me.id, u.region || 0); }
   if (u && u.fresh) { log(me, 'new_user', start, { username: me.username, premium: me.premium || undefined, via: me.web ? uaKind(req) : undefined }); }
   // a tree link: send the tree along, so the phone doesn't have to ask a second time
   const open = start && start !== 'qorbobo' ? await treeView(me, start).catch(() => null) : null; // 'qorbobo' is the game's link into the app, not a tree
   return { __cookie: me.web ? `archa_in=1; Path=/; Max-Age=${365 * 86400}; Secure; SameSite=Lax` : undefined,
-    user: { id: me.id, name: me.name, lang: u.lang, langSet: u.lang_set, canNotify: u.can_notify, web: !!me.web }, tree: t ? t.code : null, bot: BOT_USERNAME, qb: QB.isOpen(me.id), link: me.web ? SHARE_URL : deepLink(), open, joinGate: gateOn() && !me.web,
+    user: { id: me.id, name: me.name, lang: u.lang, langSet: u.lang_set, canNotify: u.can_notify, web: !!me.web, region: (u && u.region) || null }, tree: t ? t.code : null, bot: BOT_USERNAME, qb: QB.isOpen(me.id), link: me.web ? SHARE_URL : deepLink(), open, joinGate: gateOn() && !me.web,
     m2: M2.forMe(me.id, u && u.created_at) };
 });
 
@@ -672,6 +680,17 @@ async function ownJoinCheck(me) {
   return { ok: false, channel: j.title, url: j.url };
 }
 route('GET', '/api/join', async (req) => joinCheck(await auth(req)));
+
+// ── O'zbekiston archasi: the regions race (src/regions.js) ──
+route('GET', '/api/regions', async (req) => { const me = await auth(req).catch(() => null); return Regions.view(me ? me.id : 0); });
+route('POST', '/api/region', async (req) => {
+  const me = await auth(req);
+  const b = await readBody(req);
+  const r = await Regions.pick(me.id, b.id);
+  if (!r.ok) { throw new HttpError(400, 'bad region'); }
+  log(me, 'region', null, { id: r.id, gained: r.gained });
+  return Object.assign(r, await Regions.view(me.id));
+});
 
 // ── trees in channels (src/channels.js): the app's "📢 post to my channel" sheet ──
 route('GET', '/api/channels', async (req) => { const me = await auth(req); if (me.web) { throw new HttpError(403, 'telegram only'); } return Channels.mine(me.id); });
@@ -856,6 +875,8 @@ route('POST', '/api/trees/:code/answer', async (req, m) => {
       rows.push(meRow);
     }
     out.result = { score: meRow.score, rank: meRow.rank, total: rows.length };
+    // O'zbekiston archasi: one light for the player's region, or the question which region is theirs
+    out.region = await Regions.played(me.id).catch(() => null);
     // the third friend: the owner is shown their tree as a channel post, one tap from posting it (src/channels.js)
     if (rows.length === 3) { Channels.nudge(t); }
     log(me, 'play_finish', t.code, { owner: t.owner_name, score: meRow.score, rank: meRow.rank, of: rows.length });
@@ -2381,6 +2402,7 @@ migrate().then(() => q("SELECT value FROM settings WHERE key='storage_chat'")).t
   setTimeout(() => buildIndexes().catch((e) => console.warn('[db] index build:', e.message)), 60000);
   Partners.load().catch((e) => console.warn('[partners] load', e.message)).then(() => setInterval(() => Partners.recount().catch(() => {}), 60000));
   GroupMsg.load().catch((e) => console.warn('[groupmsg] load', e.message));
+  Regions.load().catch((e) => console.warn('[regions] load', e.message)).then(() => setInterval(() => Regions.flush().catch((e) => console.warn('[regions] flush', e.message)), 5000));
   Channels.load().catch((e) => console.warn('[channels] load', e.message)).then(() => setInterval(() => Channels.tick().catch(() => {}), 20000));
   Daily.load().catch((e) => console.warn('[daily] load', e.message)).then(() => setInterval(() => Daily.tick().catch((e) => console.warn('[daily]', e.message)), 30000));
   setInterval(() => backfillShortCodes().catch((e) => console.warn('[codes]', e.message)), 15 * 60000);

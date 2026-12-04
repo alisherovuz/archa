@@ -150,6 +150,10 @@ CREATE TABLE IF NOT EXISTS channel_posts (id SERIAL PRIMARY KEY, channel_id INT 
   lang TEXT NOT NULL, photo BOOLEAN NOT NULL DEFAULT TRUE, by_user BIGINT, last_text TEXT, dead BOOLEAN NOT NULL DEFAULT FALSE, at TIMESTAMPTZ NOT NULL DEFAULT now());
 CREATE INDEX IF NOT EXISTS channel_posts_live ON channel_posts (at) WHERE NOT dead;
 -- games that came in through a channel post: these players, and only these, make that channel's top 10
+-- O'zbekiston archasi, the regions race (src/regions.js): each person's region, and the lights each region has
+CREATE TABLE IF NOT EXISTS user_regions (user_id BIGINT PRIMARY KEY, region SMALLINT NOT NULL, at TIMESTAMPTZ NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS region_lights (region SMALLINT PRIMARY KEY, n BIGINT NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS region_days (day DATE NOT NULL, region SMALLINT NOT NULL, n BIGINT NOT NULL DEFAULT 0, PRIMARY KEY (day, region));
 -- owners who got the "post it in your channel" nudge (once each, src/channels.js)
 CREATE TABLE IF NOT EXISTS ch_nudges (user_id BIGINT PRIMARY KEY, at TIMESTAMPTZ NOT NULL DEFAULT now());
 CREATE TABLE IF NOT EXISTS channel_plays (tree_id INT NOT NULL, user_id BIGINT NOT NULL, channel_id INT NOT NULL, at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (tree_id, user_id));

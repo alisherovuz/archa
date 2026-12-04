@@ -69,10 +69,10 @@
     // shadows first so each layer darkens the one below it
     for (var i = layers.length - 1; i >= 0; i--) {
       var L = layers[i], d = layerPath(L[0], L[1], L[2]);
-      el('path', { d: d, fill: '#0c4224', transform: 'translate(0 7)' }, g);
+      el('path', { d: d, fill: '#0c4224', transform: 'translate(0 7)', class: 'xleaf-sh' }, g);
       el('path', { d: d, fill: 'url(#leaf)' }, g);
       // a light rim on the left of each layer
-      el('path', { d: 'M' + (CX - (L[2] ? 0 : w(L[0]) * 0.5)) + ' ' + (L[0] + 4) + ' L' + (CX - w(L[1]) - 2) + ' ' + (L[1] - 4), stroke: '#5cc884', 'stroke-width': 3, 'stroke-linecap': 'round', opacity: '.35', fill: 'none' }, g);
+      el('path', { d: 'M' + (CX - (L[2] ? 0 : w(L[0]) * 0.5)) + ' ' + (L[0] + 4) + ' L' + (CX - w(L[1]) - 2) + ' ' + (L[1] - 4), stroke: '#5cc884', 'stroke-width': 3, 'stroke-linecap': 'round', opacity: '.35', fill: 'none', class: 'xrim' }, g);
     }
   }
 
@@ -281,6 +281,21 @@
     return out;
   }
 
+  // ── tree levels: 3 friends Kumush (silver, frosted), 10 Oltin (gold), 25 Olmos (diamond, ice blue) ─────────
+  var LEVELS = [
+    { leaf: ['#2f9e5b', '#1f7f46', '#145f35'], sh: '#0c4224', rim: '#5cc884' },
+    { leaf: ['#eef7f3', '#b4d3c8', '#7aa294'], sh: '#45675d', rim: '#ffffff' },
+    { leaf: ['#ffe48f', '#eab43f', '#ad741d'], sh: '#6e4611', rim: '#fff4c8' },
+    { leaf: ['#e2fcff', '#86d8f6', '#3f93d3'], sh: '#1e5282', rim: '#ffffff' }
+  ];
+  // little four-point glints over the tree (Oltin and Olmos): where they sit
+  var AURA = [null, '#dff3ff', '#ffd36b', '#8fe3ff'];
+  var GLINTS = [[150, 120], [205, 160], [128, 205], [232, 238], [160, 270], [118, 318], [214, 330], [250, 382], [142, 388], [190, 420], [100, 440], [262, 452]];
+  function glint(g, x, y, i) {
+    var s = el('g', { transform: 'translate(' + x + ' ' + y + ')' }, g);
+    el('path', { class: 'xglint', style: 'animation-delay:' + (i * 0.37 % 2.6).toFixed(2) + 's', d: 'M0 -7 L1.6 -1.6 L7 0 L1.6 1.6 L0 7 L-1.6 1.6 L-7 0 L-1.6 -1.6 Z', fill: '#fff' }, s);
+  }
+
   // ── public: build a tree ──────────────────────────────────────────────────
   function create(container, opts) {
     opts = opts || {};
@@ -416,7 +431,27 @@
       },
       punch: function () { bump(svg, 'xpunch'); },
       shake: function () { bump(svg, 'xshake'); },
-      sparkle: function (x, y) { sparkle(fx, x, y); }
+      sparkle: function (x, y) { sparkle(fx, x, y); },
+      /** 0 green, 1 Kumush, 2 Oltin, 3 Olmos: recolours the branches; Oltin and Olmos also glint. */
+      level: function (n) {
+        n = Math.max(0, Math.min(3, n | 0));
+        var L = LEVELS[n], stops = svg.querySelectorAll('#leaf stop');
+        for (var i = 0; i < stops.length; i++) { stops[i].setAttribute('stop-color', L.leaf[i]); }
+        [].forEach.call(svg.querySelectorAll('.xleaf-sh'), function (p) { p.setAttribute('fill', L.sh); });
+        [].forEach.call(svg.querySelectorAll('.xrim'), function (p) { p.setAttribute('stroke', L.rim); p.setAttribute('opacity', n ? '.6' : '.35'); });
+        svg.setAttribute('class', 'xtree lv' + n);
+        // a soft light behind the tree in the level's colour (cheaper than a filter over the whole picture)
+        var au = svg.querySelector('.xaura');
+        if (n && !au) {
+          var gr = el('radialGradient', { id: 'auraG' }, svg.querySelector('defs'));
+          el('stop', { offset: '0', 'stop-color': '#fff', 'stop-opacity': '.55' }, gr); el('stop', { offset: '1', 'stop-color': '#fff', 'stop-opacity': '0' }, gr);
+          au = el('ellipse', { class: 'xaura', cx: CX, cy: 290, rx: 205, ry: 270, fill: 'url(#auraG)' }, scene); scene.insertBefore(au, scene.firstChild);
+        }
+        if (au) { au.style.display = n ? '' : 'none'; if (n) { [].forEach.call(svg.querySelectorAll('#auraG stop'), function (st) { st.setAttribute('stop-color', AURA[n]); }); } }
+        var gl = svg.querySelector('.xglints');
+        if (n >= 2 && !gl) { gl = el('g', { class: 'xglints' }, scene); scene.insertBefore(gl, decoLayer); GLINTS.forEach(function (p, i) { glint(gl, p[0], p[1], i); }); }
+        if (gl) { gl.style.display = n >= 2 ? '' : 'none'; }
+      }
     };
     /** Pinch, drag, double-tap and wheel zoom on the whole tree (viewBox, so names stay sharp). */
     api.zoom = (function () {
