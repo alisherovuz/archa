@@ -20,6 +20,13 @@ Uzbek (casual, written natively), Russian and English. 30-question bank in `publ
   "Story'ga" posts the card to Telegram Stories (`WebApp.shareToStory`).
 - `scripts/build-demo.js` → `dist/demo.html`: the whole app with a fake in-memory backend, for previews.
 
+## Viloyatlar archasi (the regions' race)
+One big tree for the whole country: each tree made and each game finished lights one light for the region of the person
+who did it, and the 14 regions hang on the tree as baubles by rank, the leader under the star. People pick their region
+once (from a card under their tree, their result, or home); everything they already did is counted at that moment.
+`src/regions.js` batches the lights every 10 s (two small queries, whatever the traffic); `public/regions.js` holds the
+names; `GET /api/regions` is the race, `POST /api/region` picks. Tests: `node test/regions.test.js`.
+
 ## Launch checklist
 1. **@BotFather**: `/newbot` → get `BOT_TOKEN`. Then `/newapp` → pick the bot, short name `archa`,
    Web App URL = your `APP_URL`. (Optional: `/setinline` is not needed.)

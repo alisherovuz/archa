@@ -225,7 +225,7 @@
     el('circle', { r: r, fill: ballGrad(svg, 'bg' + cols[0].slice(1), cols[0], cols[1]), stroke: '#fff8e6', 'stroke-width': Math.max(1, r * 0.09).toFixed(2), filter: r >= 9 ? 'url(#ballShadow)' : null }, g);
     el('ellipse', { cx: -r * 0.38, cy: -r * 0.42, rx: r * 0.22, ry: r * 0.32, fill: '#fff', opacity: '.55', transform: 'rotate(-25 ' + (-r * 0.38) + ' ' + (-r * 0.42) + ')' }, g);
     var name = String(opts.name || '').trim();
-    if (name.charAt(0) !== '+') { name = name.split(/\s+/)[0]; } // first name on the glass; the full name is one tap away
+    if (name.charAt(0) !== '+' && !opts.full) { name = name.split(/\s+/)[0]; } // first name on the glass; the full name is one tap away
     var max = r >= 18 ? 10 : r >= 14 ? 9 : r >= 9 ? 7 : 6;
     if (name.length > max) { name = name.slice(0, max - 1) + '…'; }
     var fs = Math.min(r * 0.62, (2 * r * 0.9) / Math.max(2.2, name.length * 0.58));
@@ -279,6 +279,15 @@
       xs.forEach(function (x) { out.push([CX + x, y]); });
     }
     return out;
+  }
+
+  /** One or two big baubles on string n, out along the branches (the regions' tree): a pair sits wide on even strings
+   *  and closer in on odd ones, so baubles on neighbouring strings never cover each other. */
+  function spreadSpots(n, k, r) {
+    var y = tierY(n) + r + 3;
+    if (k < 2) { return [[CX, y]]; }
+    var x = Math.max(r + 3, w(y) * (n % 2 ? 0.3 : 0.62));
+    return [[CX - x, y], [CX + x, y]];
   }
 
   // ── public: build a tree ──────────────────────────────────────────────────
@@ -337,7 +346,7 @@
         opts2 = opts2 || {};
         ballLayer.textContent = '';
         ballLayer.style.opacity = opts2.dim ? '.45' : '';
-        var crowd = players.length, R = crowd <= 6 ? 23 : crowd <= 14 ? 19 : crowd <= 30 ? 16 : 15;
+        var crowd = players.length, R = opts2.R || (crowd <= 6 ? 23 : crowd <= 14 ? 19 : crowd <= 30 ? 16 : 15);
         decoLayer.classList.toggle('quiet', crowd > 0);
         var where = {}, radius = {}, byTier = {}, groups = [];
         players.forEach(function (p) { var n = Math.max(0, Math.min(10, p.score)); (byTier[n] = byTier[n] || []).push(p); });
@@ -345,7 +354,7 @@
           n = Number(n); if (!n) { return; }
           var list = byTier[n], r = fitRadius(n, list.length, n >= 10 ? R + 2 : R), cap = tierCap(n, r);
           var shown = list.length > cap ? list.slice(0, cap - 1) : list;
-          var s = tierSpots(n, Math.min(list.length, cap), r);
+          var s = opts2.spread && n < 10 && list.length <= 2 ? spreadSpots(n, list.length, r) : tierSpots(n, Math.min(list.length, cap), r);
           shown.forEach(function (p, i) { where[p.id] = s[i]; radius[p.id] = r; });
           if (list.length > cap) {
             // a gold "+N" bauble holds everyone who didn't fit; the player's own bauble is always shown
@@ -356,7 +365,7 @@
         });
         players.forEach(function (p, i) {
           var pos = where[p.id]; if (!pos || p.id === opts2.skip) { return; }
-          var g = bauble(svg, ballLayer, { id: p.id, name: p.name, tier: p.score, you: p.you, r: radius[p.id], i: i, crown: p.rank === 1 });
+          var g = bauble(svg, ballLayer, { id: p.id, name: p.name, full: p.full, tier: p.score, you: p.you, r: radius[p.id], i: i, crown: p.rank === 1 });
           g.setAttribute('transform', 'translate(' + pos[0].toFixed(1) + ' ' + pos[1].toFixed(1) + ')');
           if (opts2.onTap) { g.addEventListener('click', function () { opts2.onTap(p); }); }
         });
@@ -370,7 +379,7 @@
         box.style.display = inBox.length ? '' : 'none';
         var inner = box.querySelector('.xbox-in'); inner.textContent = '';
         inBox.slice(0, 5).forEach(function (p, i) {
-          var g = bauble(svg, inner, { id: p.id, name: p.name, tier: 1, you: p.you, r: 9, i: i });
+          var g = bauble(svg, inner, { id: p.id, name: p.name, full: p.full, tier: 1, you: p.you, r: 9, i: i });
           g.setAttribute('transform', 'translate(' + (-22 + i * 11) + ' ' + (-8 - (i % 2) * 6) + ')');
           if (opts2.onTap) { g.addEventListener('click', function () { opts2.onTap(p); }); }
         });

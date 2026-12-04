@@ -2,7 +2,7 @@
 (function (root) {
   var Q = root.QUESTIONS;
   var trees = {}, uid = 1, pid = 100;
-  var ME = { id: 1, name: 'Nurbek', lang: 'uz', langSet: false, canNotify: true };
+  var ME = { id: 1, name: 'Nurbek', lang: 'uz', langSet: false, canNotify: true, region: null };
   var myTree = null;
   function rnd(n) { return Math.floor(Math.random() * n); }
   function pick(ids) { return ids.map(function (id) { return { q: id, a: rnd(Q.optionCount(id)) }; }); }
@@ -68,6 +68,20 @@
     },
     del: function (c) { delete trees[c]; myTree = null; return ok({ ok: true }); },
     image: function () { return ok({ id: 'demo', url: '' }); },
-    share: function () { return err(501); }
+    share: function () { return err(501); },
+    // the regions' race, with made-up numbers that tick up while the demo is open
+    regions: function () {
+      RL.forEach(function (r) { if (Math.random() < .5) { r.n += 1 + rnd(Math.max(2, Math.round(r.n / 400))); } });
+      var list = RL.filter(function (r) { return r.id !== 15; }).map(function (r) { return { id: r.id, n: r.n }; }).sort(function (a, b) { return b.n - a.n || a.id - b.id; });
+      list.forEach(function (r, i) { r.rank = i + 1; });
+      var ab = RL.filter(function (r) { return r.id === 15; })[0].n;
+      return ok({ list: list, abroad: ab, total: list.reduce(function (s, r) { return s + r.n; }, ab), at: Date.now() });
+    },
+    setRegion: function (id) {
+      var first = !ME.region; ME.region = id;
+      var add = first ? 12 : 0; RL.forEach(function (r) { if (r.id === id) { r.n += add; } });
+      return ArchaMock.regions().then(function (b) { return { ok: true, first: first, added: add, board: b }; });
+    }
   };
+  var RL = [[1, 48210], [2, 21980], [3, 30415], [4, 12840], [5, 33870], [6, 9120], [7, 15460], [8, 24310], [9, 7980], [10, 26750], [11, 8840], [12, 29660], [13, 6110], [14, 19230], [15, 5340]].map(function (x) { return { id: x[0], n: x[1] }; });
 })(window);

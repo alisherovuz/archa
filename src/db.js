@@ -157,6 +157,9 @@ CREATE TABLE IF NOT EXISTS qb_groups (chat_id BIGINT PRIMARY KEY, title TEXT, la
 -- a group that removed the bot or no longer lets it write (found by the group message, src/groupmsg.js); cleared when it plays again
 ALTER TABLE qb_groups ADD COLUMN IF NOT EXISTS gone_at TIMESTAMPTZ;
 -- which chats got which group message, so nobody gets one twice, across restarts and stops
+-- Viloyatlar bellashuvi (src/regions.js): the region a person picked, and each region's lights
+ALTER TABLE users ADD COLUMN IF NOT EXISTS region SMALLINT;
+CREATE TABLE IF NOT EXISTS region_lights (region SMALLINT PRIMARY KEY, n BIGINT NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS gmsg_sends (run INT NOT NULL, chat_id BIGINT NOT NULL, ok BOOLEAN NOT NULL, error TEXT, at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (run, chat_id));
 `;
 

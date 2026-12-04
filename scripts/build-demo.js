@@ -1,7 +1,7 @@
 // Builds dist/demo.html: the whole Mini App in one file with an in-memory backend, for previews outside Telegram.
 const fs = require('fs'), path = require('path');
 const P = (f) => fs.readFileSync(path.join(__dirname, '..', 'public', f), 'utf8');
-const js = ['questions.js', 'i18n.js', 'sound.js', 'tree.js', 'cardart.js', 'mock.js', 'app.js'].map(P).join('\n;\n');
+const js = ['questions.js', 'regions.js', 'i18n.js', 'sound.js', 'tree.js', 'cardart.js', 'mock.js', 'app.js'].map(P).join('\n;\n');
 const html = `<!DOCTYPE html>
 <html lang="uz"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">

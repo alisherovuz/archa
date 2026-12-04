@@ -157,6 +157,37 @@
       'ch.notAdmin': 'you\'re not an admin of this channel', 'ch.soon': 'just posted, give it a moment ;)', 'ch.fail': 'couldn\'t post. check the bot can post messages' }
   };
   for (var cl in CHT) { for (var ck in CHT[cl]) { S[cl][ck] = CHT[cl][ck]; } }
+  // Viloyatlar archasi: the regions' race (app.js, "regions"; src/regions.js)
+  var RGT = {
+    uz: { 'rg.title': 'Viloyatlar archasi', 'rg.total': 'chiroq yondi', 'rg.how': 'Har bir bezalgan archa va o\'ynalgan o\'yin viloyatingga bitta chiroq bo\'lib yonadi.',
+      'rg.board': 'Kim tepada?', 'rg.lights': '{n} chiroq', 'rg.rank': '{k}-o\'rin', 'rg.you': 'seniki',
+      'rg.gap': '{r}gacha <b>{n}</b> chiroq qoldi', 'rg.gap1': '{r}ga yetishga <b>1</b> ta chiroq qoldi!', 'rg.lead': '{me} eng tepada 👑 {r} <b>{n}</b> chiroq ortda', 'rg.tie': '{r} bilan teng! Bitta chiroq hal qiladi',
+      'rg.push': 'Archamni do\'stlarga tashlash', 'rg.make': 'Archa bezab, chiroq yoqish', 'rg.pushSub': 'Do\'stlaring o\'ynasa, ular ham o\'z viloyatiga chiroq yoqadi ;)',
+      'rg.abroad': '🌍 Xorijdagilar: <b>{n}</b> chiroq', 'rg.change': 'Viloyatni o\'zgartirish',
+      'rg.pick': 'Qaysi viloyatdansan?', 'rg.pickSub': 'Shu paytgacha bezagan va o\'ynagan archalaring ham hisobga o\'tadi.', 'rg.changeNote': 'Yangi chiroqlaring yangi viloyatga yonadi, eskilari joyida qoladi.',
+      'rg.picked': '+{n} chiroq {r}ga ✨', 'rg.picked0': 'Endi sen {r} jamoasidasan ;)', 'rg.plus': '+1 chiroq {r}ga ✨',
+      'rg.card': 'Viloyatlar archasi', 'rg.cardSub': 'Viloyatingni tanla: har bir archa va o\'yin unga chiroq bo\'ladi', 'rg.cardMine': '{r} · {k}-o\'rin',
+      'rg.up': '{r} {k}-o\'ringa chiqdi! 🎉', 'rg.mine': 'Mening viloyatim', 'rg.isMine': 'Shu yerdanman', 'rg.empty': 'Hali chiroq yo\'q. Birinchi bo\'l ;)', 'rg.box': 'qutida' },
+    ru: { 'rg.title': 'Ёлка регионов', 'rg.total': 'огоньков зажглось', 'rg.how': 'Каждая наряженная ёлка и каждая сыгранная игра зажигают один огонёк для твоего региона.',
+      'rg.board': 'Кто наверху?', 'rg.lights': '{n} огоньков', 'rg.rank': '{k}-е место', 'rg.you': 'твой',
+      'rg.gap': 'до региона {r} осталось <b>{n}</b>', 'rg.gap1': 'до региона {r} остался <b>1</b> огонёк!', 'rg.lead': '{me} на верхушке 👑 {r} отстаёт на <b>{n}</b>', 'rg.tie': 'Ничья с регионом {r}! Решит один огонёк',
+      'rg.push': 'Отправить ёлку друзьям', 'rg.make': 'Нарядить ёлку и зажечь огонёк', 'rg.pushSub': 'Друзья сыграют и зажгут огоньки своему региону ;)',
+      'rg.abroad': '🌍 За рубежом: <b>{n}</b> огоньков', 'rg.change': 'Сменить регион',
+      'rg.pick': 'Откуда ты?', 'rg.pickSub': 'Все ёлки и игры, что у тебя уже есть, тоже засчитаются.', 'rg.changeNote': 'Новые огоньки пойдут новому региону, старые останутся где были.',
+      'rg.picked': '+{n} огоньков: {r} ✨', 'rg.picked0': 'Теперь ты в команде: {r} ;)', 'rg.plus': '+1 огонёк: {r} ✨',
+      'rg.card': 'Ёлка регионов', 'rg.cardSub': 'Выбери свой регион: каждая ёлка и игра зажгут ему огонёк', 'rg.cardMine': '{r} · {k}-е место',
+      'rg.up': '{r} поднялся на {k}-е место! 🎉', 'rg.mine': 'Мой регион', 'rg.isMine': 'Я отсюда', 'rg.empty': 'Пока ни одного огонька. Будь первым ;)', 'rg.box': 'в коробке' },
+    en: { 'rg.title': 'Regions\' tree', 'rg.total': 'lights on', 'rg.how': 'every tree decorated and every game played lights one light for your region.',
+      'rg.board': 'who\'s on top?', 'rg.lights': '{n} lights', 'rg.rank': '#{k}', 'rg.you': 'yours',
+      'rg.gap': '<b>{n}</b> lights to catch {r}', 'rg.gap1': '<b>1</b> light to catch {r}!', 'rg.lead': '{me} is on top 👑 {r} is <b>{n}</b> behind', 'rg.tie': 'tied with {r}! one light decides it',
+      'rg.push': 'Send my tree to friends', 'rg.make': 'Make a tree, light a light', 'rg.pushSub': 'when friends play, they light their own region too ;)',
+      'rg.abroad': '🌍 Abroad: <b>{n}</b> lights', 'rg.change': 'change my region',
+      'rg.pick': 'Where are you from?', 'rg.pickSub': 'every tree and game you already have counts too.', 'rg.changeNote': 'new lights go to your new region, old ones stay where they are.',
+      'rg.picked': '+{n} lights for {r} ✨', 'rg.picked0': 'you\'re on team {r} now ;)', 'rg.plus': '+1 light for {r} ✨',
+      'rg.card': 'Regions\' tree', 'rg.cardSub': 'pick your region: every tree and game lights a light for it', 'rg.cardMine': '{r} · #{k}',
+      'rg.up': '{r} climbed to #{k}! 🎉', 'rg.mine': 'my region', 'rg.isMine': 'I\'m from here', 'rg.empty': 'no lights yet. be the first ;)', 'rg.box': 'in the box' }
+  };
+  for (var rl in RGT) { for (var rk in RGT[rl]) { S[rl][rk] = RGT[rl][rk]; } }
   var lang = 'uz';
   root.I18N = {
     set: function (l) { lang = S[l] ? l : 'uz'; document.documentElement.lang = lang; },
