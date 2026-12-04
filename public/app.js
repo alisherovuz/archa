@@ -784,7 +784,7 @@
           // the spot for Instagram's Link sticker (the sticker covers it)
           pill(Wc / 2, L.link, 660, 116, 'rgba(255,255,255,.07)', 'rgba(255,201,60,.8)', [16, 12]);
           x.fillStyle = '#ffc93c'; x.font = '900 42px ' + F; x.fillText(t('story.linkHere'), Wc / 2, L.link + 15);
-          x.fillStyle = 'rgba(255,255,255,.6)'; x.font = '800 32px ' + F; x.fillText('archa.site', Wc / 2, L.foot);
+          x.fillStyle = 'rgba(255,255,255,.7)'; x.font = '800 32px ' + F; x.fillText('archa.site  ·  Instagram @archa_ai', Wc / 2, L.foot); // our Instagram on every story
           return resolve(c.toDataURL('image/jpeg', .82));
         }
         if (L.cta && d.tree.short && !web) {
