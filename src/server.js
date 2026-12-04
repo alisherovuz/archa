@@ -284,7 +284,7 @@ const Daily = require('./daily').create({ q, tg, admins: ADMIN_IDS, stat: (type,
   // and only 0.2% of requests took over 2 s, so the brakes are for real trouble, not for a busy minute
   // slow down by how long queries actually take (a long queue is normal with 20 connections and fast queries):
   // normal evenings sit at 50-350 ms; the 21:44 jam on 3 December was 2-4 s
-  busy: () => { const lag = dbLag(); return lag > 1500 ? 2 : lag > 600 || QB.liveCount() > 90 ? 1 : 0; }, rate: Number(process.env.BCAST_RATE || 20), ready: () => indexReady('plays_finished'),
+  busy: () => { const lag = dbLag(); return lag > 1500 ? 2 : lag > 600 || QB.liveCount() > 90 ? 1 : 0; }, rate: Number(process.env.BCAST_RATE || 20), ready: () => indexReady('plays_finished') && process.uptime() > 45, // and never in the first 45 s: during a deploy the old server is still sending,
   users: () => (pubStats ? pubStats.users : 0) });
 async function flushEvents() {
   if (!eventBuf.length) { return; }

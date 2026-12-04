@@ -59,7 +59,9 @@ function create(opts) {
     for (const r of (await q("SELECT key, value FROM settings WHERE key IN ('gmsg_run', 'gmsg_text')")).rows) {
       try { if (r.key === 'gmsg_run') { run = JSON.parse(r.value); } else { custom = JSON.parse(r.value); } } catch (e) {}
     }
-    if (run && !run.done && !run.stopped) { go().catch((e) => console.warn('[groupmsg]', e.message)); } // carry on after a restart
+    // carry on after a restart, once the old server is surely gone: a deploy runs both side by side for a few seconds,
+    // and both carrying on would send the same chats twice
+    if (run && !run.done && !run.stopped) { setTimeout(() => { if (!running && run && !run.done && !run.stopped) { go().catch((e) => console.warn('[groupmsg]', e.message)); } }, opts.resumeMs == null ? 45000 : opts.resumeMs).unref?.(); }
   }
 
   const L = (lang) => (TEXT[lang] ? lang : 'uz');
@@ -128,9 +130,13 @@ function create(opts) {
           const rows = [];
           res.forEach((x, i) => {
             const c = wave[i];
-            if (!x.ok && x.parameters && x.parameters.retry_after) { wait = Math.max(wait, x.parameters.retry_after * 1000); list.push(c); return; } // try again after the pause
+            const ra = !x.ok && x.parameters && x.parameters.retry_after;
+            // a short wait is Telegram slowing the bot down: pause, then try the same chat again. A long one (on 4
+            // December one group answered "retry after 2892", 48 minutes) is that one chat being limited: skip it,
+            // never hold everyone else for it
+            if (ra && ra <= 60) { wait = Math.max(wait, ra * 1000); list.push(c); return; }
             if (x.ok) { r.sent++; stat(c.kind === 'g' ? 'gmsg_group' : 'gmsg_channel'); }
-            else { r.fail++; if (GONE.test(x.description || '')) { r.gone++; c.gone = true; } }
+            else { r.fail++; if (ra) { r.limited = (r.limited || 0) + 1; } else if (GONE.test(x.description || '')) { r.gone++; c.gone = true; } }
             rows.push([c.chat, !!x.ok, x.ok ? null : String(x.description || '').slice(0, 200)]);
             if (c.chat2) { rows.push([c.chat2, !!x.ok, null]); }
           });
@@ -146,7 +152,7 @@ function create(opts) {
       }
       if (!r.stopped) {
         r.done = true; r.end = now(); await save('gmsg_run', r);
-        if (opts.tell) { await opts.tell(`📣 Group message done: ${fmt(r.sent)} chats got it${r.fail ? ` · ${fmt(r.fail)} could not (${fmt(r.gone)} removed the bot or don't let it write, skipped from now on)` : ''}.`); }
+        if (opts.tell) { await opts.tell(`📣 Group message done: ${fmt(r.sent)} chats got it${r.fail ? ` · ${fmt(r.fail)} could not (${fmt(r.gone)} removed the bot or don't let it write, skipped from now on${r.limited ? `; ${fmt(r.limited)} were limited by Telegram for a while` : ''})` : ''}.`); }
       }
     } finally { running = false; }
   }
