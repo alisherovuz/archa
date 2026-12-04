@@ -25,7 +25,7 @@ function world() {
   };
   w.make = () => create({ q: db.q, tg: w.tg, stat: (k) => { w.stats[k] = (w.stats[k] || 0) + 1; }, admins: new Set([String(ADMIN)]), now: () => w.t,
     botName: 'archa_ai', appUrl: 'https://archa.site', deepLink: (p) => `https://t.me/archa_ai/app?startapp=${p}`,
-    draw: async () => { if (w.drawFails) { throw new Error('no canvas'); } return Buffer.from('jpg'); }, qbCmd: () => '/qorbobo@archa_ai' });
+    draw: async () => { if (w.drawFails) { throw new Error('no canvas'); } return Buffer.from('jpg'); }, qbCmd: () => '/qorbobo@archa_ai', nudges: false });
   w.of = (method) => w.calls.filter((c) => c.method === method);
   w.dm = (uid) => w.calls.filter((c) => c.method === 'sendMessage' && c.body.chat_id === uid);
   return w;
@@ -35,8 +35,8 @@ const added = (chat, from, rights, extra) => ({ chat: Object.assign({ id: chat, 
 
 async function reset() {
   await db.migrate();
-  await db.q('TRUNCATE channels, channel_posts, channel_plays, plays, trees, users, stat_days RESTART IDENTITY CASCADE');
-  for (const [id, n] of [[OWNER, 'Nurbek'], [FRIEND, 'Aziz'], [STRANGER, 'Malika'], [ADMIN, 'Admin'], [5004, 'Jasur']]) { await db.q("INSERT INTO users (id, first_name, lang) VALUES ($1,$2,'uz')", [id, n]); }
+  await db.q('TRUNCATE channels, channel_posts, channel_plays, ch_nudges, plays, trees, users, stat_days RESTART IDENTITY CASCADE');
+  for (const [id, n] of [[OWNER, 'Nurbek'], [FRIEND, 'Aziz'], [STRANGER, 'Malika'], [ADMIN, 'Admin'], [5004, 'Jasur']]) { await db.q("INSERT INTO users (id, first_name, lang, can_notify) VALUES ($1,$2,'uz',TRUE)", [id, n]); }
   await db.q(`INSERT INTO trees (code, owner_id, owner_name, lang, questions) VALUES ('Tree1234', $1, 'Nurbek Ahmadjonov', 'uz', '[]')`, [OWNER]);
 }
 const play = async (uid, name, score) => db.q(`INSERT INTO plays (tree_id, user_id, name, score, finished_at) VALUES (1,$1,$2,$3, now())
@@ -204,6 +204,32 @@ test('the app: my channels, posting from the list, and everything survives a res
   assert.strictEqual(C2._state().posts.size, 2); assert.strictEqual(C2.mine(OWNER).channels[0].posted, true);
   await C2.playStarted(1, FRIEND, 1); await play(FRIEND, 'Aziz', 9); C2.playFinished(1); await C2.tick();
   assert.strictEqual(w.of('editMessageCaption').length, 2, 'both posts of the tree are updated after a restart');
+});
+
+test('the nudge at the third friend: their own post as a picture, one button; once ever; adding the bot within 3 hours posts at once', async () => {
+  await reset(); const w = world(), C = w.make(); await C.load();
+  const tree = (await db.q('SELECT * FROM trees WHERE id=1')).rows[0];
+  await C.nudgeOne({ uid: OWNER, tree });
+  const ph = w.of('sendPhoto').filter((c) => c.body.chat_id === OWNER);
+  assert.strictEqual(ph.length, 1);
+  assert.match(ph[0].body.caption, /kanalingda shunaqa chiqadi/); assert.match(ph[0].body.caption, /3 kishi o'ynab bo'ldi/);
+  assert.strictEqual(ph[0].body.reply_markup.inline_keyboard[0][0].url, 'https://t.me/archa_ai?startchannel&admin=post_messages+edit_messages+delete_messages');
+  assert.strictEqual(w.stats.ch_nudge, 1);
+  await C.nudgeOne({ uid: OWNER, tree });
+  assert.strictEqual(w.of('sendPhoto').filter((c) => c.body.chat_id === OWNER).length, 1, 'once ever');
+  // two hours later they add the bot: posted straight away
+  w.t += 2 * 3600000;
+  await C.onBotMember(added(CH, OWNER));
+  assert.strictEqual(w.of('sendPhoto').filter((c) => c.body.chat_id === CH).length, 1);
+  assert.match(w.dm(OWNER).pop().body.text, /joyladim/);
+  assert.strictEqual(w.stats.ch_nudge_post, 1);
+  // someone who already has the bot in a channel, a website owner, or someone who never started the bot: no nudge
+  await db.q("INSERT INTO trees (code, owner_id, owner_name, lang, questions) VALUES ('Tree5678', $1, 'Aziz', 'uz', '[]')", [FRIEND]);
+  await db.q('UPDATE users SET can_notify=FALSE WHERE id=$1', [FRIEND]);
+  await C.nudgeOne({ uid: FRIEND, tree: { owner_id: FRIEND, owner_name: 'Aziz', lang: 'uz', code: 'Tree5678' } });
+  C.nudge({ owner_id: -77, owner_name: 'Web', lang: 'uz' });
+  await C.nudgeOne({ uid: OWNER, tree });
+  assert.strictEqual(w.stats.ch_nudge, 1);
 });
 
 test('/channels: counts and the channels that bring the most, with the partner command', async () => {

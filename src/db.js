@@ -150,6 +150,8 @@ CREATE TABLE IF NOT EXISTS channel_posts (id SERIAL PRIMARY KEY, channel_id INT 
   lang TEXT NOT NULL, photo BOOLEAN NOT NULL DEFAULT TRUE, by_user BIGINT, last_text TEXT, dead BOOLEAN NOT NULL DEFAULT FALSE, at TIMESTAMPTZ NOT NULL DEFAULT now());
 CREATE INDEX IF NOT EXISTS channel_posts_live ON channel_posts (at) WHERE NOT dead;
 -- games that came in through a channel post: these players, and only these, make that channel's top 10
+-- owners who got the "post it in your channel" nudge (once each, src/channels.js)
+CREATE TABLE IF NOT EXISTS ch_nudges (user_id BIGINT PRIMARY KEY, at TIMESTAMPTZ NOT NULL DEFAULT now());
 CREATE TABLE IF NOT EXISTS channel_plays (tree_id INT NOT NULL, user_id BIGINT NOT NULL, channel_id INT NOT NULL, at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (tree_id, user_id));
 CREATE TABLE IF NOT EXISTS qb_groups (chat_id BIGINT PRIMARY KEY, title TEXT, lang TEXT, daily BOOLEAN NOT NULL DEFAULT FALSE, data JSONB NOT NULL DEFAULT '{}', updated_at TIMESTAMPTZ NOT NULL DEFAULT now());
 -- a group that removed the bot or no longer lets it write (found by the group message, src/groupmsg.js); cleared when it plays again
