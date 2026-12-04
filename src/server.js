@@ -1500,7 +1500,10 @@ const bcastRunning = new Set();
 // need room too), in waves of parallel sends; Telegram's "slow down" pauses everything for the time it asks and the
 // same people are tried again (before, they were marked failed and lost); results are written once per wave, the
 // stop button is checked once a second, and only people the bot can actually reach are in the list.
-const BCAST_RATE = Number(process.env.BCAST_RATE || 20);
+// Telegram lets a bot send about 30 messages a second to different people, and the bot's own replies count too:
+// 25 a second at night when the bot is quiet, 5 less by day, 5 less again while Qorbobo games are live (their taps).
+// A "slow down" from Telegram still pauses everything (429 below).
+const BCAST_RATE = Number(process.env.BCAST_RATE || 25);
 // between 23:00 and 06:00 Tashkent a broadcast arrives without sound: it's waiting in the chat in the morning, nobody is woken
 const quietHour = () => { const h = new Date(Date.now() + 5 * 3600000).getUTCHours(); return h >= 23 || h < 6; };
 async function runBroadcast(id) {
@@ -1527,8 +1530,8 @@ async function runBroadcast(id) {
         if (!cur || cur.status !== 'sending') { return; } // stopped from the panel
         if (pauseUntil > Date.now()) { await sleep(pauseUntil - Date.now()); }
         if (b.max && sent >= b.max) { break; }
-        // while group games are live, the broadcast takes half the room so game messages are never held back
-        const room = QB.liveCount() ? Math.min(BCAST_RATE, 10) : BCAST_RATE;
+        // room for the game and the bot itself: see BCAST_RATE
+        const room = Math.max(5, BCAST_RATE - (quietHour() ? 0 : 5) - (QB.liveCount() ? 5 : 0));
         const wave = queue.splice(0, b.max ? Math.min(room, b.max - sent) : room), t0 = Date.now(), quiet = quietHour();
         const res = await Promise.all(wave.map((u) => {
           const body = { chat_id: u.id, text: bcastText(b.texts, u.lang), disable_web_page_preview: true, disable_notification: quiet || undefined };
