@@ -12,7 +12,7 @@ function world() {
   const w = { t: Date.parse('2026-12-04T05:00:00Z'), calls: [], stats: {}, told: [], reached: false, busy: false, reply: () => null, slept: 0 };
   w.tg = { call: async (method, body) => { w.calls.push({ method, body }); const r = w.reply(body); return r || { ok: true, result: { message_id: 1 } }; } };
   w.make = () => create({ q: db.q, tg: w.tg, stat: (k) => { w.stats[k] = (w.stats[k] || 0) + 1; }, now: () => w.t, sleep: async (ms) => { w.slept += ms; w.t += ms; },
-    deepLink: (p) => `https://t.me/archa_ai/app?startapp=${p}`, reached: () => w.reached, busy: () => w.busy, rate: 3, resumeMs: 0, tell: async (x) => { w.told.push(x); } });
+    deepLink: (p) => `https://t.me/archa_ai/app?startapp=${p}`, reached: () => w.reached, busy: () => w.busy, rate: 3, resumeMs: 0, watch: false, tell: async (x) => { w.told.push(x); } });
   w.sends = () => w.calls.filter((c) => c.method === 'sendMessage' && c.body.chat_id !== ADMIN);
   w.admin = () => w.calls.filter((c) => c.method === 'sendMessage' && c.body.chat_id === ADMIN).map((c) => c.body.text);
   return w;
@@ -112,6 +112,24 @@ test('one chat limited for an hour is skipped, not waited for', async () => {
   assert.ok(w.slept < 60000, 'no long pause: ' + w.slept);
   assert.strictEqual(G._state().run.sent, 4); assert.strictEqual(G._state().run.limited, 1);
   assert.strictEqual((await db.q('SELECT count(*)::int AS n FROM qb_groups WHERE gone_at IS NOT NULL')).rows[0].n, 0, 'a limited group is not marked as gone');
+});
+
+test('a database timeout mid-run: wait and try again, the run finishes; "go" after a run fell over carries it on', async () => {
+  await reset(); const w = world();
+  let fails = 2;
+  const q0 = db.q;
+  const G = create({ q: async (sql, p) => { if (/ORDER BY g.daily/.test(sql) && fails > 0) { fails--; throw new Error('canceling statement due to statement timeout'); } return q0(sql, p); },
+    tg: w.tg, now: () => w.t, sleep: async (ms) => { w.slept += ms; w.t += ms; }, deepLink: (p) => p, rate: 3, resumeMs: 0, watch: false, tell: async (x) => { w.told.push(x); } });
+  await G.load();
+  await cmd(G, 'go'); await until(G);
+  assert.strictEqual(G._state().run.done, true);
+  assert.strictEqual(w.sends().length, 7);
+  // a run that fell over (not done, not stopped, not running): "go" carries on instead of starting over
+  await db.q(`UPDATE settings SET value = '{"id":1,"at":0,"what":"all","sent":7,"fail":0,"gone":0,"done":false,"stopped":false}' WHERE key = 'gmsg_run'`);
+  const G2 = w.make(); await G2.load(); await until(G2);
+  await cmd(G2, 'go'); await until(G2);
+  assert.match(w.admin().pop(), /Carrying on/);
+  assert.strictEqual(w.sends().length, 7, 'nobody twice');
 });
 
 test('stop, restart, carry on: nobody gets it twice', async () => {

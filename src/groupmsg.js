@@ -62,6 +62,8 @@ function create(opts) {
     // carry on after a restart, once the old server is surely gone: a deploy runs both side by side for a few seconds,
     // and both carrying on would send the same chats twice
     if (run && !run.done && !run.stopped) { setTimeout(() => { if (!running && run && !run.done && !run.stopped) { go().catch((e) => console.warn('[groupmsg]', e.message)); } }, opts.resumeMs == null ? 45000 : opts.resumeMs).unref?.(); }
+    // and a run that is meant to be sending but isn't (it fell over for any reason) picks itself up within a minute
+    if (opts.watch !== false) { setInterval(() => { if (run && !run.done && !run.stopped && !running) { console.warn('[groupmsg] carrying on a run that had stopped by itself'); go().catch((e) => console.warn('[groupmsg]', e.message)); } }, 60000).unref?.(); }
   }
 
   const L = (lang) => (TEXT[lang] ? lang : 'uz');
@@ -117,10 +119,25 @@ function create(opts) {
     if (running) { return; }
     running = true;
     const r = run;
+    let errors = 0;
     try {
       while (!r.stopped) {
-        const left = r.what === 'channels' ? [] : await nextGroups(200);
-        const list = left.length ? left : r.what === 'groups' ? [] : await nextChannels(200);
+        // one slow moment in the database (a 15 s timeout) used to end the whole run quietly at 10:23 on 4 December:
+        // now it waits a little and tries again, and only gives up (and says so) after several failures in a row
+        let list;
+        try {
+          const left = r.what === 'channels' ? [] : await nextGroups(200);
+          list = left.length ? left : r.what === 'groups' ? [] : await nextChannels(200);
+          errors = 0;
+        } catch (e) {
+          console.warn('[groupmsg] next', e.message);
+          if (++errors >= 8) {
+            r.stopped = true; await save('gmsg_run', r).catch(() => {});
+            if (opts.tell) { await opts.tell(`📣 Group message paused after ${fmt(r.sent)}: the database kept failing (${e.message}). /groupmsg go carries on.`); }
+            break;
+          }
+          await sleep(15000 * errors); continue;
+        }
         if (!list.length) { break; }
         r.phase = list[0].kind === 'g' ? 'groups' : 'channels';
         while (list.length && !r.stopped) {
@@ -196,7 +213,7 @@ function create(opts) {
     if (word === 'go') {
       if (running) { await say('Already sending. /groupmsg to see how far, /groupmsg stop to stop.'); return true; }
       const what = /channels/i.test(a) ? 'channels' : /groups/i.test(a) ? 'groups' : 'all';
-      if (run && run.stopped && !run.done && !/again/i.test(a)) {
+      if (run && !run.done && !/again/i.test(a)) { // stopped, or fell over: carry on, nobody twice
         run.stopped = false; await save('gmsg_run', run);
         await say(`Carrying on: ${fmt(run.sent)} sent before the stop.`);
       } else {
