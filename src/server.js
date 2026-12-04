@@ -856,6 +856,8 @@ route('POST', '/api/trees/:code/answer', async (req, m) => {
       rows.push(meRow);
     }
     out.result = { score: meRow.score, rank: meRow.rank, total: rows.length };
+    // the third friend: the owner is shown their tree as a channel post, one tap from posting it (src/channels.js)
+    if (rows.length === 3) { Channels.nudge(t); }
     log(me, 'play_finish', t.code, { owner: t.owner_name, score: meRow.score, rank: meRow.rank, of: rows.length });
     notifyOwner(r.rows[0].id).catch((e) => console.warn('[notify]', e.message));
     Channels.playFinished(t.id);

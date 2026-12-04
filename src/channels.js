@@ -60,6 +60,16 @@ const POST = {
 };
 
 const fmt = (n) => Math.round(Number(n) || 0).toLocaleString('en-US');
+
+// the nudge to the owner when their tree's third friend finishes (the picture above it is their own channel post)
+const NUDGE = {
+  uz: { btn: '📢 kanalimga joylash',
+    text: (n, ch, pl) => `👆 kanalingda shunaqa chiqadi\n\n🔥 archangni ${n} kishi o'ynab bo'ldi! endi kanalingga joyla: obunachilaring ham o'ynaydi, kim seni eng yaxshi bilsa, postda tepaga chiqadi. post o'zi yangilanib turadi ;)\n\n📢 hozir ${ch} ta kanalda archa bor, ularda ${pl} kishi o'ynadi\n\npastdagi tugmani bos, kanalingni tanla, qolganini o'zim qilaman` },
+  ru: { btn: '📢 разместить в канале',
+    text: (n, ch, pl) => `👆 так будет выглядеть в твоём канале\n\n🔥 твою ёлку уже прошли ${n} человека! теперь размести её в канале: подписчики тоже сыграют, кто знает тебя лучше всех, будет на верхушке поста. пост обновляется сам ;)\n\n📢 ёлки уже в ${ch} каналах, там сыграли ${pl} человек\n\nжми кнопку ниже, выбери канал, остальное сделаю сам` },
+  en: { btn: '📢 post to my channel',
+    text: (n, ch, pl) => `👆 this is how it looks in your channel\n\n🔥 ${n} people already played your tree! now post it in your channel: your subscribers play too, whoever knows you best sits at the top of the post. it updates itself ;)\n\n📢 trees are already in ${ch} channels, ${pl} people played them\n\ntap the button below, pick your channel, i'll do the rest` }
+};
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 const short = (s, n) => { const a = [...String(s || '').replace(/[\u0000-\u001f]/g, '').trim()]; return a.length > n ? a.slice(0, n - 1).join('') + '…' : a.join(''); };
 const MEDALS = ['🥇', '🥈', '🥉'];
@@ -77,7 +87,7 @@ function create(opts) {
   const byChat = new Map();     // telegram chat id → channel id
   const posts = new Map();      // post id → { id, cid, chat, msg, tree, code, lang, photo, name, last, dirty, at, fails }
   const byTree = new Map();     // tree id → Set of post ids
-  const intents = new Map();    // user id → time they tapped "post to my channel" in the app (post at once when the bot lands)
+  const intents = new Map();    // user id → { until, src }: they tapped "post to my channel" (app) or got the nudge: post at once when the bot lands
   const arrivals = new Map();   // user id → { cid, at }: came in through a channel post (counted when they make a tree)
   const asked = new Map();      // "user|chat" → time we last wrote to them about it (Telegram sends two updates per rights change)
   const posting = new Set();    // channel ids with a post on its way
@@ -117,6 +127,7 @@ function create(opts) {
         photo: r.photo, name: r.owner_name, last: r.last_text || '', dirty: false, at: Date.parse(r.at), fails: 0 });
     }
     console.log(`[channels] ${chans.size} channels, ${posts.size} live posts`);
+    if (opts.nudges !== false) { startNudges(); }
   }
 
   // ── the post ──
@@ -218,7 +229,7 @@ function create(opts) {
   }
   function tick() {
     const t = now();
-    for (const [k, v] of intents) { if (t - v > 20 * 60000) { intents.delete(k); } }
+    for (const [k, v] of intents) { if (t > v.until) { intents.delete(k); } }
     for (const [k, v] of arrivals) { if (t - v.at > 24 * 3600000) { arrivals.delete(k); } }
     for (const [k, v] of asked) { if (t - v > 10 * 60000) { asked.delete(k); } }
     return Promise.all([refresh().catch((e) => console.warn('[channels] refresh', e.message)), flush().catch((e) => console.warn('[channels] flush', e.message))]);
@@ -270,10 +281,11 @@ function create(opts) {
     }
     const tree = await ownTree(uid);
     // straight from the app's "post to my channel": post at once, no second question
-    if (tree && intents.has(uid)) {
+    const it = intents.get(uid);
+    if (tree && it && it.until > now()) {
       intents.delete(uid);
       const r = await postTree(c.id, tree, uid);
-      if (r.ok) { await tellPosted(uid, lang, c, r.post); return true; }
+      if (r.ok) { if (it.src === 'nudge') { stat('ch_nudge_post'); } await tellPosted(uid, lang, c, r.post); return true; }
     }
     if (now() - (asked.get(key) || 0) < 120000) { return true; }
     asked.set(key, now());
@@ -334,7 +346,7 @@ function create(opts) {
     return { channels: list, add: addLink() };
   }
   /** The app is about to open Telegram's channel picker: when the bot lands in a channel within 20 minutes, post at once. */
-  function intent(uid) { intents.set(uid, now()); stat('ch_intent'); return { ok: true, add: addLink() }; }
+  function intent(uid) { intents.set(uid, { until: now() + 20 * 60000, src: 'app' }); stat('ch_intent'); return { ok: true, add: addLink() }; }
   /** "post" next to one of their channels in the app. */
   async function postFromApp(uid, cid) {
     const c = chans.get(Number(cid));
@@ -400,9 +412,55 @@ function create(opts) {
 
   function health() { const h = { channels: [...chans.values()].filter((c) => !c.gone_at).length, posts: posts.size, edits: m.edits, posted: m.posts }; m.edits = 0; m.posts = 0; return h; }
 
-  const hasIntent = (uid) => intents.has(uid);
+  const hasIntent = (uid) => { const it = intents.get(uid); return !!(it && it.until > now()); };
 
-  return { load, tick, hasIntent, onBotMember, onCallback, mine, intent, postFromApp, parse, arrive, playStarted, playFinished, treeMade, command, health,
+  // ── the nudge: when a tree's third friend finishes, the owner sees their own channel post (their name on the picture)
+  // and one button that opens Telegram's channel picker. Once per owner, ever. Adding the bot within 3 hours posts at
+  // once, with no second question. Two a second at most; when many trees fill at once, the rest are skipped, not queued
+  // for hours.
+  const nudgeQ = [];
+  let nudgeTimer = null;
+  function nudge(tree) {
+    const uid = Number(tree && tree.owner_id);
+    if (!uid || uid < 0 || nudgeQ.length >= 2000 || nudgeQ.some((x) => x.uid === uid)) { return; }
+    nudgeQ.push({ uid, tree });
+  }
+  async function nudgeOne(x) {
+    const uid = x.uid, tree = x.tree;
+    // already one of ours: the bot is in a channel they added, or they posted
+    if ([...chans.values()].some((c) => Number(c.added_by) === uid && !c.gone_at)) { return; }
+    const fresh = await q('INSERT INTO ch_nudges (user_id) VALUES ($1) ON CONFLICT DO NOTHING RETURNING user_id', [uid]);
+    if (!fresh.rowCount) { return; }
+    const u = (await q('SELECT lang, can_notify FROM users WHERE id=$1', [uid])).rows[0];
+    if (!u || !u.can_notify) { return; }
+    const lang = L(tree.lang || u.lang), t = NUDGE[lang];
+    const live = [...chans.values()].filter((c) => !c.gone_at), played = live.reduce((a, c) => a + Number(c.plays || 0), 0);
+    const caption = t.text(3, fmt(live.length), fmt(played));
+    const kb = { inline_keyboard: [[{ text: t.btn, url: addLink() }]] };
+    let r = null;
+    if (draw) {
+      const jpg = await draw({ name: tree.owner_name, lang }).catch(() => null);
+      if (jpg) { r = await tg.sendPhotoTo(uid, jpg, { caption, parse_mode: 'HTML', reply_markup: kb }); }
+    }
+    if (!r || !r.ok) {
+      if (r && /blocked|deactivated|chat not found|can't initiate/i.test(r.description || '')) { return; }
+      r = await tg.call('sendMessage', { chat_id: uid, text: caption.replace(/^👆[^\n]*\n\n/, ''), parse_mode: 'HTML', reply_markup: kb });
+    }
+    if (r && r.ok) { intents.set(uid, { until: now() + 3 * 3600000, src: 'nudge' }); stat('ch_nudge'); }
+  }
+  function startNudges() {
+    if (nudgeTimer) { return; }
+    let busyN = false;
+    nudgeTimer = setInterval(() => {
+      if (busyN || !nudgeQ.length) { return; }
+      busyN = true;
+      const x = nudgeQ.shift();
+      nudgeOne(x).catch((e) => console.warn('[channels] nudge', e.message)).finally(() => { busyN = false; });
+    }, opts.nudgeMs || 500);
+    if (nudgeTimer.unref) { nudgeTimer.unref(); }
+  }
+
+  return { load, tick, hasIntent, nudge, nudgeOne, startNudges, onBotMember, onCallback, mine, intent, postFromApp, parse, arrive, playStarted, playFinished, treeMade, command, health,
     caption, _state: () => ({ chans, posts, byTree, intents, arrivals, counts }) };
 }
 

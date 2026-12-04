@@ -325,6 +325,10 @@ body.web-admin .adm { max-width: 1100px; margin: 0 auto; }
 /* ── tabriknoma maker ── */
 .btn.ghost-card { margin-top: 12px; background: #fff; color: var(--ink); border: 2px solid #ecdcbc; box-shadow: 0 4px 0 #ecdcbc; }
 .btn.ghost-card:active { box-shadow: 0 1px 0 #ecdcbc; }
+/* "post to my channel" once three friends played: a soft golden glow, so the next step is obvious */
+.btn.ghost-card.glow { border-color: #ffc93c; animation: chglow 2.2s ease-in-out infinite; }
+@keyframes chglow { 0%, 100% { box-shadow: 0 4px 0 #ecdcbc, 0 0 0 0 rgba(255,201,60,.0); } 50% { box-shadow: 0 4px 0 #ecdcbc, 0 0 0 7px rgba(255,201,60,.35); } }
+@media (prefers-reduced-motion: reduce) { .btn.ghost-card.glow { animation: none; } }
 body.cm-open { overflow: hidden; }
 .cardmk { position: fixed; inset: 0; z-index: 60; background: var(--cream, #fff7e8); overflow-y: auto; -webkit-overflow-scrolling: touch;
   opacity: 0; transform: translateY(16px); transition: opacity .2s, transform .2s; padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
