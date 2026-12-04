@@ -35,8 +35,9 @@ function world() {
   await w.tap(OWNER, 'nl:box');
   let m = w.last(OWNER);
   assert(/Qutingda: <b>0<\/b>/.test(m.body.text) && /27 kun 7 soat/.test(m.body.text), m.body.text);
-  assert(/start%3Dny8001/.test(m.body.reply_markup.inline_keyboard[0][0].url));
-  ok('the 4th /start button shows your box: 0 letters, 27 days 7 hours to go, your link to share');
+  assert(/letters=1/.test(m.body.reply_markup.inline_keyboard[0][0].web_app.url), 'opens the box in the app');
+  assert(/start%3Dny8001/.test(m.body.reply_markup.inline_keyboard[1][0].url), 'and shares the link');
+  ok('the 4th /start button shows your box: 0 letters, 27 days 7 hours to go, a button into the app and one to share');
 
   // a friend opens the link and writes (in Russian)
   await w.L.startWrite(FRIEND, { id: FRIEND }, OWNER, 'ru');

@@ -67,9 +67,24 @@
           '<button class="btn" id="lshare">' + t('nl.share') + '</button><div style="height:12px"></div>' +
           '<button class="btn ghost-card" id="lself" style="margin-top:0">' + t('nl.writeSelf') + '</button></div>';
         if (!b.open) { countdown(Date.parse(b.at), s.querySelector('#lcd')); }
-        s.querySelector('#lshare').onclick = function () { x.S.tap(); x.haptic(); share(b.link, t('nl.shareText')); };
+        s.querySelector('#lshare').onclick = function () { x.S.tap(); x.haptic(); shareBox(b, this); };
         s.querySelector('#lself').onclick = function () { x.S.tap(); m.close(); compose('me', null, function () { letterBox(opts); }); };
       }).catch(function () { x.toast(t('error')); m.close(); });
+    }
+
+    /** Share my box: Telegram's own share sheet with the picture of the box and a "write me a letter" button. */
+    function shareBox(b, btn) {
+      if (!x.tg || !x.tg.shareMessage) { return share(b.link, t('nl.shareText')); }
+      if (btn) { btn.disabled = true; }
+      x.http('POST', '/api/share', { box: true, lang: I18N.get() }, 1).then(function (r) { x.tg.shareMessage(r.id); })
+        .catch(function () { share(b.link, t('nl.shareText')); })
+        .then(function () { if (btn) { btn.disabled = false; } });
+    }
+    /** Opened from a shared box (startapp=ny<id>): straight to writing that person a letter. */
+    function writeTo(id) {
+      var me = x.me();
+      if (me && me.user && Number(me.user.id) === Number(id)) { return letterBox(); }
+      x.http('GET', '/api/letters/to/' + id).then(function (u) { compose('u' + id, u.name); }).catch(function () { x.toast(t('error')); });
     }
 
     // ── 2 · writing one: a sheet of paper, sealed with a tap ──
@@ -165,6 +180,6 @@
       };
     }
 
-    return { mailbox: mailbox, letterBox: letterBox, compose: compose, friendCard: friendCard, friendBind: friendBind, nyNight: nyNight, wrapCard: wrapCard, wrapTeaser: wrapTeaser };
+    return { writeTo: writeTo, shareBox: shareBox, mailbox: mailbox, letterBox: letterBox, compose: compose, friendCard: friendCard, friendBind: friendBind, nyNight: nyNight, wrapCard: wrapCard, wrapTeaser: wrapTeaser };
   };
 })(window);

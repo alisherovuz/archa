@@ -1799,6 +1799,9 @@
     if (fromGame) { param = null; }
     // the buttons under a tree posted in a channel: "<code>_k<n>" (play) and "ch_<n>" (make your own). The game is
     // counted for that channel, and the player shows in that post's top 10
+    // a shared New Year letter box: "ny<id>" writes that person a letter, "nlbox" opens your own box (public/moments.js)
+    var nlParam = param && /^(ny\d{3,15}|nlbox)$/.test(param) ? param : null;
+    if (nlParam) { param = null; }
     var chm = param && /^(?:([A-Za-z0-9]{4,12})_k|ch_)(\d{1,9})$/.exec(param);
     if (chm) { chFrom = { code: chm[1] || null, cid: Number(chm[2]) }; param = chFrom.code; }
     // report errors with enough context to find them: where the person was, which file and line, which Telegram app
@@ -1824,7 +1827,8 @@
     // ?pay=card|tree|pro: the checkout (from the bot's buttons), ?pay=skin: the owner's tree styles
     var payParam = new URLSearchParams(location.search).get('pay');
     function payOpen() {
-      if (new URLSearchParams(location.search).get('letters') && Mo && tg) { setTimeout(function () { Mo.letterBox(); }, 900); }
+      if ((new URLSearchParams(location.search).get('letters') || nlParam === 'nlbox') && Mo && tg) { setTimeout(function () { Mo.letterBox(); }, 900); }
+      if (nlParam && nlParam !== 'nlbox' && Mo && tg) { var nlTo = nlParam.slice(2); setTimeout(function () { Mo.writeTo(nlTo); }, 900); }
       if (!Pay || !tg || !/^(card|tree|pro|skin)$/.test(payParam || '')) { return; }
       var what = payParam; payParam = null;
       setTimeout(function () {

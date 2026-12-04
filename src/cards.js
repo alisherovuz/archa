@@ -51,4 +51,12 @@ async function chanJpeg(st) {
   return c.encode('jpeg', 88);
 }
 
-module.exports = { cardJpeg, pickerJpeg, fontsJpeg, chanJpeg, Art };
+/** The picture of a shared New Year letter box (src/boxcard.js), 1080×1350 JPEG. */
+async function boxJpeg(st) {
+  const B = require('./boxcard');
+  const c = createCanvas(B.W, B.H);
+  B.draw(c.getContext('2d'), st);
+  return c.encode('jpeg', 88);
+}
+
+module.exports = { cardJpeg, pickerJpeg, fontsJpeg, chanJpeg, boxJpeg, Art };
