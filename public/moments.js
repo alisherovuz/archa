@@ -50,6 +50,19 @@
     }
 
     // ── 1 · your box ──
+    /** One sealed letter. With clues (src/letters.js peekOf): the writer's first letter, emojis and the words open so far,
+     *  every other word a smudge of ink as long as the word, so it is almost readable and never quite. */
+    function envelope(l, i) {
+      if (!l.peek) { return '<div class="env"><span class="seal">🔒</span><b>' + (l.self ? t('nl.self') : t('nl.sealed')) + '</b><small>' + ago(l.at) + '</small></div>'; }
+      var p = l.peek, k = i % 4;
+      var ink = p.t.map(function (w) {
+        if (typeof w === 'number') { return '<i style="width:' + (0.5 + w * 0.5).toFixed(1) + 'em"></i>'; }
+        return /[A-Za-z\u00C0-\u024F\u0400-\u04FF]/.test(w) ? '<em>' + esc(w) + '</em>' : '<u>' + esc(w) + '</u>';
+      }).join(' ') + (p.more ? ' …' : '');
+      return '<button class="env peek c' + k + (p.t.length > 30 ? ' long' : '') + '" style="--r:' + [-1.2, 0.8, -0.5, 1.1][k] + 'deg"><span class="seal">💌</span><span class="pk">' +
+        '<span class="pk-top"><b>' + esc(l.who) + '</b><small>' + ago(l.at) + '</small></span><span class="ink">' + ink + '</span>' +
+        '<span class="pk-foot">' + t(p.open < p.max ? 'nl.peekNext' : 'nl.peekMax') + '</span></span></button>';
+    }
     function letterBox(opts) {
       opts = opts || {};
       var m = sheet('<div class="lbox"><div class="pay-load">⏳</div></div>', 'lmodal');
@@ -61,12 +74,12 @@
           '<div class="lbox"><div class="lb-art">' + MAIL + (b.n ? '<b class="n">' + b.n + '</b>' : '') + '</div>' +
           '<h2>' + t(b.open ? 'nl.opened' : 'nl.title') + '</h2><p class="sub">' + t(b.open ? 'nl.emptyOpen' : 'nl.sub') + '</p>' +
           (b.open ? '' : '<div class="cdown" id="lcd"></div>') +
-          (b.n ? '<div class="envs">' + b.list.slice().reverse().slice(0, 30).map(function (l) {
-            return '<div class="env"><span class="seal">🔒</span><b>' + (l.self ? t('nl.self') : t('nl.sealed')) + '</b><small>' + ago(l.at) + '</small></div>';
-          }).join('') + '</div>' : '<p class="lb-empty">' + t('nl.empty') + '</p>') +
+          (b.n ? (b.list.some(function (l) { return l.peek; }) ? '<p class="pk-rule">' + t('nl.peekRule') + '</p>' : '') +
+            '<div class="envs">' + b.list.slice().reverse().slice(0, 30).map(envelope).join('') + '</div>' : '<p class="lb-empty">' + t('nl.empty') + '</p>') +
           '<button class="btn" id="lshare">' + t('nl.share') + '</button><div style="height:12px"></div>' +
           '<button class="btn ghost-card" id="lself" style="margin-top:0">' + t('nl.writeSelf') + '</button></div>';
         if (!b.open) { countdown(Date.parse(b.at), s.querySelector('#lcd')); }
+        [].forEach.call(s.querySelectorAll('.env.peek.long'), function (e) { e.onclick = function () { x.S.tap(); e.classList.toggle('big'); }; });
         s.querySelector('#lshare').onclick = function () { x.S.tap(); x.haptic(); shareBox(b, this); };
         s.querySelector('#lself').onclick = function () { x.S.tap(); m.close(); compose('me', null, function () { letterBox(opts); }); };
       }).catch(function () { x.toast(t('error')); m.close(); });
@@ -94,6 +107,7 @@
         '<div class="paper"><div class="stamp">🎄</div><div class="to">' + (self ? t('nl.toSelf') : t('nl.to', { n: esc(name), d: esc(dat(name)) })) + '</div>' +
         '<textarea class="ptxt" maxlength="500" placeholder="' + esc(t(self ? 'nl.phSelf' : 'nl.ph')) + '"></textarea>' +
         '<div class="sig">✍️ ' + esc(self ? t('nl.me') : (x.me().user.name || '')) + '</div></div>' +
+        (self ? '' : '<label class="peek-opt"><input type="checkbox" id="lpeek" checked><span>' + t('nl.peekOpt') + '</span></label>') +
         '<p class="lock-note"><span>' + (self ? t('nl.noteSelf') : t('nl.note', { n: esc(name) })) + '</span> · <span class="lcnt">0/500</span></p>' +
         '<button class="btn seal" id="lseal">' + t('nl.seal') + '</button>', 'lmodal compose');
       var ta = m.querySelector('.ptxt'), cnt = m.querySelector('.lcnt'), btn = m.querySelector('#lseal');
@@ -103,7 +117,8 @@
         var text = ta.value.trim();
         if (!text) { ta.focus(); ta.classList.add('shake'); setTimeout(function () { ta.classList.remove('shake'); }, 500); return; }
         btn.disabled = true; x.S.tap();
-        x.http('POST', '/api/letters', { to: to, text: text }, 1).then(function () {
+        var pk = m.querySelector('#lpeek');
+        x.http('POST', '/api/letters', { to: to, text: text, peek: pk ? pk.checked : false }, 1).then(function () {
           // the paper folds into an envelope and flies off
           x.haptic('ok'); if (x.S.bell) { x.S.bell(8); }
           m.querySelector('.sheet').classList.add('sealed');
