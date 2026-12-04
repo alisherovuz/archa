@@ -98,6 +98,13 @@ const deepLink = (code) => `https://t.me/${BOT_USERNAME}/${APP_SHORT_NAME}` + (c
 const clean = (s, max) => String(s || '').replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, max);
 
 // ── helpers ──────────────────────────────────────────────────────────────────
+/** Keeps a memory cache under `max` by dropping its oldest tenth. Wiping a full cache at once (as before) made every
+ *  active person reload at the same moment: a burst of database work every time one filled up at peak. */
+function trim(map, max) {
+  if (map.size <= max) { return; }
+  let n = Math.ceil(max / 10);
+  for (const k of map.keys()) { map.delete(k); if (--n <= 0) { break; } }
+}
 class HttpError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
 
 function send(res, status, body, headers = {}) {
@@ -105,7 +112,9 @@ function send(res, status, body, headers = {}) {
   const h = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers };
   // big answers (a tree with its leaderboard) go compressed: a fraction of the bytes on mobile data
   // compression runs on a worker thread (gzipSync blocked every other request while it worked)
-  if (res.gzipOk && data.length > 1400) {
+  // only answers over 4 KB: a tree with its board is about 1.5 KB, and compressing every one of those cost more on the
+  // server than the few hundred bytes it saved on the phone
+  if (res.gzipOk && data.length > 4096) {
     return zlib.gzip(data, { level: 4 }, (err, z) => {
       if (!err) { h['content-encoding'] = 'gzip'; h.vary = 'accept-encoding'; }
       if (res.headersSent) { return; }
@@ -182,7 +191,7 @@ async function webUser(req) {
     const r = (await q('SELECT first_name, lang FROM users WHERE id=$1', [id])).rows[0];
     if (!r) { return null; }
     u = { name: r.first_name, lang: r.lang };
-    if (webNames.size > 50000) { webNames.clear(); }
+    trim(webNames, 50000);
     webNames.set(id, u);
   }
   const seen = seenAt.get(id);
@@ -215,7 +224,7 @@ async function auth(req) {
              ON CONFLICT (id) DO UPDATE SET first_name=EXCLUDED.first_name, username=EXCLUDED.username, last_seen=now()
              RETURNING (xmax = 0) AS fresh`, [user.id, name, user.username || null, lang]);
     if (up.rows[0] && up.rows[0].fresh) { userAdds.users++; M2.hit(user.id); }
-    if (seenAt.size > 100000) { seenAt.clear(); }
+    trim(seenAt, 100000);
     seenAt.set(user.id, { at: Date.now(), sig });
   }
   return { id: Number(user.id), name, lang, username: user.username || null, premium: !!user.is_premium, start: v ? v.startParam : null };
@@ -320,7 +329,7 @@ async function getTree(code) {
   let r;
   try { r = await treeLoading.get(code); } catch (e) { if (c) { return c.row; } throw e; }
   if (!r.rows[0]) { treeCache.delete(code); throw new HttpError(404, 'tree not found'); }
-  if (treeCache.size > 20000) { treeCache.clear(); }
+  trim(treeCache, 20000);
   treeCache.set(code, { row: r.rows[0], at: Date.now() });
   return r.rows[0];
 }
@@ -339,8 +348,8 @@ async function board(treeId) {
   if (!boardLoading.has(k)) { boardLoading.set(k, boardFresh(treeId).finally(() => boardLoading.delete(k))); }
   let rows;
   try { rows = await boardLoading.get(k); } catch (e) { const old = c || boardStale.get(k); if (old) { return old.rows; } throw e; }
-  if (boardCache.size > 20000) { boardCache.clear(); }
-  if (boardStale.size > 20000) { boardStale.clear(); }
+  trim(boardCache, 20000);
+  trim(boardStale, 20000);
   boardCache.set(k, { rows, at: Date.now() }); boardStale.set(k, { rows });
   return rows;
 }
@@ -350,14 +359,24 @@ async function boardFresh(treeId) {
   return r.rows.map((p, i) => ({ ...p, rank: i + 1 }));
 }
 
+// a tree's owner, read for every finished game's note to them: kept two minutes (about 900 reads a minute at peak)
+const ownerCache = new Map(); // treeId → { row, at }
 async function ownerFor(treeId) {
-  return (await q(`SELECT t.code, t.owner_id, u.lang, u.can_notify FROM trees t JOIN users u ON u.id=t.owner_id WHERE t.id=$1 AND t.deleted_at IS NULL`, [treeId])).rows[0];
+  const k = String(treeId), c = ownerCache.get(k);
+  if (c && Date.now() - c.at < 120000) { return c.row; }
+  const row = (await q(`SELECT t.code, t.owner_id, u.lang, u.can_notify FROM trees t JOIN users u ON u.id=t.owner_id WHERE t.id=$1 AND t.deleted_at IS NULL`, [treeId])).rows[0];
+  trim(ownerCache, 20000);
+  ownerCache.set(k, { row, at: Date.now() });
+  return row;
 }
 /** A message to one person. If they blocked the bot or deleted their account, stop messaging them (pressing Start
  *  again switches it back on): every such send failed and still counted against Telegram's limits. */
 async function sendUser(body) {
   const r = await tg.call('sendMessage', body);
-  if (!r.ok && r.error_code === 403 && Number(body.chat_id) > 0) { q('UPDATE users SET can_notify=FALSE WHERE id=$1', [body.chat_id]).catch(() => {}); }
+  if (!r.ok && r.error_code === 403 && Number(body.chat_id) > 0) {
+    q('UPDATE users SET can_notify=FALSE WHERE id=$1', [body.chat_id]).catch(() => {});
+    for (const [k, v] of ownerCache) { if (v.row && Number(v.row.owner_id) === Number(body.chat_id)) { ownerCache.delete(k); } }
+  }
   return r;
 }
 function sendOwner(t, text, parseMode) {
@@ -481,7 +500,8 @@ function buildLanding(st) {
   const f = (n) => (n ? Number(n).toLocaleString('en-US') : '—');
   const html = LANDING_SRC.replace('__USERS__', f(st.users)).replace('__INSTA__', f(st.insta))
     .replace('__RATE__', pubPace ? pubPace.join(',') : '').replace('__M__', millionOn() ? 'on' : '').replace('__MAT__', millionAt() || '').replace('__MN__', String(MILLION_N)).replace('__MJS__', MJS_PATH).replace('__BJS__', BJS_PATH);
-  landingLive = assets.entry(Buffer.from(html), 'text/html; charset=utf-8', 'no-cache');
+  // rebuilt every minute: brotli at its top setting took ~35 ms of the core each time, a lighter one is a few ms
+  landingLive = assets.entry(Buffer.from(html), 'text/html; charset=utf-8', 'no-cache', 5);
 }
 // the pace of new players per second [everyone, from Instagram], measured between two counts. The landing page gets it
 // with the numbers and ticks at it from its first second (it used to stand still for a minute, measuring the pace itself).
@@ -612,16 +632,15 @@ route('POST', '/api/me', async (req) => {
   // "<code>_k<n>" / "ch_<n>": the buttons under a tree posted in a channel (src/channels.js)
   const chp = Channels.parse(raw);
   const start = chp ? chp.code : /^(ny\d+|nlbox)$/.test(raw) ? null : /^[A-Za-z0-9]{4,12}$/.test(raw) ? raw : null;
-  const [u, t] = await Promise.all([
-    // a plain read on every app open; the write only happens once, for someone without a source yet
-    q(`SELECT (created_at > now() - interval '10 seconds') AS fresh, created_at, can_notify, lang, lang_set, source IS NULL AS nosrc,
-       ${Regions.ready() ? 'region' : 'NULL::smallint AS region'} FROM users WHERE id=$1`, [me.id]).then((r) => {
-      const row = r.rows[0];
-      if (row && row.nosrc) { q('UPDATE users SET source=$2 WHERE id=$1 AND source IS NULL', [me.id, chp ? 'k' + chp.cid : start || 'direct']).catch(() => {}); }
-      return row;
-    }),
-    q('SELECT code FROM trees WHERE owner_id=$1 AND deleted_at IS NULL ORDER BY id DESC LIMIT 1', [me.id]).then((r) => r.rows[0])
-  ]);
+  // the person and their own tree in one read (it was two round trips on every app open)
+  const u = await q(`SELECT (created_at > now() - interval '10 seconds') AS fresh, created_at, can_notify, lang, lang_set, source IS NULL AS nosrc,
+       ${Regions.ready() ? 'region' : 'NULL::smallint AS region'},
+       (SELECT code FROM trees WHERE owner_id=$1 AND deleted_at IS NULL ORDER BY id DESC LIMIT 1) AS tree_code FROM users WHERE id=$1`, [me.id]).then((r) => {
+    const row = r.rows[0];
+    if (row && row.nosrc) { q('UPDATE users SET source=$2 WHERE id=$1 AND source IS NULL', [me.id, chp ? 'k' + chp.cid : start || 'direct']).catch(() => {}); }
+    return row;
+  });
+  const t = u && u.tree_code ? { code: u.tree_code } : null;
   // only first visits are logged; plain re-opens were the biggest share of database writes
   // web visitors: which browser they came through (Instagram's own on iPhone/Android, Safari, Chrome...)
   if (chp && !me.web) { Channels.arrive(me.id, chp.cid, !!(u && u.fresh)); }
@@ -814,7 +833,7 @@ const webStarts = new Map(); // tree|ip|browser → times a new web player start
 const qorders = new Map();
 const QO_TTL = 30 * 60000;
 function rememberOrder(treeId, userId, order) {
-  if (qorders.size > 200000) { qorders.clear(); }
+  trim(qorders, 200000);
   qorders.set(treeId + '|' + userId, { o: order, at: Date.now() });
 }
 route('POST', '/api/trees/:code/start', async (req, m) => {
@@ -837,7 +856,7 @@ route('POST', '/api/trees/:code/start', async (req, m) => {
     if (!has) {
       if (list.length >= 6) { throw new HttpError(429, 'too many players from this device'); }
       list.push(Date.now()); webStarts.set(k, list);
-      if (webStarts.size > 100000) { webStarts.clear(); }
+      trim(webStarts, 100000);
     }
   }
   // every friend gets the questions in their own order, so "press the 2nd button on question 3" can't be passed around
@@ -983,6 +1002,7 @@ route('DELETE', '/api/trees/:code', async (req, m) => {
   const t = await getTree(m.code);
   if (Number(t.owner_id) !== me.id) { throw new HttpError(403, 'not yours'); }
   await q('UPDATE trees SET deleted_at=now() WHERE id=$1', [t.id]);
+  ownerCache.delete(String(t.id));
   treeCache.delete(t.code); dropBoard(t.id);
   log(me, 'tree_delete', t.code);
   return { ok: true };
