@@ -161,6 +161,13 @@ ALTER TABLE qb_groups ADD COLUMN IF NOT EXISTS gone_at TIMESTAMPTZ;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS region SMALLINT;
 CREATE TABLE IF NOT EXISTS region_lights (region SMALLINT PRIMARY KEY, n BIGINT NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS gmsg_sends (run INT NOT NULL, chat_id BIGINT NOT NULL, ok BOOLEAN NOT NULL, error TEXT, at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (run, chat_id));
+-- paying by card (src/pay.js): a receipt each, what people own, and the style picked for their tree
+CREATE TABLE IF NOT EXISTS pay_orders (id SERIAL PRIMARY KEY, user_id BIGINT NOT NULL, item TEXT NOT NULL, amount INT NOT NULL, status TEXT NOT NULL DEFAULT 'wait', hash TEXT, photo TEXT, msgs JSONB, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), decided_at TIMESTAMPTZ, decided_by BIGINT);
+CREATE INDEX IF NOT EXISTS pay_orders_user ON pay_orders (user_id);
+CREATE INDEX IF NOT EXISTS pay_orders_wait ON pay_orders (status) WHERE status = 'wait';
+CREATE INDEX IF NOT EXISTS pay_orders_hash ON pay_orders (hash);
+CREATE TABLE IF NOT EXISTS pay_owned (user_id BIGINT NOT NULL, item TEXT NOT NULL, via TEXT NOT NULL, at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (user_id, item));
+CREATE TABLE IF NOT EXISTS tree_skins (user_id BIGINT PRIMARY KEY, skin SMALLINT NOT NULL, at TIMESTAMPTZ NOT NULL DEFAULT now());
 `;
 
 /** Runs the schema one statement at a time. Anything already in place is skipped without touching the table

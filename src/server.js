@@ -278,6 +278,8 @@ const Channels = require('./channels').create({ q, tg, stat: (type, n) => bump(t
   deepLink: (p) => deepLink(p), draw: (st) => cardDraw({ kind: 'chan', st }), qbCmd: () => (QB.privateCommand('uz') ? '/qorbobo@' + BOT_USERNAME : null) });
 // Viloyatlar archasi: each tree made and game finished lights one light for the player's region (src/regions.js)
 const Regions = require('./regions').create({ q, stat: (type, n) => bump(type, n) });
+// Paying by card: a receipt screenshot from the app, ✅ / ❌ from the admin in the bot (src/pay.js)
+const Pay = require('./pay').create({ q, tg, adminIds: ADMIN_IDS, appUrl: APP_URL, inviteLink: (id) => inviteLink(id), friends: (id) => cardFriends(id), log: (u, type, tree, data) => log(u, type, tree, data) });
 // one message to every group and channel the bot is in (src/groupmsg.js), sent by an admin with /groupmsg
 const GroupMsg = require('./groupmsg').create({ q, tg, stat: (type, n) => bump(type, n), deepLink: (p) => deepLink(p),
   reached: () => !!M2._state.at, busy: () => QB.liveCount() > 90,
@@ -655,6 +657,24 @@ route('POST', '/api/region', async (req) => {
   try { return await Regions.choose(me.id, Number(b.id)); } catch (e) { throw new HttpError(e.status || 500, e.message); }
 });
 
+// ── paying by card (src/pay.js): the checkout's numbers, a receipt picture, and the tree style ──
+route('GET', '/api/pay', async (req) => {
+  const me = await auth(req);
+  if (me.web) { throw new HttpError(403, 'telegram only'); } // the answer comes from the bot
+  return Pay.state(me.id);
+});
+route('POST', '/api/pay/receipt', async (req) => {
+  const me = await auth(req);
+  if (me.web) { throw new HttpError(403, 'telegram only'); }
+  const b = await readBody(req, 2.4e6);
+  try { return await Pay.receipt(me, b); } catch (e) { throw new HttpError(e.status || 500, e.message); }
+});
+route('POST', '/api/skin', async (req) => {
+  const me = await auth(req);
+  const b = await readBody(req);
+  try { return await Pay.setSkin(me.id, b.skin); } catch (e) { throw new HttpError(e.status || 500, e.message); }
+});
+
 // ── must-join: before making their own tree, a person must be subscribed to a channel the admin picks.
 // Switched on/off from the bot (/join @channel, /join off). If Telegram can't tell us, people are let through.
 let BOT_ID = Number(String(process.env.BOT_TOKEN || '').split(':')[0]) || 0;
@@ -744,7 +764,8 @@ async function treeView(me, code) {
   if (!isOwner && me.id) { log(me, 'tree_view', t.code, { owner: t.owner_name, players: rows.length }); }
   return {
     tree: { code: t.code, short: t.short_code, ownerName: t.owner_name, lang: t.lang, questions: t.questions.map((x) => x.q), mine: isOwner ? t.questions.map((x) => x.a) : undefined,
-      crown: M2.isWho(t.owner_id) || undefined }, // the 2,000,000th player's tree
+      crown: M2.isWho(t.owner_id) || undefined, // the 2,000,000th player's tree
+      skin: Pay.skinOf(t.owner_id) || undefined }, // the style the owner picked (src/pay.js)
     isOwner,
     link: me.web ? `${SHARE_URL}/t/${t.code}` : deepLink(t.code),
     webLink: `${SHARE_URL}/t/${t.code}`,
@@ -1154,7 +1175,7 @@ route('GET', '/api/admin/tree/:code', async (req, m) => {
 
 // a card picture (JPEG drawn by the app) for the share message and Stories
 // actions only the app sees (Stories, copy link, language sheet …)
-const CLIENT_EVENTS = new Set(['card_open_bot', 'card_make', 'card_share', 'card_lock_tg', 'tgp_show', 'tgc_tap_sheet', 'insta_friend', 'igf_show', 'igf_tap', 'igf_done', 'tgc_tap_owner', 'tgc_tap_friend', 'insta_shot', 'insta', 'story', 'copy_link', 'share_sheet', 'error', 'qb_tree', 'morning_open', 'recap_open', 'm2_show', 'm2_live', 'm2_story', 'm2_share', 'm2_make', 'region_open', 'region_share']);
+const CLIENT_EVENTS = new Set(['pay_open', 'pay_card', 'card_open_bot', 'card_make', 'card_share', 'card_lock_tg', 'tgp_show', 'tgc_tap_sheet', 'insta_friend', 'igf_show', 'igf_tap', 'igf_done', 'tgc_tap_owner', 'tgc_tap_friend', 'insta_shot', 'insta', 'story', 'copy_link', 'share_sheet', 'error', 'qb_tree', 'morning_open', 'recap_open', 'm2_show', 'm2_live', 'm2_story', 'm2_share', 'm2_make', 'region_open', 'region_share']);
 route('POST', '/api/event', async (req) => {
   const me = await auth(req);
   const body = await readBody(req);
@@ -1623,11 +1644,13 @@ async function cardFriends(userId) {
   const r = await q(`SELECT count(*)::int AS n FROM card_invites WHERE inviter=$1`, [userId]).catch(() => ({ rows: [{ n: 0 }] }));
   return r.rows[0].n;
 }
-/** Premium designs: open after Art.UNLOCK friends, or bought with Telegram Stars. */
+/** Premium designs: open after Art.UNLOCK friends, or bought (by card now, Telegram Stars before). */
 async function cardPremium(userId) {
-  const paid = (await q('SELECT 1 FROM card_premium WHERE user_id=$1', [userId]).catch(() => ({ rows: [] }))).rows[0];
-  return !!paid || (await cardFriends(userId)) >= Cards.Art.UNLOCK;
+  return Pay.has(userId, 'card').catch(() => false);
 }
+// the button under a locked design: the checkout in the app (card number, receipt), when card payments are on
+const PAYBTN = { uz: (p) => `💳 Hoziroq ochish · ${p} so'm`, ru: (p) => `💳 Открыть сейчас · ${p} сум`, en: (p) => `💳 Unlock now · ${p} so'm` };
+const payBtn = (lang) => ({ text: (PAYBTN[lang] || PAYBTN.uz)(Number(Pay._cfg().prices.card).toLocaleString('en-US').replace(/,/g, ' ')), web_app: { url: `${APP_URL}/?pay=card` } });
 const STAR_PRICE = Number(process.env.CARD_STARS || 30);
 const inviteLink = (userId) => `https://t.me/${BOT_USERNAME}?start=c${userId}`; // friends land straight in the card maker
 function cardAsk(chatId, userId, lang) {
@@ -1744,7 +1767,7 @@ async function cardCallback(cb) {
   if (d === 'cpay') {
     const pf = await flowOf(uid), ptx = ct(pf ? pf.lang : lg);
     if (await cardPremium(uid)) { if (pf && pf.to) { await cardPickDesign(chat, uid, pf, null); } else { await cardAsk(chat, uid, lg); } return true; }
-    await tg.call('sendInvoice', { chat_id: chat, title: ptx.payTitle, description: ptx.payDesc, payload: 'prem:' + uid, currency: 'XTR', prices: [{ label: ptx.payTitle, amount: STAR_PRICE }] });
+    if (Pay.on()) { const pl = pf ? pf.lang : lg; await tg.call('sendMessage', { chat_id: chat, text: ({ uz: '⭐ Premium dizaynlarni ochish uchun bosing 👇', ru: '⭐ Нажмите, чтобы открыть премиум-дизайны 👇', en: '⭐ Tap to unlock the premium designs 👇' })[pl] || '⭐ 👇', reply_markup: { inline_keyboard: [[payBtn(pl)]] } }); }
     log({ id: uid }, 'card_pay_open', null, null);
     return true;
   }
@@ -1761,9 +1784,8 @@ async function cardCallback(cb) {
         const link = inviteLink(uid);
         const share = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(tx.inviteText)}`;
         await tg.call('sendMessage', { chat_id: chat, text: tx.locked(k, Cards.Art.UNLOCK, link), parse_mode: 'HTML', disable_web_page_preview: true, reply_markup: { inline_keyboard: [
-          [{ text: tx.invite, url: share }],
-          [{ text: tx.buy(STAR_PRICE), callback_data: 'cpay' }],
-          [{ text: tx.lockBack, callback_data: 'cb' }]] } });
+          [{ text: tx.invite, url: share }]].concat(Pay.on() ? [[payBtn(f.lang)]] : [], [
+          [{ text: tx.lockBack, callback_data: 'cb' }]]) } });
         return true;
       }
     }
@@ -1783,6 +1805,7 @@ async function cardCallback(cb) {
 
 async function onCallback(cb) {
   if (cb.from && /^kp:/.test(cb.data || '') && await Channels.onCallback(cb).catch((e) => { console.warn('[channels] tap', e.message); return true; })) { return; }
+  if (cb.from && /^po:/.test(cb.data || '') && await Pay.onCallback(cb).catch((e) => { console.warn('[pay] tap', e.message); return true; })) { return; }
   if (cb.from && await cardCallback(cb).catch((e) => { console.warn('[card]', e.message); cardSorry(cb.from.id); return true; })) { return; }
   const st = /^st:(y|n):(-?\d+)$/.exec(cb.data || '');
   if (st && cb.from && ADMIN_IDS.has(String(cb.from.id))) {
@@ -1958,6 +1981,7 @@ async function onUpdate(u) {
   if (isAdmin && msg.chat.type === 'private' && /^\/partner\b/.test(msg.text) && await Partners.command(msg)) { return; }
   const gm = isAdmin && msg.chat.type === 'private' && /^\/groupmsg(?:@\w+)?(?:\s+([\s\S]*))?$/.exec(msg.text);
   if (gm) { await GroupMsg.command(msg, gm[1] || '').catch((e) => console.warn('[groupmsg] cmd', e.message)); return; }
+  if (isAdmin && msg.chat.type === 'private' && /^\/pay(@\w+)?(\s|$)/.test(msg.text)) { await Pay.command(msg).catch((e) => console.warn('[pay] cmd', e.message)); return; }
   if (isAdmin && msg.chat.type === 'private' && /^\/channels\b/.test(msg.text)) { await Channels.command(msg).catch((e) => console.warn('[channels] cmd', e.message)); return; }
   // a partner channel's own admins see their numbers live with /hisobot
   if (msg.chat.type === 'private' && /^\/(hisobot|qabul)\b/.test(msg.text || '') && await Partners.ownerCommand(msg).catch(() => false)) { return; }
@@ -2244,7 +2268,7 @@ async function pollUpdates() {
   for (;;) {
     let j;
     try {
-      const res = await fetch(`https://api.telegram.org/bot${process.env.BOT_TOKEN}/getUpdates`, {
+      const res = await fetch(`${(process.env.TG_API || 'https://api.telegram.org').replace(/\/$/, '')}/bot${process.env.BOT_TOKEN}/getUpdates`, {
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ offset: pollOffset, limit: 100, timeout: 20, allowed_updates: BOT_UPDATES }),
         signal: AbortSignal.timeout(30000)
@@ -2403,6 +2427,7 @@ migrate().then(() => q("SELECT value FROM settings WHERE key='storage_chat'")).t
   Channels.load().catch((e) => console.warn('[channels] load', e.message)).then(() => setInterval(() => Channels.tick().catch(() => {}), 20000));
   Daily.load().catch((e) => console.warn('[daily] load', e.message)).then(() => setInterval(() => Daily.tick().catch((e) => console.warn('[daily]', e.message)), 30000));
   Regions.start();
+  Pay.start().catch((e) => console.warn('[pay]', e.message));
   setInterval(() => backfillShortCodes().catch((e) => console.warn('[codes]', e.message)), 15 * 60000);
   setInterval(() => {
     if (nudgeBusy) { return; } // the last sweep is still sending
