@@ -173,6 +173,8 @@ CREATE TABLE IF NOT EXISTS ny_letters (id SERIAL PRIMARY KEY, to_id BIGINT NOT N
 CREATE INDEX IF NOT EXISTS ny_letters_to ON ny_letters (to_id);
 CREATE INDEX IF NOT EXISTS ny_letters_from ON ny_letters (from_id, created_at);
 CREATE TABLE IF NOT EXISTS ny_drafts (user_id BIGINT PRIMARY KEY, to_id BIGINT NOT NULL, at TIMESTAMPTZ NOT NULL DEFAULT now());
+-- Archa 2026 (the year's recap): who asked to be told when it opens
+CREATE TABLE IF NOT EXISTS wrap_wait (user_id BIGINT PRIMARY KEY, at TIMESTAMPTZ NOT NULL DEFAULT now());
 `;
 
 /** Runs the schema one statement at a time. Anything already in place is skipped without touching the table

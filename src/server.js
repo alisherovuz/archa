@@ -671,6 +671,24 @@ route('POST', '/api/pay/receipt', async (req) => {
   const b = await readBody(req, 2.4e6);
   try { return await Pay.receipt(me, b); } catch (e) { throw new HttpError(e.status || 500, e.message); }
 });
+// ── Yangi yil maktublari in the app (src/letters.js; the same letters as in the bot) ──
+route('GET', '/api/letters', async (req) => {
+  const me = await auth(req);
+  return Letters.box(me.id);
+});
+route('POST', '/api/letters', async (req) => {
+  const me = await auth(req);
+  const b = await readBody(req);
+  const to = b.to === 'me' ? me.id : Number((await getTree(String(b.to || ''))).owner_id);
+  try { return await Letters.write({ id: me.id, first_name: me.name }, to, b.text); } catch (e) { throw new HttpError(e.status || 500, e.code || e.message); }
+});
+// Archa 2026: "tell me when it opens"
+route('POST', '/api/wrap/notify', async (req) => {
+  const me = await auth(req);
+  await q('INSERT INTO wrap_wait (user_id) VALUES ($1) ON CONFLICT DO NOTHING', [me.id]);
+  log(me, 'wrap_wait', null, null);
+  return { ok: true };
+});
 route('POST', '/api/skin', async (req) => {
   const me = await auth(req);
   const b = await readBody(req);
@@ -763,12 +781,13 @@ async function treeView(me, code) {
   const mine = (await q('SELECT answers, score, finished_at, wish, reply, qorder, retried, revealed FROM plays WHERE tree_id=$1 AND user_id=$2', [t.id, me.id])).rows[0];
   const rescored = !!(mine && mine.finished_at && t.edited_at && t.edited_at > mine.finished_at);
   const meRow = rows.find((r) => Number(r.user_id) === me.id);
+  const letters = isOwner ? await Letters.count(me.id).catch(() => 0) : undefined; // the 📬 number on the owner's letter box
   if (!isOwner && me.id) { log(me, 'tree_view', t.code, { owner: t.owner_name, players: rows.length }); }
   return {
     tree: { code: t.code, short: t.short_code, ownerName: t.owner_name, lang: t.lang, questions: t.questions.map((x) => x.q), mine: isOwner ? t.questions.map((x) => x.a) : undefined,
       crown: M2.isWho(t.owner_id) || undefined, // the 2,000,000th player's tree
       skin: Pay.skinOf(t.owner_id) || undefined }, // the style the owner picked (src/pay.js)
-    isOwner,
+    isOwner, letters,
     link: me.web ? `${SHARE_URL}/t/${t.code}` : deepLink(t.code),
     webLink: `${SHARE_URL}/t/${t.code}`,
     you: mine ? { progress: mine.answers.length, answers: mine.answers, score: mine.score, finished: !!mine.finished_at, wish: mine.wish, reply: mine.reply, rank: meRow ? meRow.rank : null, rescored,
@@ -1177,7 +1196,7 @@ route('GET', '/api/admin/tree/:code', async (req, m) => {
 
 // a card picture (JPEG drawn by the app) for the share message and Stories
 // actions only the app sees (Stories, copy link, language sheet …)
-const CLIENT_EVENTS = new Set(['pay_open', 'pay_card', 'card_open_bot', 'card_make', 'card_share', 'card_lock_tg', 'tgp_show', 'tgc_tap_sheet', 'insta_friend', 'igf_show', 'igf_tap', 'igf_done', 'tgc_tap_owner', 'tgc_tap_friend', 'insta_shot', 'insta', 'story', 'copy_link', 'share_sheet', 'error', 'qb_tree', 'morning_open', 'recap_open', 'm2_show', 'm2_live', 'm2_story', 'm2_share', 'm2_make', 'region_open', 'region_share']);
+const CLIENT_EVENTS = new Set(['pay_open', 'pay_card', 'nl_open_box', 'wrap_open', 'style_open', 'card_open_bot', 'card_make', 'card_share', 'card_lock_tg', 'tgp_show', 'tgc_tap_sheet', 'insta_friend', 'igf_show', 'igf_tap', 'igf_done', 'tgc_tap_owner', 'tgc_tap_friend', 'insta_shot', 'insta', 'story', 'copy_link', 'share_sheet', 'error', 'qb_tree', 'morning_open', 'recap_open', 'm2_show', 'm2_live', 'm2_story', 'm2_share', 'm2_make', 'region_open', 'region_share']);
 route('POST', '/api/event', async (req) => {
   const me = await auth(req);
   const body = await readBody(req);

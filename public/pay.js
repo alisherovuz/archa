@@ -224,6 +224,52 @@
       });
     }
 
-    return { open: open, load: load, skinCard: skinCard, skinBind: skinBind, state: function () { return state; } };
+    /** The 🎨 sheet: pick a style and the tree changes right away; a locked one shows its price under the row. */
+    function styleSheet(d, onSet) {
+      var cur = d.tree.skin || 0, pick = cur, closed = false;
+      var m = document.createElement('div'); m.className = 'modal clear stylemodal';
+      m.innerHTML = '<div class="sheet stylesheet"><div class="grip"></div><h2>🎨 ' + t('skin.title') + '</h2><p class="sub">' + t('skin.live') + '</p><div class="st-row">' +
+        Array.apply(null, Array(SKIN_N)).map(function (_, i) {
+          return '<button class="st' + (i === cur ? ' on' : '') + '" data-sk="' + i + '">' + (i ? '<span class="lk">🔒</span>' : '') + swatch(i) + '<span>' + t('skin.n' + i) + '</span></button>';
+        }).join('') + '</div><div class="st-cta" id="stcta" hidden></div></div>';
+      document.body.appendChild(m);
+      x.http('POST', '/api/event', { type: 'style_open' }).catch(function () {});
+      function owned() { return !!(state && state.owned && state.owned.tree); }
+      function locks() { m.classList.toggle('owned', owned()); }
+      function mark(n) { [].forEach.call(m.querySelectorAll('.st'), function (b) { b.classList.toggle('on', Number(b.getAttribute('data-sk')) === n); }); }
+      function close() {
+        if (closed) { return; } closed = true;
+        var tr = x.tree(); if (pick !== cur && tr && tr.skin) { tr.skin(cur); } // only tried on, not theirs
+        m.classList.add('gone'); setTimeout(function () { m.remove(); }, 220);
+      }
+      function apply(n) {
+        return x.http('POST', '/api/skin', { skin: n }).then(function () {
+          cur = n; pick = n; d.tree.skin = n; mark(n); m.querySelector('#stcta').hidden = true;
+          x.haptic('ok'); x.toast(t('skin.set', { n: t('skin.n' + n) })); if (onSet) { onSet(n); }
+        });
+      }
+      m.addEventListener('click', function (e) { if (e.target === m) { close(); } });
+      (state ? Promise.resolve(state) : load()).then(locks).catch(function () {});
+      [].forEach.call(m.querySelectorAll('.st'), function (b) {
+        b.onclick = function () {
+          var n = Number(b.getAttribute('data-sk')); x.S.tap(); x.haptic();
+          pick = n; mark(n);
+          var tr = x.tree(); if (tr && tr.skin) { tr.skin(n); if (n && tr.sparkle) { [[180, 70], [125, 230], [240, 270], [170, 400]].forEach(function (q, k) { setTimeout(function () { tr.sparkle(q[0], q[1]); }, k * 110); }); } }
+          var cta = m.querySelector('#stcta');
+          (state ? Promise.resolve(state) : load()).then(function (s) {
+            locks();
+            if (n === 0 || owned()) { return apply(n); }
+            cta.hidden = false;
+            cta.innerHTML = (s.on ? '<button class="btn paygo" id="stbuy">' + t('skin.unlock', { n: som(s.prices.tree) }) + '</button>' : '') + '<small>' + t('skin.orFriends', { k: s.need.tree }) + '</small>';
+            var bb = cta.querySelector('#stbuy');
+            if (bb) { bb.onclick = function () { x.S.tap(); x.haptic(); open('tree', { preview: true, onClose: function () { if (owned()) { apply(pick).catch(function () {}); locks(); } } }); }; }
+            if (!s.on) { cta.onclick = function () { open('tree'); }; }
+          }).catch(function () { x.toast(t('error')); });
+        };
+      });
+      return { close: close };
+    }
+
+    return { open: open, load: load, skinCard: skinCard, skinBind: skinBind, styleSheet: styleSheet, swatch: swatch, state: function () { return state; } };
   };
 })(window);

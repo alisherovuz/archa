@@ -12,6 +12,8 @@ const PER_DAY = 30;        // letters one person can write in a day
 const DRAFT_MS = 60 * 60000;
 const TELL_AT = new Set([1, 2, 3, 5, 10, 15, 20, 30, 50, 75, 100, 150, 200, 300, 500]); // "a new letter" pings
 
+// Uzbek "to someone": -ga, but -ka after k and -qa after q (Nurbekka, Farruqqa, Malikaga)
+const dat = (n) => { const l = String(n).slice(-1).toLowerCase(); return n + (l === 'k' ? 'ka' : l === 'q' ? 'qa' : 'ga'); };
 const escH = (s) => String(s == null ? '' : s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 
 const TX = {
@@ -21,7 +23,7 @@ const TX = {
     boxOpen: (n) => `🎆 <b>Yangi yil muborak!</b>\n\n📬 Qutingda <b>${n}</b> ta maktub. Ochish vaqti keldi 👇`,
     boxEmpty: '🎆 <b>Yangi yil muborak!</b>\n\nQuting hali bo\'sh. Havolangni yubor, do\'stlaring yozsin 💌',
     share: '📤 Do\'stlarga yuborish', shareText: 'Menga Yangi yil maktubi yoz 💌 1-yanvarda ochaman ;)', self: '✍️ O\'zimga maktub yozish', open: '📬 Ochish',
-    write: (o) => `💌 <b>${o}</b>ga Yangi yil maktubi yoz.\n\nU 1-yanvar 00:00 da ochadi, shu paytgacha hech kim o'qimaydi 🔒\nIsming maktub tagida chiqadi.\n\nMaktubingni shu yerga yoz (${MAX_LEN} belgigacha) 👇`,
+    write: (o) => `💌 <b>${dat(o)}</b> Yangi yil maktubi yoz.\n\nU 1-yanvar 00:00 da ochadi, shu paytgacha hech kim o'qimaydi 🔒\nIsming maktub tagida chiqadi.\n\nMaktubingni shu yerga yoz (${MAX_LEN} belgigacha) 👇`,
     writeSelf: `✍️ <b>Kelgusi yildagi o'zingga maktub</b>\n\nNima orzu qilyapsan? Nimani eslab qolmoqchisan? 1-yanvarda ochasan ;)\n\nShu yerga yoz (${MAX_LEN} belgigacha) 👇`,
     sent: (o) => `✅ Maktubing <b>${o}</b>ning qutisiga tushdi! 🎄\n1-yanvarda ochadi.`, sentSelf: '✅ Maktubing qutingda. 1-yanvarda ochasan 🎄',
     mine: '📬 Menga ham maktub yozishsin',
@@ -123,6 +125,40 @@ function create({ q, tg, sendUser = (b) => tg.call('sendMessage', b), botName = 
     return say(chat, t.write(escH(o.first_name)));
   }
 
+  const fail = (code, status = 400) => { const e = new Error(code); e.code = code; e.status = status; return e; };
+  /** One letter into a box (from the bot or the app). writer: { id, first_name }. Tells the box owner on 1, 2, 3, 5, 10... */
+  async function write(writer, to, text) {
+    text = String(text || '').trim();
+    if (!text) { throw fail('empty'); }
+    if (text.length > MAX_LEN) { throw fail('long'); }
+    const owner = (await q('SELECT first_name, lang FROM users WHERE id=$1', [to])).rows[0];
+    if (!owner) { throw fail('nobody', 404); }
+    const lim = (await q(`SELECT count(*) FILTER (WHERE to_id=$2)::int AS here, count(*) FILTER (WHERE created_at > now() - interval '1 day')::int AS day
+                          FROM ny_letters WHERE from_id=$1`, [writer.id, to])).rows[0];
+    if (lim.here >= PER_FRIEND) { throw fail('enough', 429); }
+    if (lim.day >= PER_DAY) { throw fail('daily', 429); }
+    const from = String(writer.first_name || writer.name || 'Do\'st').slice(0, 40);
+    await q('INSERT INTO ny_letters (to_id, from_id, from_name, text) VALUES ($1,$2,$3,$4)', [to, writer.id, from, text]);
+    const self = Number(to) === Number(writer.id);
+    log({ id: writer.id }, 'ny_letter', null, { to, self, len: text.length });
+    const n = await count(to);
+    if (!self && TELL_AT.has(n) && Number(to) > 0) {
+      const ot = tx(owner.lang);
+      if (isOpen()) { await say(to, ot.boxOpen(n), [[{ text: ot.open, callback_data: 'nl:o:0' }]]).catch(() => {}); }
+      else { await say(to, ot.got(n), [[{ text: ot.more, url: shareUrl(to, owner.lang) }]]).catch(() => {}); }
+    }
+    return { ok: true, self, owner: owner.first_name };
+  }
+  /** Your box for the app: before New Year only how many and when (never who or what), after it everything. */
+  async function box(userId) {
+    const open = isOpen();
+    const rows = (await q('SELECT from_id, from_name, text, created_at FROM ny_letters WHERE to_id=$1 ORDER BY id', [userId])).rows;
+    if (open && rows.length) { q('UPDATE ny_letters SET opened_at=now() WHERE to_id=$1 AND opened_at IS NULL', [userId]).catch(() => {}); }
+    return { open, at: new Date(nyAt).toISOString(), now: new Date(now()).toISOString(), n: rows.length, link: link(userId),
+      list: rows.map((r) => (open ? { name: r.from_name, text: r.text, self: Number(r.from_id) === Number(userId), at: r.created_at }
+        : { self: Number(r.from_id) === Number(userId), at: r.created_at })) };
+  }
+
   /** A private message: the letter, if they are writing one. Returns true when it was used. */
   async function onText(msg) {
     const d = drafts.get(msg.from.id);
@@ -131,26 +167,16 @@ function create({ q, tg, sendUser = (b) => tg.call('sendMessage', b), botName = 
     const text = String(msg.text || '').trim();
     if (!text || /^\//.test(text)) { return false; }
     const l = await langOf(msg.from.id), t = tx(l);
-    if (text.length > MAX_LEN) { await say(msg.chat.id, t.tooLong); return true; }
-    const lim = (await q(`SELECT count(*) FILTER (WHERE to_id=$2)::int AS here, count(*) FILTER (WHERE created_at > now() - interval '1 day')::int AS day
-                          FROM ny_letters WHERE from_id=$1`, [msg.from.id, d.to])).rows[0];
-    if (lim.here >= PER_FRIEND) { cancel(msg.from.id); await say(msg.chat.id, t.enough); return true; }
-    if (lim.day >= PER_DAY) { cancel(msg.from.id); await say(msg.chat.id, t.daily); return true; }
-    const from = String(msg.from.first_name || 'Do\'st').slice(0, 40);
-    await q('INSERT INTO ny_letters (to_id, from_id, from_name, text) VALUES ($1,$2,$3,$4)', [d.to, msg.from.id, from, text]);
-    cancel(msg.from.id);
-    const self = d.to === msg.from.id;
-    log({ id: msg.from.id }, 'ny_letter', null, { to: d.to, self, len: text.length });
-    if (self) { await say(msg.chat.id, t.sentSelf); return true; }
-    const owner = (await q('SELECT first_name, lang FROM users WHERE id=$1', [d.to])).rows[0] || { first_name: '', lang: 'uz' };
-    await say(msg.chat.id, t.sent(escH(owner.first_name)), [[{ text: t.mine, callback_data: 'nl:box' }]]);
-    // the box owner hears about it (not for every single letter once there are many)
-    const n = await count(d.to);
-    if (TELL_AT.has(n)) {
-      const ot = tx(owner.lang);
-      if (isOpen()) { await say(d.to, ot.boxOpen(n), [[{ text: ot.open, callback_data: 'nl:o:0' }]]); }
-      else { await say(d.to, ot.got(n), [[{ text: ot.more, url: shareUrl(d.to, owner.lang) }]]); }
+    let r;
+    try { r = await write(msg.from, d.to, text); } catch (e) {
+      if (e.code === 'long') { await say(msg.chat.id, t.tooLong); return true; }
+      cancel(msg.from.id);
+      await say(msg.chat.id, e.code === 'enough' ? t.enough : e.code === 'daily' ? t.daily : t.nobody);
+      return true;
     }
+    cancel(msg.from.id);
+    if (r.self) { await say(msg.chat.id, t.sentSelf); return true; }
+    await say(msg.chat.id, t.sent(escH(r.owner)), [[{ text: t.mine, callback_data: 'nl:box' }]]);
     return true;
   }
 
@@ -239,7 +265,7 @@ function create({ q, tg, sendUser = (b) => tg.call('sendMessage', b), botName = 
   const previewers = new Set(); // admins who ran /letters test may open their box before New Year
   const onCallbackOuter = (cb) => onCallback(Object.assign({}, cb, { preview: previewers.has(cb.from && cb.from.id) }));
 
-  return { start, button, onText, onCallback: onCallbackOuter, startWrite, cancel, command, showBox, tick, link, isOpen, TX };
+  return { start, button, onText, onCallback: onCallbackOuter, startWrite, cancel, command, showBox, tick, link, isOpen, write, box, count, nyAt: () => nyAt, TX };
 }
 
 module.exports = { create, NY_AT, TX };
