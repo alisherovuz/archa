@@ -6,7 +6,7 @@ catch (e) { parentPort.postMessage({ ready: false, error: e.message }); }
 parentPort.on('message', async (job) => {
   try {
     if (!Cards) { throw new Error('cards unavailable'); }
-    const buf = job.kind === 'chan' ? await Cards.chanJpeg(job.st) : job.kind === 'picker' ? await Cards.pickerJpeg(job.locked) : job.kind === 'fonts' ? await Cards.fontsJpeg(job.st, job.labels) : await Cards.cardJpeg(job.st);
+    const buf = job.kind === 'box' ? await Cards.boxJpeg(job.st) : job.kind === 'chan' ? await Cards.chanJpeg(job.st) : job.kind === 'picker' ? await Cards.pickerJpeg(job.locked) : job.kind === 'fonts' ? await Cards.fontsJpeg(job.st, job.labels) : await Cards.cardJpeg(job.st);
     parentPort.postMessage({ id: job.id, buf: new Uint8Array(buf) });
   } catch (e) { parentPort.postMessage({ id: job.id, error: e.message }); }
 });

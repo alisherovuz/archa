@@ -22,7 +22,7 @@ const TX = {
     box: (n, left) => `💌 <b>Yangi yil qutisi</b>\n\nDo'stlaring senga maktub yozadi, hammasi qutingga tushadi. 1-yanvar 00:00 gacha hech kim o'qiy olmaydi, hatto sen ham 🔒\n\n📬 Qutingda: <b>${n}</b> ta maktub\n⏳ Ochilishiga: ${left}\n\nHavolangni do'stlaringga yubor 👇`,
     boxOpen: (n) => `🎆 <b>Yangi yil muborak!</b>\n\n📬 Qutingda <b>${n}</b> ta maktub. Ochish vaqti keldi 👇`,
     boxEmpty: '🎆 <b>Yangi yil muborak!</b>\n\nQuting hali bo\'sh. Havolangni yubor, do\'stlaring yozsin 💌',
-    share: '📤 Do\'stlarga yuborish', shareText: 'Menga Yangi yil maktubi yoz 💌 1-yanvarda ochaman ;)', self: '✍️ O\'zimga maktub yozish', open: '📬 Ochish',
+    share: '📤 Do\'stlarga yuborish', app: '📬 Qutimni ochish', shareText: 'Menga Yangi yil maktubi yoz 💌 1-yanvarda ochaman ;)', self: '✍️ O\'zimga maktub yozish', open: '📬 Ochish',
     write: (o) => `💌 <b>${dat(o)}</b> Yangi yil maktubi yoz.\n\nU 1-yanvar 00:00 da ochadi, shu paytgacha hech kim o'qimaydi 🔒\nIsming maktub tagida chiqadi.\n\nMaktubingni shu yerga yoz (${MAX_LEN} belgigacha) 👇`,
     writeSelf: `✍️ <b>Kelgusi yildagi o'zingga maktub</b>\n\nNima orzu qilyapsan? Nimani eslab qolmoqchisan? 1-yanvarda ochasan ;)\n\nShu yerga yoz (${MAX_LEN} belgigacha) 👇`,
     sent: (o) => `✅ Maktubing <b>${o}</b>ning qutisiga tushdi! 🎄\n1-yanvarda ochadi.`, sentSelf: '✅ Maktubing qutingda. 1-yanvarda ochasan 🎄',
@@ -38,7 +38,7 @@ const TX = {
     box: (n, left) => `💌 <b>Новогодняя коробка</b>\n\nДрузья пишут тебе письма, и все они падают в твою коробку. До 1 января 00:00 их не прочитает никто, даже ты 🔒\n\n📬 В коробке: <b>${n}</b>\n⏳ До открытия: ${left}\n\nОтправь свою ссылку друзьям 👇`,
     boxOpen: (n) => `🎆 <b>С Новым годом!</b>\n\n📬 Писем в коробке: <b>${n}</b>. Пора открывать 👇`,
     boxEmpty: '🎆 <b>С Новым годом!</b>\n\nКоробка пока пустая. Отправь ссылку, пусть друзья напишут 💌',
-    share: '📤 Отправить друзьям', shareText: 'Напиши мне новогоднее письмо 💌 открою 1 января ;)', self: '✍️ Написать письмо себе', open: '📬 Открыть',
+    share: '📤 Отправить друзьям', app: '📬 Открыть мою коробку', shareText: 'Напиши мне новогоднее письмо 💌 открою 1 января ;)', self: '✍️ Написать письмо себе', open: '📬 Открыть',
     write: (o) => `💌 Напиши новогоднее письмо: <b>${o}</b>.\n\nОткроется 1 января в 00:00, до этого его не прочитает никто 🔒\nПод письмом будет твоё имя.\n\nПиши прямо сюда (до ${MAX_LEN} символов) 👇`,
     writeSelf: `✍️ <b>Письмо себе в новом году</b>\n\nО чём мечтаешь? Что хочешь запомнить? Откроешь 1 января ;)\n\nПиши сюда (до ${MAX_LEN} символов) 👇`,
     sent: (o) => `✅ Письмо в коробке: <b>${o}</b>! 🎄\nОткроется 1 января.`, sentSelf: '✅ Письмо в твоей коробке. Откроешь 1 января 🎄',
@@ -54,7 +54,7 @@ const TX = {
     box: (n, left) => `💌 <b>Your New Year box</b>\n\nfriends write you letters and they all drop into your box. nobody can read them before 1 January 00:00, not even you 🔒\n\n📬 In your box: <b>${n}</b>\n⏳ Opens in: ${left}\n\nsend your link to friends 👇`,
     boxOpen: (n) => `🎆 <b>Happy New Year!</b>\n\n📬 <b>${n}</b> letters in your box. time to open them 👇`,
     boxEmpty: '🎆 <b>Happy New Year!</b>\n\nyour box is still empty. send your link so friends can write 💌',
-    share: '📤 Send to friends', shareText: 'write me a New Year letter 💌 I open it on 1 January ;)', self: '✍️ Write a letter to myself', open: '📬 Open',
+    share: '📤 Send to friends', app: '📬 Open my box', shareText: 'write me a New Year letter 💌 I open it on 1 January ;)', self: '✍️ Write a letter to myself', open: '📬 Open',
     write: (o) => `💌 Write a New Year letter to <b>${o}</b>.\n\nit opens on 1 January at 00:00, nobody reads it before that 🔒\nyour name shows under it.\n\nwrite it right here (up to ${MAX_LEN} characters) 👇`,
     writeSelf: `✍️ <b>A letter to yourself next year</b>\n\nwhat are you dreaming of? what do you want to remember? you open it on 1 January ;)\n\nwrite it here (up to ${MAX_LEN} characters) 👇`,
     sent: (o) => `✅ Your letter is in <b>${o}</b>'s box! 🎄\nit opens on 1 January.`, sentSelf: '✅ Your letter is in your box. you open it on 1 January 🎄',
@@ -68,7 +68,7 @@ const TX = {
 };
 const tx = (l) => TX[l] || TX.uz;
 
-function create({ q, tg, sendUser = (b) => tg.call('sendMessage', b), botName = () => 'archa_ai', appUrl = '', adminIds = new Set(), log = () => {}, now = () => Date.now(), nyAt = NY_AT, ready = () => true, rate = 20 }) {
+function create({ q, tg, sendUser = (b) => tg.call('sendMessage', b), botName = () => 'archa_ai', appUrl = '', adminIds = new Set(), log = () => {}, now = () => Date.now(), nyAt = NY_AT, ready = () => true, rate = 20, inline = () => false }) {
   const drafts = new Map(); // writer id → { to, at }: the next text they send is the letter
   let push = { on: true, last: 0, sent: 0, fail: 0, done: false };
   let pushing = false;
@@ -76,6 +76,11 @@ function create({ q, tg, sendUser = (b) => tg.call('sendMessage', b), botName = 
   const isOpen = () => now() >= nyAt;
   const link = (id) => `https://t.me/${botName()}?start=ny${id}`;
   const shareUrl = (id, l) => `https://t.me/share/url?url=${encodeURIComponent(link(id))}&text=${encodeURIComponent(tx(l).shareText)}`;
+  /** Share my box: with inline mode, Telegram's chat picker drops in the picture of the box with its buttons (server.js boxResult). */
+  const shareBtn = (id, l, text) => (inline()
+    ? { text: text || tx(l).share, switch_inline_query_chosen_chat: { query: 'quti', allow_user_chats: true, allow_group_chats: true, allow_channel_chats: true } }
+    : { text: text || tx(l).share, url: shareUrl(id, l) });
+  const appBtn = (l) => ({ text: tx(l).app, web_app: { url: `${appUrl}/?letters=1` } });
   function left(l) {
     const ms = Math.max(0, nyAt - now()), h = Math.floor(ms / 3600000);
     return tx(l).left(Math.floor(h / 24), h % 24);
@@ -101,9 +106,9 @@ function create({ q, tg, sendUser = (b) => tg.call('sendMessage', b), botName = 
   async function showBox(chat, userId, l) {
     const n = await count(userId), t = tx(l);
     if (isOpen()) {
-      return say(chat, n ? t.boxOpen(n) : t.boxEmpty, n ? [[{ text: t.open, callback_data: 'nl:o:0' }]] : [[{ text: t.share, url: shareUrl(userId, l) }]]);
+      return say(chat, n ? t.boxOpen(n) : t.boxEmpty, n ? [[{ text: t.open, callback_data: 'nl:o:0' }], [appBtn(l)]] : [[shareBtn(userId, l)]]);
     }
-    return say(chat, t.box(n, left(l)), [[{ text: t.share, url: shareUrl(userId, l) }], [{ text: t.self, callback_data: 'nl:self' }]]);
+    return say(chat, t.box(n, left(l)), [[appBtn(l)], [shareBtn(userId, l)]]);
   }
 
   async function setDraft(userId, to) {
@@ -145,7 +150,7 @@ function create({ q, tg, sendUser = (b) => tg.call('sendMessage', b), botName = 
     if (!self && TELL_AT.has(n) && Number(to) > 0) {
       const ot = tx(owner.lang);
       if (isOpen()) { await say(to, ot.boxOpen(n), [[{ text: ot.open, callback_data: 'nl:o:0' }]]).catch(() => {}); }
-      else { await say(to, ot.got(n), [[{ text: ot.more, url: shareUrl(to, owner.lang) }]]).catch(() => {}); }
+      else { await say(to, ot.got(n), [[appBtn(owner.lang)], [shareBtn(to, owner.lang, ot.more)]]).catch(() => {}); }
     }
     return { ok: true, self, owner: owner.first_name };
   }
@@ -187,7 +192,7 @@ function create({ q, tg, sendUser = (b) => tg.call('sendMessage', b), botName = 
     const all = (await q('SELECT id, from_id, from_name, text FROM ny_letters WHERE to_id=$1 ORDER BY id', [uid])).rows;
     if (!all.length) { return showBox(chat, uid, l); }
     if (i >= all.length) {
-      const rows = [[{ text: t.tree, web_app: { url: `${appUrl}/` } }], [{ text: t.share, url: shareUrl(uid, l) }]];
+      const rows = [[{ text: t.tree, web_app: { url: `${appUrl}/` } }], [shareBtn(uid, l)]];
       return tg.call('editMessageText', { chat_id: chat, message_id: mid, text: t.end, reply_markup: { inline_keyboard: rows } });
     }
     const x = all[i];

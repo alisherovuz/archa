@@ -280,7 +280,7 @@ const Channels = require('./channels').create({ q, tg, stat: (type, n) => bump(t
 const Regions = require('./regions').create({ q, stat: (type, n) => bump(type, n) });
 // Paying by card: a receipt screenshot from the app, ✅ / ❌ from the admin in the bot (src/pay.js)
 // Yangi yil maktublari: letters sealed until New Year's midnight, all in the bot (src/letters.js)
-const Letters = require('./letters').create({ q, tg, sendUser: (b) => sendUser(b), botName: () => BOT_USERNAME, appUrl: APP_URL, adminIds: ADMIN_IDS, log: (u, type, tree, data) => log(u, type, tree, data), ready: () => process.uptime() > 45 });
+const Letters = require('./letters').create({ q, tg, sendUser: (b) => sendUser(b), botName: () => BOT_USERNAME, appUrl: APP_URL, adminIds: ADMIN_IDS, log: (u, type, tree, data) => log(u, type, tree, data), ready: () => process.uptime() > 45, inline: () => INLINE });
 const Pay = require('./pay').create({ q, tg, adminIds: ADMIN_IDS, appUrl: APP_URL, inviteLink: (id) => inviteLink(id), friends: (id) => cardFriends(id), log: (u, type, tree, data) => log(u, type, tree, data) });
 // one message to every group and channel the bot is in (src/groupmsg.js), sent by an admin with /groupmsg
 const GroupMsg = require('./groupmsg').create({ q, tg, stat: (type, n) => bump(type, n), deepLink: (p) => deepLink(p),
@@ -611,7 +611,7 @@ route('POST', '/api/me', async (req) => {
   if (raw[0] === 'w') { await adoptWeb(me, hopCheck(raw.slice(1), true)).catch((e) => console.warn('[adopt]', e.message)); }
   // "<code>_k<n>" / "ch_<n>": the buttons under a tree posted in a channel (src/channels.js)
   const chp = Channels.parse(raw);
-  const start = chp ? chp.code : /^[A-Za-z0-9]{4,12}$/.test(raw) ? raw : null;
+  const start = chp ? chp.code : /^(ny\d+|nlbox)$/.test(raw) ? null : /^[A-Za-z0-9]{4,12}$/.test(raw) ? raw : null;
   const [u, t] = await Promise.all([
     // a plain read on every app open; the write only happens once, for someone without a source yet
     q(`SELECT (created_at > now() - interval '10 seconds') AS fresh, created_at, can_notify, lang, lang_set, source IS NULL AS nosrc,
@@ -672,6 +672,12 @@ route('POST', '/api/pay/receipt', async (req) => {
   try { return await Pay.receipt(me, b); } catch (e) { throw new HttpError(e.status || 500, e.message); }
 });
 // ── Yangi yil maktublari in the app (src/letters.js; the same letters as in the bot) ──
+route('GET', '/api/letters/to/:id', async (req, m) => {
+  await auth(req);
+  const u = (await q('SELECT first_name FROM users WHERE id=$1', [Number(m.id) || 0])).rows[0];
+  if (!u) { throw new HttpError(404, 'nobody'); }
+  return { name: u.first_name };
+});
 route('GET', '/api/letters', async (req) => {
   const me = await auth(req);
   return Letters.box(me.id);
@@ -679,7 +685,7 @@ route('GET', '/api/letters', async (req) => {
 route('POST', '/api/letters', async (req) => {
   const me = await auth(req);
   const b = await readBody(req);
-  const to = b.to === 'me' ? me.id : Number((await getTree(String(b.to || ''))).owner_id);
+  const to = b.to === 'me' ? me.id : /^u\d{3,15}$/.test(String(b.to)) ? Number(String(b.to).slice(1)) : Number((await getTree(String(b.to || ''))).owner_id);
   try { return await Letters.write({ id: me.id, first_name: me.name }, to, b.text); } catch (e) { throw new HttpError(e.status || 500, e.code || e.message); }
 });
 // Archa 2026: "tell me when it opens"
@@ -1245,6 +1251,15 @@ route('POST', '/api/share', async (req) => {
   const tx = L(['uz', 'ru', 'en'].includes(body.lang) ? body.lang : me.lang);
   let caption, url, btn;
   let kind = body.code ? 'tree' : body.card ? 'card' : 'app', note = '🎄 Archa app';
+  if (body.box) {
+    // the New Year letter box: a picture of it with their name and count, and a button to write them a letter
+    const lg = ['uz', 'ru', 'en'].includes(body.lang) ? body.lang : me.lang;
+    const result = await boxResult({ id: me.id, name: me.name }, lg);
+    const r = await tg.call('savePreparedInlineMessage', { user_id: me.id, result, allow_user_chats: true, allow_group_chats: true, allow_channel_chats: true });
+    if (!r.ok) { log(me, 'share_fail', null, { kind: 'box', error: r.description }); throw new HttpError(502, 'share failed'); }
+    log(me, 'share', null, { kind: 'box' });
+    return { id: r.result.id, link: deepLink('ny' + me.id), text: result.caption.replace(/<[^>]+>/g, '') };
+  }
   if (body.card && !body.code) {
     // a greeting card: the picture is the message, the button lets the person who gets it make their own
     const to = clean(body.card, 28);
@@ -1286,6 +1301,37 @@ async function dropStored(chatId, messageId) {
     if (d.ok || /not found|can't be deleted/i.test(d.description || '')) { return; }
     await sleep(((d.parameters && d.parameters.retry_after) || 2) * 1000 + 300);
   }
+}
+
+// ── a shared New Year letter box: the picture (src/boxcard.js), the caption and the buttons ──
+const BOXT = {
+  uz: { cap: (n, k) => `💌 <b>${n}ning Yangi yil qutisi</b>\n\n` + (k ? `📬 Ichida <b>${k}</b> ta maktub. 1-yanvar 00:00 da ochiladi, shu paytgacha hech kim o'qiy olmaydi 🔒\n\nUnga ham bitta maktub tashla 👇` : `Quti hali bo'sh. Birinchi maktubni sen yoz! 👇`),
+    write: (d) => `💌 ${d} maktub yozish`, mine: '📬 Menga ham quti' },
+  ru: { cap: (n, k) => `💌 <b>Новогодняя коробка: ${n}</b>\n\n` + (k ? `📬 Писем внутри: <b>${k}</b>. Откроется 1 января в 00:00, до этого их не прочитает никто 🔒\n\nБрось и своё письмо 👇` : 'Коробка пока пустая. Напиши первое письмо! 👇'),
+    write: () => '💌 Написать письмо', mine: '📬 Хочу такую коробку' },
+  en: { cap: (n, k) => `💌 <b>${n}'s New Year box</b>\n\n` + (k ? `📬 <b>${k}</b> letters inside. it opens on 1 January at 00:00, nobody can read them before that 🔒\n\ndrop yours in 👇` : 'the box is still empty. write the first letter! 👇'),
+    write: () => '💌 Write a letter', mine: '📬 I want a box too' }
+};
+const uzDat = (n) => { const l = String(n).slice(-1).toLowerCase(); return n + (l === 'k' ? 'ka' : l === 'q' ? 'qa' : 'ga'); };
+const boxPics = new Map(); // user|count|lang|10-minute slot → Telegram file id (the picture shows a countdown)
+async function boxResult(user, lang) {
+  const tx = BOXT[lang] || BOXT.uz, n = await Letters.count(user.id).catch(() => 0), first = clean(String(user.name || '').split(' ')[0], 24) || 'Do\'st';
+  const key = `${user.id}|${n}|${lang}|${Math.floor(Date.now() / 600000)}`;
+  let fileId = boxPics.get(key);
+  if (!fileId) {
+    const buf = await cardDraw({ kind: 'box', st: { name: first, n, lang, seed: user.id, at: Letters.nyAt(), now: Date.now() } }).catch((e) => { console.warn('[box] draw', e.message); return null; });
+    if (buf) {
+      const id = crypto.randomBytes(12).toString('hex');
+      putImage(id, buf);
+      fileId = await telegramPhoto(id, `💌 box of ${first} (${n})`).catch(() => null);
+      if (fileId) { boxPics.set(key, fileId); if (boxPics.size > 20000) { boxPics.delete(boxPics.keys().next().value); } }
+    }
+  }
+  const caption = tx.cap(escH(first), n);
+  const reply_markup = { inline_keyboard: [[{ text: tx.write(uzDat(first)), url: deepLink('ny' + user.id) }], [{ text: tx.mine, url: deepLink('nlbox') }]] };
+  return fileId
+    ? { type: 'photo', id: crypto.randomBytes(6).toString('hex'), photo_file_id: fileId, caption, parse_mode: 'HTML', reply_markup }
+    : { type: 'article', id: crypto.randomBytes(6).toString('hex'), title: caption.replace(/<[^>]+>/g, '').split('\n')[0], input_message_content: { message_text: caption, parse_mode: 'HTML' }, reply_markup };
 }
 
 let storageInFlight = 0;
@@ -1891,6 +1937,12 @@ async function onMyChatMember(c) {
 const codeTries = new Map(); // telegram id → times a tree code was typed (last hour)
 /** 📤 Send from a card: answers with that person's latest card, ready to drop into the chat they picked. */
 async function onInlineQuery(iq) {
+  if (/^quti\b/.test(iq.query || '')) {
+    const u = (await q('SELECT first_name, lang FROM users WHERE id=$1', [iq.from.id]).catch(() => ({ rows: [] }))).rows[0] || {};
+    const result = await boxResult({ id: iq.from.id, name: u.first_name || iq.from.first_name }, u.lang || 'uz');
+    log({ id: iq.from.id }, 'share', null, { kind: 'box', via: 'bot' });
+    return tg.call('answerInlineQuery', { inline_query_id: iq.id, results: [result], cache_time: 0, is_personal: true });
+  }
   const c = await lastCardOf(iq.from.id);
   const lang = c ? c.lang : (/^ru/.test(iq.from.language_code || '') ? 'ru' : /^en/.test(iq.from.language_code || '') ? 'en' : 'uz');
   const tx = ct(lang);
