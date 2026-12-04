@@ -273,6 +273,10 @@ const Partners = require('./partners').create({ q, tg, botId: () => BOT_ID, stat
 // trees posted in channels: one tap from the app, a post that keeps its own top 10 (src/channels.js)
 const Channels = require('./channels').create({ q, tg, stat: (type, n) => bump(type, n), admins: ADMIN_IDS, botName: () => BOT_USERNAME, appUrl: () => APP_URL,
   deepLink: (p) => deepLink(p), draw: (st) => cardDraw({ kind: 'chan', st }), qbCmd: () => (QB.privateCommand('uz') ? '/qorbobo@' + BOT_USERNAME : null) });
+// one message to every group and channel the bot is in (src/groupmsg.js), sent by an admin with /groupmsg
+const GroupMsg = require('./groupmsg').create({ q, tg, stat: (type, n) => bump(type, n), deepLink: (p) => deepLink(p),
+  reached: () => !!M2._state.at, busy: () => QB.liveCount() > 90,
+  tell: (text) => Promise.all([...ADMIN_IDS].map((a) => tg.call('sendMessage', { chat_id: Number(a), text }).catch(() => {}))) });
 const Daily = require('./daily').create({ q, tg, admins: ADMIN_IDS, stat: (type, n) => bump(type, n), appUrl: () => APP_URL,
   extraButton: (lang) => (QB.privateCommand(lang) ? QB.groupButton(lang) : null), // "🎅 Guruhda o'ynash" under the tree button while the game is on
   // half speed only when many group games run: since the game paces its own messages (PR 16), a few dozen games use ~3 a second
@@ -1931,6 +1935,8 @@ async function onUpdate(u) {
   }
   if (isAdmin && msg.chat.type === 'private' && /^\/(today|morning|recap)\b/.test(msg.text) && await Daily.command(msg)) { return; }
   if (isAdmin && msg.chat.type === 'private' && /^\/partner\b/.test(msg.text) && await Partners.command(msg)) { return; }
+  const gm = isAdmin && msg.chat.type === 'private' && /^\/groupmsg(?:@\w+)?(?:\s+([\s\S]*))?$/.exec(msg.text);
+  if (gm) { await GroupMsg.command(msg, gm[1] || '').catch((e) => console.warn('[groupmsg] cmd', e.message)); return; }
   if (isAdmin && msg.chat.type === 'private' && /^\/channels\b/.test(msg.text)) { await Channels.command(msg).catch((e) => console.warn('[channels] cmd', e.message)); return; }
   // a partner channel's own admins see their numbers live with /hisobot
   if (msg.chat.type === 'private' && /^\/(hisobot|qabul)\b/.test(msg.text || '') && await Partners.ownerCommand(msg).catch(() => false)) { return; }
@@ -2336,7 +2342,7 @@ async function setupBot() {
   await tg.call('setChatMenuButton', { menu_button: { type: 'web_app', text: '🎄 Archa', web_app: { url: `${APP_URL}/` } } });
   await privateCommands('uz');
   for (const id of ADMIN_IDS) {
-    await tg.call('setMyCommands', { scope: { type: 'chat', chat_id: Number(id) }, commands: [{ command: 'start', description: '🎄 Archani ochish' }, { command: 'stats', description: '📊 Statistika' }, { command: 'igfollow', description: 'Instagram follow: /igfollow @name yoki off' }, { command: 'join', description: 'Must-join: /join @kanal yoki /join off' }, { command: 'qorbobo', description: 'Qorbobo: /qorbobo off | test | on' }] });
+    await tg.call('setMyCommands', { scope: { type: 'chat', chat_id: Number(id) }, commands: [{ command: 'start', description: '🎄 Archani ochish' }, { command: 'stats', description: '📊 Statistika' }, { command: 'igfollow', description: 'Instagram follow: /igfollow @name yoki off' }, { command: 'join', description: 'Must-join: /join @kanal yoki /join off' }, { command: 'groupmsg', description: '📣 Guruh va kanallarga xabar' }, { command: 'channels', description: '📢 Archa joylangan kanallar' }, { command: 'qorbobo', description: 'Qorbobo: /qorbobo off | test | on' }] });
   }
   await privateCommands('ru'); await privateCommands('en');
   const ABOUT = {
@@ -2372,6 +2378,7 @@ migrate().then(() => q("SELECT value FROM settings WHERE key='storage_chat'")).t
   setTimeout(() => backfillShortCodes().catch((e) => console.warn('[codes]', e.message)), 60000);
   setTimeout(() => buildIndexes().catch((e) => console.warn('[db] index build:', e.message)), 60000);
   Partners.load().catch((e) => console.warn('[partners] load', e.message)).then(() => setInterval(() => Partners.recount().catch(() => {}), 60000));
+  GroupMsg.load().catch((e) => console.warn('[groupmsg] load', e.message));
   Channels.load().catch((e) => console.warn('[channels] load', e.message)).then(() => setInterval(() => Channels.tick().catch(() => {}), 20000));
   Daily.load().catch((e) => console.warn('[daily] load', e.message)).then(() => setInterval(() => Daily.tick().catch((e) => console.warn('[daily]', e.message)), 30000));
   setInterval(() => backfillShortCodes().catch((e) => console.warn('[codes]', e.message)), 15 * 60000);

@@ -152,6 +152,10 @@ CREATE INDEX IF NOT EXISTS channel_posts_live ON channel_posts (at) WHERE NOT de
 -- games that came in through a channel post: these players, and only these, make that channel's top 10
 CREATE TABLE IF NOT EXISTS channel_plays (tree_id INT NOT NULL, user_id BIGINT NOT NULL, channel_id INT NOT NULL, at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (tree_id, user_id));
 CREATE TABLE IF NOT EXISTS qb_groups (chat_id BIGINT PRIMARY KEY, title TEXT, lang TEXT, daily BOOLEAN NOT NULL DEFAULT FALSE, data JSONB NOT NULL DEFAULT '{}', updated_at TIMESTAMPTZ NOT NULL DEFAULT now());
+-- a group that removed the bot or no longer lets it write (found by the group message, src/groupmsg.js); cleared when it plays again
+ALTER TABLE qb_groups ADD COLUMN IF NOT EXISTS gone_at TIMESTAMPTZ;
+-- which chats got which group message, so nobody gets one twice, across restarts and stops
+CREATE TABLE IF NOT EXISTS gmsg_sends (run INT NOT NULL, chat_id BIGINT NOT NULL, ok BOOLEAN NOT NULL, error TEXT, at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (run, chat_id));
 `;
 
 /** Runs the schema one statement at a time. Anything already in place is skipped without touching the table
