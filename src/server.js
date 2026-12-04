@@ -270,6 +270,9 @@ const QB = require('./qorbobo').create({ tg, q, admins: ADMIN_IDS, langOf, botNa
 // the day in numbers (/today, and by itself at 23:58) and the morning message to owners whose tree was played overnight
 // paid partner channels: the gate sends players there through the bot's own invite link and counts them fairly
 const Partners = require('./partners').create({ q, tg, botId: () => BOT_ID, stat: (type, n) => bump(type, n), admins: ADMIN_IDS });
+// trees posted in channels: one tap from the app, a post that keeps its own top 10 (src/channels.js)
+const Channels = require('./channels').create({ q, tg, stat: (type, n) => bump(type, n), admins: ADMIN_IDS, botName: () => BOT_USERNAME, appUrl: () => APP_URL,
+  deepLink: (p) => deepLink(p), draw: (st) => cardDraw({ kind: 'chan', st }), qbCmd: () => (QB.privateCommand('uz') ? '/qorbobo@' + BOT_USERNAME : null) });
 const Daily = require('./daily').create({ q, tg, admins: ADMIN_IDS, stat: (type, n) => bump(type, n), appUrl: () => APP_URL,
   extraButton: (lang) => (QB.privateCommand(lang) ? QB.groupButton(lang) : null), // "🎅 Guruhda o'ynash" under the tree button while the game is on
   // half speed only when many group games run: since the game paces its own messages (PR 16), a few dozen games use ~3 a second
@@ -591,18 +594,21 @@ route('POST', '/api/me', async (req) => {
   const raw = String(body.start || me.start || '');
   // "w<token>": a web visitor came over to Telegram; their tree and games move with them
   if (raw[0] === 'w') { await adoptWeb(me, hopCheck(raw.slice(1), true)).catch((e) => console.warn('[adopt]', e.message)); }
-  const start = /^[A-Za-z0-9]{4,12}$/.test(raw) ? raw : null;
+  // "<code>_k<n>" / "ch_<n>": the buttons under a tree posted in a channel (src/channels.js)
+  const chp = Channels.parse(raw);
+  const start = chp ? chp.code : /^[A-Za-z0-9]{4,12}$/.test(raw) ? raw : null;
   const [u, t] = await Promise.all([
     // a plain read on every app open; the write only happens once, for someone without a source yet
     q('SELECT (created_at > now() - interval \'10 seconds\') AS fresh, created_at, can_notify, lang, lang_set, source IS NULL AS nosrc FROM users WHERE id=$1', [me.id]).then((r) => {
       const row = r.rows[0];
-      if (row && row.nosrc) { q('UPDATE users SET source=$2 WHERE id=$1 AND source IS NULL', [me.id, start || 'direct']).catch(() => {}); }
+      if (row && row.nosrc) { q('UPDATE users SET source=$2 WHERE id=$1 AND source IS NULL', [me.id, chp ? 'k' + chp.cid : start || 'direct']).catch(() => {}); }
       return row;
     }),
     q('SELECT code FROM trees WHERE owner_id=$1 AND deleted_at IS NULL ORDER BY id DESC LIMIT 1', [me.id]).then((r) => r.rows[0])
   ]);
   // only first visits are logged; plain re-opens were the biggest share of database writes
   // web visitors: which browser they came through (Instagram's own on iPhone/Android, Safari, Chrome...)
+  if (chp && !me.web) { Channels.arrive(me.id, chp.cid, !!(u && u.fresh)); }
   if (u && u.fresh) { log(me, 'new_user', start, { username: me.username, premium: me.premium || undefined, via: me.web ? uaKind(req) : undefined }); }
   // a tree link: send the tree along, so the phone doesn't have to ask a second time
   const open = start && start !== 'qorbobo' ? await treeView(me, start).catch(() => null) : null; // 'qorbobo' is the game's link into the app, not a tree
@@ -663,6 +669,16 @@ async function ownJoinCheck(me) {
 }
 route('GET', '/api/join', async (req) => joinCheck(await auth(req)));
 
+// ── trees in channels (src/channels.js): the app's "📢 post to my channel" sheet ──
+route('GET', '/api/channels', async (req) => { const me = await auth(req); if (me.web) { throw new HttpError(403, 'telegram only'); } return Channels.mine(me.id); });
+route('POST', '/api/channels/intent', async (req) => { const me = await auth(req); if (me.web) { throw new HttpError(403, 'telegram only'); } return Channels.intent(me.id); });
+route('POST', '/api/channels/post', async (req) => {
+  const me = await auth(req);
+  if (me.web) { throw new HttpError(403, 'telegram only'); }
+  const b = await readBody(req);
+  return Channels.postFromApp(me.id, Number(b.id));
+});
+
 route('POST', '/api/trees', async (req) => {
   const me = await auth(req);
   const body = await readBody(req);
@@ -687,6 +703,7 @@ route('POST', '/api/trees', async (req) => {
     try {
       await q('INSERT INTO trees (code, owner_id, owner_name, lang, questions, short_code) VALUES ($1,$2,$3,$4,$5,$6)', [code, me.id, name, lang, JSON.stringify(qs), await newShortCode()]);
       log(me, 'tree_create', code, { name, lang });
+      Channels.treeMade(me.id);
       return { code };
     } catch (e) { if (e.code !== '23505') { throw e; } }
   }
@@ -732,6 +749,7 @@ function rememberOrder(treeId, userId, order) {
 }
 route('POST', '/api/trees/:code/start', async (req, m) => {
   const me = await auth(req);
+  const sb = await readBody(req).catch(() => ({})); // { ch }: the channel post they came from, if any
   const t = await getTree(m.code);
   if (Number(t.owner_id) === me.id) { throw new HttpError(403, 'this is your own tree'); }
   // must-join: the first game is free; a second friend's tree needs the channel
@@ -757,7 +775,8 @@ route('POST', '/api/trees/:code/start', async (req, m) => {
   // one query for a new game and for coming back to one (it used to be an insert and then a read)
   const p = (await q(`INSERT INTO plays (tree_id, user_id, name, qorder) VALUES ($1,$2,$3,$4)
                       ON CONFLICT (tree_id, user_id) DO UPDATE SET qorder = COALESCE(plays.qorder, EXCLUDED.qorder)
-                      RETURNING answers, score, finished_at, qorder`, [t.id, me.id, me.name, JSON.stringify(order)])).rows[0];
+                      RETURNING answers, score, finished_at, qorder, (xmax = 0) AS fresh`, [t.id, me.id, me.name, JSON.stringify(order)])).rows[0];
+  if (p.fresh && Number(sb.ch) > 0 && !me.web) { Channels.playStarted(t.id, me.id, Number(sb.ch)).catch((e) => console.warn('[channels] play', e.message)); }
   const ord = p.qorder || t.questions.map((_, i) => i);
   rememberOrder(t.id, me.id, ord);
   log(me, p.answers.length ? 'play_resume' : 'play_start', t.code, { owner: t.owner_name, progress: p.answers.length || undefined });
@@ -835,6 +854,7 @@ route('POST', '/api/trees/:code/answer', async (req, m) => {
     out.result = { score: meRow.score, rank: meRow.rank, total: rows.length };
     log(me, 'play_finish', t.code, { owner: t.owner_name, score: meRow.score, rank: meRow.rank, of: rows.length });
     notifyOwner(r.rows[0].id).catch((e) => console.warn('[notify]', e.message));
+    Channels.playFinished(t.id);
   }
   return out;
 });
@@ -1737,6 +1757,7 @@ async function cardCallback(cb) {
 }
 
 async function onCallback(cb) {
+  if (cb.from && /^kp:/.test(cb.data || '') && await Channels.onCallback(cb).catch((e) => { console.warn('[channels] tap', e.message); return true; })) { return; }
   if (cb.from && await cardCallback(cb).catch((e) => { console.warn('[card]', e.message); cardSorry(cb.from.id); return true; })) { return; }
   const st = /^st:(y|n):(-?\d+)$/.exec(cb.data || '');
   if (st && cb.from && ADMIN_IDS.has(String(cb.from.id))) {
@@ -1773,26 +1794,13 @@ async function onMyChatMember(c) {
   if (!c.from || c.chat.type === 'private') { return; }
   const st = c.new_chat_member && c.new_chat_member.status;
   const id = String(c.chat.id);
-  // someone else (a partner) made the bot an admin of their channel: tell the admins its id, since a private channel has no @name
-  if (!ADMIN_IDS.has(String(c.from.id))) {
-    if (c.chat.type === 'channel' && st === 'administrator') {
-      const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-      const can = c.new_chat_member.can_invite_users;
-      const who = [c.from.first_name, c.from.last_name].filter(Boolean).join(' ') + (c.from.username ? ' (@' + c.from.username + ')' : '');
-      const text = `🤝 ${esc(who)} made the bot an admin of «${esc(c.chat.title || id)}»${c.chat.username ? ' @' + c.chat.username : ' (private)'}.\n`
-        + (can ? `To make it a partner channel, send (change the price and limit):\n<code>/partner ${id} 70000 limit 20000</code>`
-          : `It still needs the right to invite users, so it can make its own "Archa" link there. Ask them to turn that on.`);
-      for (const a of ADMIN_IDS) { tg.call('sendMessage', { chat_id: Number(a), text, parse_mode: 'HTML' }).catch(() => {}); }
-      // and the person who added it: how to play Qorbobo with their subscribers (if they never started the bot, Telegram refuses, which is fine)
-      if (QB.privateCommand('uz')) {
-        q('SELECT lang FROM users WHERE id=$1', [c.from.id]).then((r) => {
-          const lang = (r.rows[0] && r.rows[0].lang) || (/^ru/.test(c.from.language_code || '') ? 'ru' : /^uz/.test(c.from.language_code || '') || !c.from.language_code ? 'uz' : 'en');
-          return tg.call('sendMessage', { chat_id: c.from.id, text: QB.channelIntro(lang, c.chat.title || ''), parse_mode: 'HTML' });
-        }).catch(() => {});
-      }
-    }
+  // a channel: the tree-in-a-channel flow (src/channels.js). Admins too when they came from the app's "post to my channel";
+  // otherwise an admin adding the bot to a private channel is offered picture storage, as before
+  if (c.chat.type === 'channel' && (!ADMIN_IDS.has(String(c.from.id)) || Channels.hasIntent(c.from.id))) {
+    await Channels.onBotMember(c).catch((e) => console.warn('[channels] member', e.message));
     return;
   }
+  if (!ADMIN_IDS.has(String(c.from.id))) { return; }
   if (st === 'administrator') {
     // never post into a public channel, and never use a private one without the admin saying yes
     if (c.chat.username || STORAGE.includes(id)) { return; }
@@ -1923,6 +1931,7 @@ async function onUpdate(u) {
   }
   if (isAdmin && msg.chat.type === 'private' && /^\/(today|morning|recap)\b/.test(msg.text) && await Daily.command(msg)) { return; }
   if (isAdmin && msg.chat.type === 'private' && /^\/partner\b/.test(msg.text) && await Partners.command(msg)) { return; }
+  if (isAdmin && msg.chat.type === 'private' && /^\/channels\b/.test(msg.text)) { await Channels.command(msg).catch((e) => console.warn('[channels] cmd', e.message)); return; }
   // a partner channel's own admins see their numbers live with /hisobot
   if (msg.chat.type === 'private' && /^\/(hisobot|qabul)\b/.test(msg.text || '') && await Partners.ownerCommand(msg).catch(() => false)) { return; }
   const mc = isAdmin && msg.chat.type === 'private' && /^\/million(?:@\w+)?\s*(\S*)/.exec(msg.text);
@@ -2038,6 +2047,8 @@ setInterval(() => {
   if (BOT_POLL && health.updates) { console.log(`[poll] ${health.updates} bot updates/min`); }
   const qh = QB.health();
   if (qh.games || qh.lobbies || qh.taps) { console.log(`[qorbobo] ${qh.mode} · ${qh.games} games and ${qh.lobbies} lobbies live · ${qh.taps} taps/min · slowest answer ${qh.worst}ms · ${qh.flood} slow-downs from Telegram${qh.waited ? ` · busy: messages waited up to ${(qh.waited / 1000).toFixed(1)}s, ${qh.skipped} extras skipped` : ''}`); }
+  const ch = Channels.health();
+  if (ch.posts || ch.posted) { console.log(`[channels] ${ch.channels} channels · ${ch.posts} live posts · ${ch.posted} posted · ${ch.edits} edits this minute`); }
   health.updates = 0;
   if (process.env.BOT_TOKEN && !BOT_POLL) {
     tg.call('getWebhookInfo', {}).then((w) => { if (w.ok) { const x = w.result; console.log(`[webhook] waiting ${x.pending_update_count} · connections ${x.max_connections || '-'}${x.last_error_message ? ' · last error ' + x.last_error_message + ' ' + Math.round(Date.now() / 1000 - x.last_error_date) + 's ago' : ''}`); } }).catch(() => {});
@@ -2361,6 +2372,7 @@ migrate().then(() => q("SELECT value FROM settings WHERE key='storage_chat'")).t
   setTimeout(() => backfillShortCodes().catch((e) => console.warn('[codes]', e.message)), 60000);
   setTimeout(() => buildIndexes().catch((e) => console.warn('[db] index build:', e.message)), 60000);
   Partners.load().catch((e) => console.warn('[partners] load', e.message)).then(() => setInterval(() => Partners.recount().catch(() => {}), 60000));
+  Channels.load().catch((e) => console.warn('[channels] load', e.message)).then(() => setInterval(() => Channels.tick().catch(() => {}), 20000));
   Daily.load().catch((e) => console.warn('[daily] load', e.message)).then(() => setInterval(() => Daily.tick().catch((e) => console.warn('[daily]', e.message)), 30000));
   setInterval(() => backfillShortCodes().catch((e) => console.warn('[codes]', e.message)), 15 * 60000);
   setInterval(() => {

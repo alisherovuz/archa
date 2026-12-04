@@ -141,6 +141,16 @@ CREATE TABLE IF NOT EXISTS channel_joins (chat_id BIGINT NOT NULL, user_id BIGIN
 -- a partner channel that collects join requests: TRUE while the request waits to be accepted (src/partners.js)
 ALTER TABLE channel_joins ADD COLUMN IF NOT EXISTS pending BOOLEAN NOT NULL DEFAULT FALSE;
 CREATE INDEX IF NOT EXISTS channel_joins_pending ON channel_joins(chat_id, joined_at) WHERE pending;
+-- channels where the bot is an admin (src/channels.js): who added it, its rights, and what its posts brought in
+CREATE TABLE IF NOT EXISTS channels (id SERIAL PRIMARY KEY, chat_id BIGINT UNIQUE NOT NULL, title TEXT, username TEXT, added_by BIGINT, added_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  can_post BOOLEAN NOT NULL DEFAULT FALSE, can_edit BOOLEAN NOT NULL DEFAULT FALSE, can_invite BOOLEAN NOT NULL DEFAULT FALSE, members INT, gone_at TIMESTAMPTZ,
+  posts INT NOT NULL DEFAULT 0, opens INT NOT NULL DEFAULT 0, new_users INT NOT NULL DEFAULT 0, plays INT NOT NULL DEFAULT 0, trees INT NOT NULL DEFAULT 0);
+-- a tree posted in a channel; the post is edited as people play (dead: deleted, or the bot lost the channel)
+CREATE TABLE IF NOT EXISTS channel_posts (id SERIAL PRIMARY KEY, channel_id INT NOT NULL, chat_id BIGINT NOT NULL, msg_id BIGINT NOT NULL, tree_id INT NOT NULL,
+  lang TEXT NOT NULL, photo BOOLEAN NOT NULL DEFAULT TRUE, by_user BIGINT, last_text TEXT, dead BOOLEAN NOT NULL DEFAULT FALSE, at TIMESTAMPTZ NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS channel_posts_live ON channel_posts (at) WHERE NOT dead;
+-- games that came in through a channel post: these players, and only these, make that channel's top 10
+CREATE TABLE IF NOT EXISTS channel_plays (tree_id INT NOT NULL, user_id BIGINT NOT NULL, channel_id INT NOT NULL, at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (tree_id, user_id));
 CREATE TABLE IF NOT EXISTS qb_groups (chat_id BIGINT PRIMARY KEY, title TEXT, lang TEXT, daily BOOLEAN NOT NULL DEFAULT FALSE, data JSONB NOT NULL DEFAULT '{}', updated_at TIMESTAMPTZ NOT NULL DEFAULT now());
 `;
 

@@ -41,6 +41,7 @@
     }
     return attempt(0);
   }
+  var chFrom = null; // { code, cid }: opened from a tree posted in a channel
   var api = window.ARCHA_DEMO ? window.ArchaMock : {
     me: function (start) { return http('POST', '/api/me', { start: start || null }); },
     event: function (type, tree, data) { return http('POST', '/api/event', { type: type, tree: tree, data: data }).catch(function () {}); },
@@ -50,7 +51,10 @@
     join: function () { return http('GET', '/api/join'); },
     tree: function (c) { return http('GET', '/api/trees/' + c); },
     peek: function (c) { return http('GET', '/api/peek/' + c); },
-    start: function (c) { return http('POST', '/api/trees/' + c + '/start'); },
+    start: function (c, b) { return http('POST', '/api/trees/' + c + '/start', b); },
+    chans: function () { return http('GET', '/api/channels'); },
+    chanIntent: function () { return http('POST', '/api/channels/intent', {}); },
+    chanPost: function (id) { return http('POST', '/api/channels/post', { id: id }, 1); },
     reveal: function (c) { return http('POST', '/api/trees/' + c + '/reveal'); },
     retry: function (c) { return http('POST', '/api/trees/' + c + '/retry'); },
     answer: function (c, i, o) { return http('POST', '/api/trees/' + c + '/answer', { i: i, o: o }); },
@@ -445,7 +449,7 @@
       var p = frame('full', { title: esc(t('owner.title', { n: d.tree.ownerName })), crown: d.tree.crown });
       fullTree(d);
       var shareBtn = '<button class="btn" id="share">' + (tg ? t('owner.share') : t('web.share')) + '</button>', instaBtn = '<button class="btn insta" id="insta">' + t('insta.btn') + '</button>';
-      p.innerHTML = (tg ? shareBtn + instaBtn +
+      p.innerHTML = (tg ? shareBtn + instaBtn + (api.chans ? '<button class="btn ghost-card" id="chpost">' + t('ch.btn') + '</button>' : '') +
           '<div class="minor"><button id="story">' + t('owner.story') + '</button><span>·</span><button id="copy">' + t('owner.copy') + '</button><span>·</span><button id="onweb">' + t('owner.web') + '</button></div>'
         : instaBtn + '<div class="row2"><button class="btn half" id="share">📤 ' + t('web.sendShort') + '</button><button class="btn ghost-card half" id="copy">🔗 ' + t('web.copyShort') + '</button></div>') +
         '<div class="board-title">' + t('owner.board') + '</div>' + boardHtml(d) +
@@ -460,6 +464,7 @@
       // the same account, opened in the phone's browser on archa.site
       if ($('#onweb')) { $('#onweb').onclick = function () { S.tap(); http('POST', '/api/web/link').then(function (r) { tg.openLink(r.url); }).catch(fail); }; }
       $('#insta').onclick = function () { S.tap(); haptic(); instaShare(d, this); };
+      if ($('#chpost')) { $('#chpost').onclick = function () { S.tap(); haptic(); chanSheet(); }; }
       // in a browser the share list only opens if it follows the tap right away: get the picture ready now
       setTimeout(function () { storyFile(d).catch(function () {}); }, 300);
       $('#copy').onclick = function () { copyLink(d.link); };
@@ -503,7 +508,8 @@
     m.innerHTML = '<div class="sheet"><div class="big-ball">🎄</div><h2>' + t('fresh.title') + '</h2><p class="sub">' + t('fresh.sub') + '</p>' +
       (tg ? '<button class="btn" id="fs1">' + t('owner.share') + '</button><div style="height:12px"></div><button class="btn insta" id="fs5">' + t('insta.btn') + '</button>'
           : '<button class="btn insta" id="fs5">' + t('insta.btn') + '</button><div style="height:12px"></div><button class="btn" id="fs1">' + t('web.share') + '</button>') +
-      '<div class="minor">' + (tg ? '<button id="fs2">' + t('owner.story') + '</button><span>·</span>' : '') + '<button id="fs3">' + t('owner.copy') + '</button></div>' +
+      '<div class="minor">' + (tg ? '<button id="fs2">' + t('owner.story') + '</button><span>·</span>' : '') + '<button id="fs3">' + t('owner.copy') + '</button>' +
+      (tg && api.chans ? '<span>·</span><button id="fs6">' + t('ch.short') + '</button>' : '') + '</div>' +
       '<button class="link" id="fs4">' + t('fresh.later') + '</button></div>';
     document.body.appendChild(m);
     S.star();
@@ -512,8 +518,63 @@
     if ($('#fs2', m)) { $('#fs2', m).onclick = function () { S.tap(); close(); storyTree(d); }; }
     $('#fs3', m).onclick = function () { close(); copyLink(d.link); };
     $('#fs5', m).onclick = function () { S.tap(); close(); instaShare(d); };
+    if ($('#fs6', m)) { $('#fs6', m).onclick = function () { S.tap(); close(); chanSheet(); }; }
     $('#fs4', m).onclick = close;
     m.onclick = function (e) { if (e.target === m) { close(); } };
+  }
+
+  /** 📢 The tree in your own channel. "Choose a channel" opens Telegram's own picker, which adds the bot with only the
+   *  rights it needs; the server posts the tree the moment the bot lands, and this sheet notices and says so.
+   *  Channels the bot is already in are one tap each. */
+  function chanSheet() {
+    var m = document.createElement('div'); m.className = 'modal';
+    m.innerHTML = '<div class="sheet"><div class="big-ball">📢</div><h2>' + t('ch.title') + '</h2><p class="sub">' + t('ch.sub') + '</p>' +
+      '<div id="chl"></div><button class="btn" id="chadd">' + t('ch.add') + '</button><p class="small">' + t('ch.note') + '</p>' +
+      '<button class="link" id="chx">' + t('fresh.later') + '</button></div>';
+    document.body.appendChild(m);
+    var alive = true, known = null, addUrl = null, poll = null, polls = 0;
+    function close() { alive = false; clearInterval(poll); document.removeEventListener('visibilitychange', onVis); m.remove(); }
+    function draw(list) {
+      var box = $('#chl', m); if (!box) { return; }
+      box.innerHTML = list.filter(function (c) { return c.can; }).map(function (c) {
+        return '<button class="btn ghost-card chp" style="margin-bottom:12px" data-id="' + c.id + '">📢 ' + esc(c.title) + (c.posted ? ' · ' + t('ch.posted') : '') + '</button>';
+      }).join('');
+      [].forEach.call(box.querySelectorAll('.chp'), function (b) { b.onclick = function () { S.tap(); haptic(); postTo(Number(b.getAttribute('data-id')), b); }; });
+    }
+    function load() {
+      return api.chans().then(function (r) {
+        if (!alive) { return; }
+        addUrl = r.add;
+        var before = known; known = {};
+        r.channels.forEach(function (c) { known[c.id] = c.posted; });
+        // posted while the person was in Telegram's channel picker: say so here too
+        var fresh = before ? r.channels.filter(function (c) { return c.posted && !before[c.id]; }) : [];
+        if (fresh.length) { clearInterval(poll); S.star(); haptic('ok'); toast(t('ch.done', { c: fresh[0].title })); }
+        draw(r.channels);
+      }).catch(function () {});
+    }
+    function postTo(id, b) {
+      b.disabled = true;
+      api.chanPost(id).then(function (r) {
+        if (r.ok) { S.star(); haptic('ok'); toast(t('ch.done', { c: r.title })); return load(); }
+        b.disabled = false; haptic('error');
+        toast(t(r.why === 'admin' ? 'ch.notAdmin' : r.why === 'soon' ? 'ch.soon' : 'ch.fail'));
+      }).catch(function (e) { b.disabled = false; fail(e); });
+    }
+    function onVis() { if (!document.hidden && alive) { load(); } }
+    document.addEventListener('visibilitychange', onVis);
+    $('#chadd', m).onclick = function () {
+      S.tap(); haptic();
+      var go = function (url) { try { tg.openTelegramLink(url); } catch (e) { window.open(url, '_blank'); } };
+      var p = api.chanIntent();
+      if (addUrl) { go(addUrl); } else { p.then(function (r) { go(r.add); }).catch(fail); }
+      // the app can stay on screen behind Telegram's picker (desktop): look again every few seconds for two minutes
+      clearInterval(poll); polls = 0;
+      poll = setInterval(function () { if (!alive || ++polls > 40) { return clearInterval(poll); } load(); }, 3000);
+    };
+    $('#chx', m).onclick = close;
+    m.onclick = function (e) { if (e.target === m) { close(); } };
+    load();
   }
 
   function copyLink(link) {
@@ -1056,7 +1117,7 @@
         var b = $('#go'); if (b) { b.disabled = true; }
         return webJoin(nm).then(begin).catch(function (e) { if (b) { b.disabled = false; } fail(e); });
       }
-      api.start(d.tree.code).then(function (s) {
+      api.start(d.tree.code, chFrom && chFrom.code === d.tree.code ? { ch: chFrom.cid } : undefined).then(function (s) {
         if (s.finished) { return openTree(d.tree.code); }
         friendQuiz(d, s.questions, s.progress, s.score);
       }).catch(function (e) { if (e.status === 403) { return ownerView(d.tree.code); } if (e.status === 429) { return toast(t('web.limit')); } if (needJoin(e, begin)) { return; } fail(e); });
@@ -1417,6 +1478,10 @@
     // (so someone new is remembered as coming from the game), and is counted.
     var fromGame = param === 'qorbobo', startRaw = param;
     if (fromGame) { param = null; }
+    // the buttons under a tree posted in a channel: "<code>_k<n>" (play) and "ch_<n>" (make your own). The game is
+    // counted for that channel, and the player shows in that post's top 10
+    var chm = param && /^(?:([A-Za-z0-9]{4,12})_k|ch_)(\d{1,9})$/.exec(param);
+    if (chm) { chFrom = { code: chm[1] || null, cid: Number(chm[2]) }; param = chFrom.code; }
     // report errors with enough context to find them: where the person was, which file and line, which Telegram app
     var errCount = 0;
     function report(msg, extra) {

@@ -43,4 +43,12 @@ async function fontsJpeg(st, labels) {
   return c.encode('jpeg', 85);
 }
 
-module.exports = { cardJpeg, pickerJpeg, fontsJpeg, Art };
+/** The picture of a tree posted in a channel (src/chancard.js), 1280×960 JPEG. */
+async function chanJpeg(st) {
+  const C = require('./chancard');
+  const c = createCanvas(C.W, C.H);
+  C.draw(c.getContext('2d'), st, await mark());
+  return c.encode('jpeg', 88);
+}
+
+module.exports = { cardJpeg, pickerJpeg, fontsJpeg, chanJpeg, Art };
