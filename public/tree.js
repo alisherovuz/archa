@@ -69,10 +69,10 @@
     // shadows first so each layer darkens the one below it
     for (var i = layers.length - 1; i >= 0; i--) {
       var L = layers[i], d = layerPath(L[0], L[1], L[2]);
-      el('path', { d: d, fill: '#0c4224', transform: 'translate(0 7)' }, g);
+      el('path', { d: d, fill: '#0c4224', transform: 'translate(0 7)', class: 'xleaf-sh' }, g);
       el('path', { d: d, fill: 'url(#leaf)' }, g);
       // a light rim on the left of each layer
-      el('path', { d: 'M' + (CX - (L[2] ? 0 : w(L[0]) * 0.5)) + ' ' + (L[0] + 4) + ' L' + (CX - w(L[1]) - 2) + ' ' + (L[1] - 4), stroke: '#5cc884', 'stroke-width': 3, 'stroke-linecap': 'round', opacity: '.35', fill: 'none' }, g);
+      el('path', { d: 'M' + (CX - (L[2] ? 0 : w(L[0]) * 0.5)) + ' ' + (L[0] + 4) + ' L' + (CX - w(L[1]) - 2) + ' ' + (L[1] - 4), stroke: '#5cc884', 'stroke-width': 3, 'stroke-linecap': 'round', opacity: '.35', fill: 'none', class: 'xrim' }, g);
     }
   }
 
@@ -225,7 +225,7 @@
     el('circle', { r: r, fill: ballGrad(svg, 'bg' + cols[0].slice(1), cols[0], cols[1]), stroke: '#fff8e6', 'stroke-width': Math.max(1, r * 0.09).toFixed(2), filter: r >= 9 ? 'url(#ballShadow)' : null }, g);
     el('ellipse', { cx: -r * 0.38, cy: -r * 0.42, rx: r * 0.22, ry: r * 0.32, fill: '#fff', opacity: '.55', transform: 'rotate(-25 ' + (-r * 0.38) + ' ' + (-r * 0.42) + ')' }, g);
     var name = String(opts.name || '').trim();
-    if (name.charAt(0) !== '+') { name = name.split(/\s+/)[0]; } // first name on the glass; the full name is one tap away
+    if (name.charAt(0) !== '+' && !opts.full) { name = name.split(/\s+/)[0]; } // first name on the glass; the full name is one tap away
     var max = r >= 18 ? 10 : r >= 14 ? 9 : r >= 9 ? 7 : 6;
     if (name.length > max) { name = name.slice(0, max - 1) + '…'; }
     var fs = Math.min(r * 0.62, (2 * r * 0.9) / Math.max(2.2, name.length * 0.58));
@@ -279,6 +279,30 @@
       xs.forEach(function (x) { out.push([CX + x, y]); });
     }
     return out;
+  }
+
+  /** One or two big baubles on string n, out along the branches (the regions' tree): a pair sits wide on even strings
+   *  and closer in on odd ones, so baubles on neighbouring strings never cover each other. */
+  function spreadSpots(n, k, r) {
+    var y = tierY(n) + r + 3;
+    if (k < 2) { return [[CX, y]]; }
+    var x = Math.max(r + 3, w(y) * (n % 2 ? 0.3 : 0.62));
+    return [[CX - x, y], [CX + x, y]];
+  }
+
+  // ── tree levels: 3 friends Kumush (silver, frosted), 10 Oltin (gold), 25 Olmos (diamond, ice blue) ─────────
+  var LEVELS = [
+    { leaf: ['#2f9e5b', '#1f7f46', '#145f35'], sh: '#0c4224', rim: '#5cc884' },
+    { leaf: ['#eef7f3', '#b4d3c8', '#7aa294'], sh: '#45675d', rim: '#ffffff' },
+    { leaf: ['#ffe48f', '#eab43f', '#ad741d'], sh: '#6e4611', rim: '#fff4c8' },
+    { leaf: ['#e2fcff', '#86d8f6', '#3f93d3'], sh: '#1e5282', rim: '#ffffff' }
+  ];
+  // little four-point glints over the tree (Oltin and Olmos): where they sit
+  var AURA = [null, '#dff3ff', '#ffd36b', '#8fe3ff'];
+  var GLINTS = [[150, 120], [205, 160], [128, 205], [232, 238], [160, 270], [118, 318], [214, 330], [250, 382], [142, 388], [190, 420], [100, 440], [262, 452]];
+  function glint(g, x, y, i) {
+    var s = el('g', { transform: 'translate(' + x + ' ' + y + ')' }, g);
+    el('path', { class: 'xglint', style: 'animation-delay:' + (i * 0.37 % 2.6).toFixed(2) + 's', d: 'M0 -7 L1.6 -1.6 L7 0 L1.6 1.6 L0 7 L-1.6 1.6 L-7 0 L-1.6 -1.6 Z', fill: '#fff' }, s);
   }
 
   // ── public: build a tree ──────────────────────────────────────────────────
@@ -337,7 +361,7 @@
         opts2 = opts2 || {};
         ballLayer.textContent = '';
         ballLayer.style.opacity = opts2.dim ? '.45' : '';
-        var crowd = players.length, R = crowd <= 6 ? 23 : crowd <= 14 ? 19 : crowd <= 30 ? 16 : 15;
+        var crowd = players.length, R = opts2.R || (crowd <= 6 ? 23 : crowd <= 14 ? 19 : crowd <= 30 ? 16 : 15);
         decoLayer.classList.toggle('quiet', crowd > 0);
         var where = {}, radius = {}, byTier = {}, groups = [];
         players.forEach(function (p) { var n = Math.max(0, Math.min(10, p.score)); (byTier[n] = byTier[n] || []).push(p); });
@@ -345,7 +369,7 @@
           n = Number(n); if (!n) { return; }
           var list = byTier[n], r = fitRadius(n, list.length, n >= 10 ? R + 2 : R), cap = tierCap(n, r);
           var shown = list.length > cap ? list.slice(0, cap - 1) : list;
-          var s = tierSpots(n, Math.min(list.length, cap), r);
+          var s = opts2.spread && n < 10 && list.length <= 2 ? spreadSpots(n, list.length, r) : tierSpots(n, Math.min(list.length, cap), r);
           shown.forEach(function (p, i) { where[p.id] = s[i]; radius[p.id] = r; });
           if (list.length > cap) {
             // a gold "+N" bauble holds everyone who didn't fit; the player's own bauble is always shown
@@ -356,7 +380,7 @@
         });
         players.forEach(function (p, i) {
           var pos = where[p.id]; if (!pos || p.id === opts2.skip) { return; }
-          var g = bauble(svg, ballLayer, { id: p.id, name: p.name, tier: p.score, you: p.you, r: radius[p.id], i: i, crown: p.rank === 1 });
+          var g = bauble(svg, ballLayer, { id: p.id, name: p.name, full: p.full, tier: p.score, you: p.you, r: radius[p.id], i: i, crown: p.rank === 1 });
           g.setAttribute('transform', 'translate(' + pos[0].toFixed(1) + ' ' + pos[1].toFixed(1) + ')');
           if (opts2.onTap) { g.addEventListener('click', function () { opts2.onTap(p); }); }
         });
@@ -370,7 +394,7 @@
         box.style.display = inBox.length ? '' : 'none';
         var inner = box.querySelector('.xbox-in'); inner.textContent = '';
         inBox.slice(0, 5).forEach(function (p, i) {
-          var g = bauble(svg, inner, { id: p.id, name: p.name, tier: 1, you: p.you, r: 9, i: i });
+          var g = bauble(svg, inner, { id: p.id, name: p.name, full: p.full, tier: 1, you: p.you, r: 9, i: i });
           g.setAttribute('transform', 'translate(' + (-22 + i * 11) + ' ' + (-8 - (i % 2) * 6) + ')');
           if (opts2.onTap) { g.addEventListener('click', function () { opts2.onTap(p); }); }
         });
@@ -416,7 +440,27 @@
       },
       punch: function () { bump(svg, 'xpunch'); },
       shake: function () { bump(svg, 'xshake'); },
-      sparkle: function (x, y) { sparkle(fx, x, y); }
+      sparkle: function (x, y) { sparkle(fx, x, y); },
+      /** 0 green, 1 Kumush, 2 Oltin, 3 Olmos: recolours the branches; Oltin and Olmos also glint. */
+      level: function (n) {
+        n = Math.max(0, Math.min(3, n | 0));
+        var L = LEVELS[n], stops = svg.querySelectorAll('#leaf stop');
+        for (var i = 0; i < stops.length; i++) { stops[i].setAttribute('stop-color', L.leaf[i]); }
+        [].forEach.call(svg.querySelectorAll('.xleaf-sh'), function (p) { p.setAttribute('fill', L.sh); });
+        [].forEach.call(svg.querySelectorAll('.xrim'), function (p) { p.setAttribute('stroke', L.rim); p.setAttribute('opacity', n ? '.6' : '.35'); });
+        svg.setAttribute('class', 'xtree lv' + n);
+        // a soft light behind the tree in the level's colour (cheaper than a filter over the whole picture)
+        var au = svg.querySelector('.xaura');
+        if (n && !au) {
+          var gr = el('radialGradient', { id: 'auraG' }, svg.querySelector('defs'));
+          el('stop', { offset: '0', 'stop-color': '#fff', 'stop-opacity': '.55' }, gr); el('stop', { offset: '1', 'stop-color': '#fff', 'stop-opacity': '0' }, gr);
+          au = el('ellipse', { class: 'xaura', cx: CX, cy: 290, rx: 205, ry: 270, fill: 'url(#auraG)' }, scene); scene.insertBefore(au, scene.firstChild);
+        }
+        if (au) { au.style.display = n ? '' : 'none'; if (n) { [].forEach.call(svg.querySelectorAll('#auraG stop'), function (st) { st.setAttribute('stop-color', AURA[n]); }); } }
+        var gl = svg.querySelector('.xglints');
+        if (n >= 2 && !gl) { gl = el('g', { class: 'xglints' }, scene); scene.insertBefore(gl, decoLayer); GLINTS.forEach(function (p, i) { glint(gl, p[0], p[1], i); }); }
+        if (gl) { gl.style.display = n >= 2 ? '' : 'none'; }
+      }
     };
     /** Pinch, drag, double-tap and wheel zoom on the whole tree (viewBox, so names stay sharp). */
     api.zoom = (function () {

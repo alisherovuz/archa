@@ -40,6 +40,7 @@ const T = {
     startFriend: (n) => `${n} seni archasiga chaqirdi.\nUni qanchalik bilasan? Ko'ramiz ;)`,
     open: '🎄 Archani ochish', play: '🎄 O\'ynash',
     joined: (n, r, s) => s > 0 ? `${n} archangga chiqdi: ${s}-shox, ${s}/10. Hozir ${r}-o'rinda.` : `${n} archangga chiqa olmadi, qutida qoldi. 0/10 ;)`,
+    level: { 3: "🥈 archang <b>Kumush archa</b> bo'ldi! qor bosgandek yaltirab turibdi ;) 10 ta do'st bo'lsa, Oltin bo'ladi", 10: "🥇 archang <b>Oltin archa</b> bo'ldi! 25 ta do'st bo'lsa, Olmos bo'ladi 💎", 25: "💎 archang <b>Olmos archa</b> bo'ldi! eng zo'rlaridan birisan ;)" },
     wished: (n, w) => `💌 ${n} archangga tilak ildi:\n«${w}»`,
     replied: (n, r) => `💬 ${n} tilagingga javob yozdi:\n«${r}»`,
     replySent: 'Javobing yuborildi.', replyStored: 'Saqlandi. Do\'sting archani ochganda ko\'radi.', seeTree: (n) => `🎄 ${n}ning archasi`,
@@ -58,6 +59,7 @@ const T = {
     startFriend: (n) => `${n} зовёт тебя на свою ёлку.\nНасколько хорошо ты знаешь ${n}? Посмотрим ;)`,
     open: '🎄 Открыть ёлку', play: '🎄 Играть',
     joined: (n, r, s) => s > 0 ? `${n} теперь на твоей ёлке: ветка ${s}, ${s}/10. Сейчас ${r}-е место.` : `${n} не попал(а) на ёлку и остался(ась) в коробке. 0/10 ;)`,
+    level: { 3: '🥈 твоя ёлка стала <b>Серебряной</b>! блестит, как под снегом ;) 10 друзей, и будет Золотой', 10: '🥇 твоя ёлка стала <b>Золотой</b>! 25 друзей, и будет Алмазной 💎', 25: '💎 твоя ёлка стала <b>Алмазной</b>! ты среди лучших ;)' },
     wished: (n, w) => `💌 ${n} повесил(а) пожелание на твою ёлку:\n«${w}»`,
     replied: (n, r) => `💬 ${n} ответил(а) на твоё пожелание:\n«${r}»`,
     replySent: 'Ответ отправлен.', replyStored: 'Сохранено. Друг увидит, когда откроет ёлку.', seeTree: (n) => `🎄 Ёлка ${n}`,
@@ -76,6 +78,7 @@ const T = {
     startFriend: (n) => `${n} invited you to their tree.\nhow well do you know them? let's see ;)`,
     open: '🎄 Open the tree', play: '🎄 Play',
     joined: (n, r, s) => s > 0 ? `${n} is on your tree: branch ${s}, ${s}/10. #${r} right now.` : `${n} didn't make it onto your tree. stuck in the box, 0/10 ;)`,
+    level: { 3: "🥈 your tree is now <b>Silver</b>! sparkling like fresh snow ;) 10 friends and it turns Gold", 10: '🥇 your tree is now <b>Gold</b>! 25 friends and it turns Diamond 💎', 25: "💎 your tree is now <b>Diamond</b>! one of the very best ;)" },
     wished: (n, w) => `💌 ${n} hung a wish on your tree:\n"${w}"`,
     replied: (n, r) => `💬 ${n} replied to your wish:\n"${r}"`,
     replySent: 'reply sent.', replyStored: 'saved. your friend will see it when they open the tree.', seeTree: (n) => `🎄 ${n}'s tree`,
@@ -254,7 +257,7 @@ async function flushStats() {
 setInterval(() => { flushStats(); }, 30000).unref();
 // Counted every day in stat_days, but not kept as rows: these four were about two thirds of the activity log
 // (3 million rows a day) and every one of them can be read from the plays table. The log is for the rarer things.
-const COUNT_ONLY = new Set(['tree_view', 'play_start', 'play_resume', 'play_finish', 'qb_tree', 'morning_open', 'recap_open', 'm2_show', 'm2_live', 'm2_story', 'm2_share', 'm2_make']);
+const COUNT_ONLY = new Set(['tree_view', 'play_start', 'play_resume', 'play_finish', 'qb_tree', 'morning_open', 'recap_open', 'm2_show', 'm2_live', 'm2_story', 'm2_share', 'm2_make', 'region_open', 'region_share', 'region_pick', 'region_change', 'region_light']);
 function log(user, type, tree, data) {
   if (COUNT_ONLY.has(type)) { bump(type); return; }
   // Postgres refuses half an emoji (a lone surrogate, e.g. a name cut mid-emoji) and \u0000 inside json:
@@ -273,6 +276,8 @@ const Partners = require('./partners').create({ q, tg, botId: () => BOT_ID, stat
 // trees posted in channels: one tap from the app, a post that keeps its own top 10 (src/channels.js)
 const Channels = require('./channels').create({ q, tg, stat: (type, n) => bump(type, n), admins: ADMIN_IDS, botName: () => BOT_USERNAME, appUrl: () => APP_URL,
   deepLink: (p) => deepLink(p), draw: (st) => cardDraw({ kind: 'chan', st }), qbCmd: () => (QB.privateCommand('uz') ? '/qorbobo@' + BOT_USERNAME : null) });
+// Viloyatlar archasi: each tree made and game finished lights one light for the player's region (src/regions.js)
+const Regions = require('./regions').create({ q, stat: (type, n) => bump(type, n) });
 // one message to every group and channel the bot is in (src/groupmsg.js), sent by an admin with /groupmsg
 const GroupMsg = require('./groupmsg').create({ q, tg, stat: (type, n) => bump(type, n), deepLink: (p) => deepLink(p),
   reached: () => !!M2._state.at, busy: () => QB.liveCount() > 90,
@@ -351,8 +356,8 @@ async function sendUser(body) {
   if (!r.ok && r.error_code === 403 && Number(body.chat_id) > 0) { q('UPDATE users SET can_notify=FALSE WHERE id=$1', [body.chat_id]).catch(() => {}); }
   return r;
 }
-function sendOwner(t, text) {
-  return sendUser({ chat_id: t.owner_id, text, reply_markup: { inline_keyboard: [[{ text: L(t.lang).see, web_app: { url: `${APP_URL}/?t=${t.code}` } }]] } });
+function sendOwner(t, text, parseMode) {
+  return sendUser({ chat_id: t.owner_id, text, parse_mode: parseMode, reply_markup: { inline_keyboard: [[{ text: L(t.lang).see, web_app: { url: `${APP_URL}/?t=${t.code}` } }]] } });
 }
 /** Tells the owner the moment a friend lands on the tree: which branch, which place. */
 /** A player from the website gets a tag after the name in the owner's notes: (Instagram) or (sayt orqali). */
@@ -369,7 +374,9 @@ async function notifyOwner(playId) {
   if (!t || !t.can_notify) { return; }
   const rows = await board(p.tree_id);
   const me = rows.find((x) => Number(x.user_id) === Number(p.user_id));
-  await sendOwner(t, L(t.lang).joined(await tagName(p.user_id, p.name, t.lang), me ? me.rank : rows.length, p.score));
+  const tx = L(t.lang), lv = tx.level && tx.level[rows.length]; // 3, 10, 25 friends: a new tree level (Kumush, Oltin, Olmos)
+  const line = tx.joined(await tagName(p.user_id, p.name, t.lang), me ? me.rank : rows.length, p.score);
+  await sendOwner(t, lv ? escH(line) + '\n\n' + lv : line, lv ? 'HTML' : undefined);
 }
 async function notifyWish(treeId, name, wish, playId) {
   const t = await ownerFor(treeId);
@@ -603,7 +610,8 @@ route('POST', '/api/me', async (req) => {
   const start = chp ? chp.code : /^[A-Za-z0-9]{4,12}$/.test(raw) ? raw : null;
   const [u, t] = await Promise.all([
     // a plain read on every app open; the write only happens once, for someone without a source yet
-    q('SELECT (created_at > now() - interval \'10 seconds\') AS fresh, created_at, can_notify, lang, lang_set, source IS NULL AS nosrc FROM users WHERE id=$1', [me.id]).then((r) => {
+    q(`SELECT (created_at > now() - interval '10 seconds') AS fresh, created_at, can_notify, lang, lang_set, source IS NULL AS nosrc,
+       ${Regions.ready() ? 'region' : 'NULL::smallint AS region'} FROM users WHERE id=$1`, [me.id]).then((r) => {
       const row = r.rows[0];
       if (row && row.nosrc) { q('UPDATE users SET source=$2 WHERE id=$1 AND source IS NULL', [me.id, chp ? 'k' + chp.cid : start || 'direct']).catch(() => {}); }
       return row;
@@ -617,7 +625,7 @@ route('POST', '/api/me', async (req) => {
   // a tree link: send the tree along, so the phone doesn't have to ask a second time
   const open = start && start !== 'qorbobo' ? await treeView(me, start).catch(() => null) : null; // 'qorbobo' is the game's link into the app, not a tree
   return { __cookie: me.web ? `archa_in=1; Path=/; Max-Age=${365 * 86400}; Secure; SameSite=Lax` : undefined,
-    user: { id: me.id, name: me.name, lang: u.lang, langSet: u.lang_set, canNotify: u.can_notify, web: !!me.web }, tree: t ? t.code : null, bot: BOT_USERNAME, qb: QB.isOpen(me.id), link: me.web ? SHARE_URL : deepLink(), open, joinGate: gateOn() && !me.web,
+    user: { id: me.id, name: me.name, lang: u.lang, langSet: u.lang_set, canNotify: u.can_notify, web: !!me.web, region: u.region || null }, tree: t ? t.code : null, bot: BOT_USERNAME, qb: QB.isOpen(me.id), link: me.web ? SHARE_URL : deepLink(), open, joinGate: gateOn() && !me.web,
     m2: M2.forMe(me.id, u && u.created_at) };
 });
 
@@ -636,6 +644,15 @@ route('POST', '/api/notify-ok', async (req) => {
   await q('UPDATE users SET can_notify=TRUE WHERE id=$1', [me.id]);
   log(me, 'notify_ok');
   return { ok: true };
+});
+
+// ── Viloyatlar archasi (src/regions.js) ──
+// the race is the same for everyone and changes every 10 s at most: phones may reuse an answer for 10 s
+route('GET', '/api/regions', async () => Object.assign({ __cache: 'public, max-age=10' }, Regions.board()));
+route('POST', '/api/region', async (req) => {
+  const me = await auth(req);
+  const b = await readBody(req);
+  try { return await Regions.choose(me.id, Number(b.id)); } catch (e) { throw new HttpError(e.status || 500, e.message); }
 });
 
 // ── must-join: before making their own tree, a person must be subscribed to a channel the admin picks.
@@ -708,6 +725,7 @@ route('POST', '/api/trees', async (req) => {
       await q('INSERT INTO trees (code, owner_id, owner_name, lang, questions, short_code) VALUES ($1,$2,$3,$4,$5,$6)', [code, me.id, name, lang, JSON.stringify(qs), await newShortCode()]);
       log(me, 'tree_create', code, { name, lang });
       Channels.treeMade(me.id);
+      Regions.credit(me.id);
       return { code };
     } catch (e) { if (e.code !== '23505') { throw e; } }
   }
@@ -839,7 +857,7 @@ route('POST', '/api/trees/:code/answer', async (req, m) => {
   const r = await q(`UPDATE plays SET answers = answers || $3::jsonb, score = score + $4,
                        finished_at = CASE WHEN jsonb_array_length(answers) + 1 >= $6 THEN now() ELSE finished_at END
                      WHERE tree_id=$1 AND user_id=$2 AND finished_at IS NULL AND jsonb_array_length(answers)=$5
-                     RETURNING id, score, jsonb_array_length(answers) AS n`, [t.id, me.id, JSON.stringify([o]), correct ? 1 : 0, i, ROUNDS]);
+                     RETURNING id, score, jsonb_array_length(answers) AS n, retried`, [t.id, me.id, JSON.stringify([o]), correct ? 1 : 0, i, ROUNDS]);
   if (!r.rows[0]) { qorders.delete(key); throw new HttpError(409, 'already answered'); }
   const out = { correct }; // the right answer is never revealed, so it can't be passed on
   // single answers aren't logged anymore (10 rows per game); the play row already holds every answer
@@ -861,6 +879,7 @@ route('POST', '/api/trees/:code/answer', async (req, m) => {
     log(me, 'play_finish', t.code, { owner: t.owner_name, score: meRow.score, rank: meRow.rank, of: rows.length });
     notifyOwner(r.rows[0].id).catch((e) => console.warn('[notify]', e.message));
     Channels.playFinished(t.id);
+    if (!r.rows[0].retried) { Regions.credit(me.id); } // a second go on the same tree lights nothing new
   }
   return out;
 });
@@ -1135,7 +1154,7 @@ route('GET', '/api/admin/tree/:code', async (req, m) => {
 
 // a card picture (JPEG drawn by the app) for the share message and Stories
 // actions only the app sees (Stories, copy link, language sheet …)
-const CLIENT_EVENTS = new Set(['card_open_bot', 'card_make', 'card_share', 'card_lock_tg', 'tgp_show', 'tgc_tap_sheet', 'insta_friend', 'igf_show', 'igf_tap', 'igf_done', 'tgc_tap_owner', 'tgc_tap_friend', 'insta_shot', 'insta', 'story', 'copy_link', 'share_sheet', 'error', 'qb_tree', 'morning_open', 'recap_open', 'm2_show', 'm2_live', 'm2_story', 'm2_share', 'm2_make']);
+const CLIENT_EVENTS = new Set(['card_open_bot', 'card_make', 'card_share', 'card_lock_tg', 'tgp_show', 'tgc_tap_sheet', 'insta_friend', 'igf_show', 'igf_tap', 'igf_done', 'tgc_tap_owner', 'tgc_tap_friend', 'insta_shot', 'insta', 'story', 'copy_link', 'share_sheet', 'error', 'qb_tree', 'morning_open', 'recap_open', 'm2_show', 'm2_live', 'm2_story', 'm2_share', 'm2_make', 'region_open', 'region_share']);
 route('POST', '/api/event', async (req) => {
   const me = await auth(req);
   const body = await readBody(req);
@@ -1563,7 +1582,7 @@ async function flowOf(uid) {
 }
 process.once('SIGTERM', () => {
   const quit = setTimeout(() => process.exit(0), 4000);
-  Promise.all([saveFlows(true), flushStats(), QB.shutdown()]).finally(() => { clearTimeout(quit); process.exit(0); });
+  Promise.all([saveFlows(true), Regions.tick().then(() => flushStats()), QB.shutdown()]).finally(() => { clearTimeout(quit); process.exit(0); });
 });
 const pickerIds = {}; // locked/open → Telegram file_id of the designs sheet (drawn once)
 const CT = {
@@ -2383,6 +2402,7 @@ migrate().then(() => q("SELECT value FROM settings WHERE key='storage_chat'")).t
   GroupMsg.load().catch((e) => console.warn('[groupmsg] load', e.message));
   Channels.load().catch((e) => console.warn('[channels] load', e.message)).then(() => setInterval(() => Channels.tick().catch(() => {}), 20000));
   Daily.load().catch((e) => console.warn('[daily] load', e.message)).then(() => setInterval(() => Daily.tick().catch((e) => console.warn('[daily]', e.message)), 30000));
+  Regions.start();
   setInterval(() => backfillShortCodes().catch((e) => console.warn('[codes]', e.message)), 15 * 60000);
   setInterval(() => {
     if (nudgeBusy) { return; } // the last sweep is still sending
