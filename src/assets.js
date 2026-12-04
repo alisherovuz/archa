@@ -6,7 +6,7 @@ const path = require('path');
 const zlib = require('zlib');
 const crypto = require('crypto');
 
-const SCRIPTS = ['questions.js', 'regions.js', 'i18n.js', 'sound.js', 'tree.js', 'cardart.js', 'pay.js', 'app.js'];
+const SCRIPTS = ['questions.js', 'regions.js', 'i18n.js', 'sound.js', 'tree.js', 'cardart.js', 'pay.js', 'moments.js', 'app.js'];
 const ADMIN_SCRIPTS = ['questions.js', 'admin.js', 'admin-web.js']; // the admin page is separate: players never download it
 const WEIGHTS = [600, 700, 800, 900];
 const YEAR = 'public, max-age=31536000, immutable';

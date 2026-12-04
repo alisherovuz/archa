@@ -71,6 +71,8 @@
 
   // paying by card and the tree styles (public/pay.js)
   var Pay = window.ArchaPay && !window.ARCHA_DEMO ? window.ArchaPay({ http: http, t: t, esc: esc, haptic: haptic, toast: toast, tg: tg, S: S, tree: function () { return tree; } }) : null;
+  // New Year letters in the app and the Archa 2026 teaser (public/moments.js)
+  var Mo = window.ArchaMoments && !window.ARCHA_DEMO ? window.ArchaMoments({ http: http, t: t, esc: esc, haptic: haptic, toast: toast, tg: tg, S: S, tree: function () { return tree; }, me: function () { return me; } }) : null;
 
   // ── small helpers ─────────────────────────────────────────────────────────
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -637,17 +639,31 @@
       current = function () { ownerView(code, d); };
       var p = frame('full', { title: esc(t('owner.title', { n: d.tree.ownerName })) + lvBadge(d), crown: d.tree.crown });
       fullTree(d);
-      var shareBtn = '<button class="btn" id="share">' + (tg ? t('owner.share') : t('web.share')) + '</button>', instaBtn = '<button class="btn insta" id="insta">' + t('insta.btn') + '</button>';
-      p.innerHTML = (tg ? shareBtn + instaBtn + (api.chans ? '<button class="btn ghost-card' + (d.board.length >= 3 ? ' glow' : '') + '" id="chpost">' + t('ch.btn') + '</button>' : '') +
-          '<div class="minor"><button id="story">' + t('owner.story') + '</button><span>·</span><button id="copy">' + t('owner.copy') + '</button><span>·</span><button id="onweb">' + t('owner.web') + '</button></div>'
-        : instaBtn + '<div class="row2"><button class="btn half" id="share">📤 ' + t('web.sendShort') + '</button><button class="btn ghost-card half" id="copy">🔗 ' + t('web.copyShort') + '</button></div>') +
-        rgCardHtml() +
-        levelCard(d) + (tg && Pay ? Pay.skinCard(d) : '') +
-        '<div class="board-title">' + t('owner.board') + '</div>' + boardHtml(d) +
-        tgConnectHtml('owner', d.board.length) +
-        '<button class="btn ghost-card" id="mkcard">' + t('home.card') + '</button>' + qbButton() +
-        '<button class="link" id="edit">' + t('owner.edit') + '</button>' +
-        '<button class="link" id="down" style="margin-top:8px">' + t('owner.down') + '</button>';
+      var v2 = !!(tg && Pay && Mo);
+      if (v2) {
+        document.body.classList.add('v2');
+        p.innerHTML = '<button class="grip" id="grip" aria-label="more"></button>' +
+          '<button class="btn sendmain" id="share">📤 ' + t('owner.share') + '</button>' +
+          '<div class="quick">' + quick('insta', 'ig', '📸', t('q.story')) + quick('chpost', 'ch', '📢', t('q.chan')) + quick('mkcard', '', '🎁', t('q.card')) + quick('mail', 'nl', '💌', t('q.mail'), d.letters) + '</div>' +
+          '<div class="cards" id="cards">' + Mo.wrapCard(d) + levelMini(d) + (rgCanPick() ? rgMini() : '') + skinMini(d) + '</div><div class="dots" id="cdots"></div>' +
+          qbButton() +
+          '<div class="board-title">' + t('owner.board') + '</div>' + boardHtml(d) +
+          '<div class="links"><button id="story">' + t('owner.story') + '</button><button id="copy">' + t('owner.copy') + '</button><button id="onweb">' + t('owner.web') + '</button></div>' +
+          '<div class="links"><button id="edit">' + t('owner.edit') + '</button><button id="down">' + t('owner.down') + '</button></div>';
+        ownerV2Bind(p, d, code);
+      } else {
+        var shareBtn = '<button class="btn" id="share">' + (tg ? t('owner.share') : t('web.share')) + '</button>', instaBtn = '<button class="btn insta" id="insta">' + t('insta.btn') + '</button>';
+        p.innerHTML = (tg ? shareBtn + instaBtn + (api.chans ? '<button class="btn ghost-card' + (d.board.length >= 3 ? ' glow' : '') + '" id="chpost">' + t('ch.btn') + '</button>' : '') +
+            '<div class="minor"><button id="story">' + t('owner.story') + '</button><span>·</span><button id="copy">' + t('owner.copy') + '</button><span>·</span><button id="onweb">' + t('owner.web') + '</button></div>'
+          : instaBtn + '<div class="row2"><button class="btn half" id="share">📤 ' + t('web.sendShort') + '</button><button class="btn ghost-card half" id="copy">🔗 ' + t('web.copyShort') + '</button></div>') +
+          rgCardHtml() +
+          levelCard(d) + (tg && Pay ? Pay.skinCard(d) : '') +
+          '<div class="board-title">' + t('owner.board') + '</div>' + boardHtml(d) +
+          tgConnectHtml('owner', d.board.length) +
+          '<button class="btn ghost-card" id="mkcard">' + t('home.card') + '</button>' + qbButton() +
+          '<button class="link" id="edit">' + t('owner.edit') + '</button>' +
+          '<button class="link" id="down" style="margin-top:8px">' + t('owner.down') + '</button>';
+      }
       bindBoard(p, d);
       $('#edit').onclick = function () { S.tap(); editAnswers(d); };
       $('#share').onclick = function () { S.tap(); haptic(); shareTree(d); };
@@ -661,10 +677,11 @@
       $('#copy').onclick = function () { copyLink(d.link); };
       $('#down').onclick = function () { confirmDown(code); };
       bindTgConnect('owner', code);
-      rgCardBind(function () { ownerView(code); });
+      if (v2) { rgMiniBind(function () { ownerView(code); }); } else { rgCardBind(function () { ownerView(code); }); }
       $('#mkcard').onclick = function () { S.tap(); haptic(); cardMaker(); };
       qbBind();
       $('#lvcard').onclick = function () { S.tap(); haptic(); levelSheet(d); };
+      if ($('#mail')) { $('#mail').onclick = function () { S.tap(); haptic(); Mo.letterBox(); }; }
       if (Pay) { Pay.skinBind(p, d); }
       levelUpCheck(d);
       if (fresh) { setTimeout(function () { freshShare(d); }, 900); }
@@ -1392,7 +1409,7 @@
       (you.rescored ? '<p class="small" style="margin:-8px 0 14px">' + t('rescored', { n: n }) + '</p>' : '') +
       avgLine(d) +
       '<div class="challenge"><p>' + t('challenge.sub', { n: n }) + '</p><button class="btn insta" id="fig" style="margin:0 0 12px">' + t('fstory.btn') + '</button><button class="btn green" id="chal">' + t('challenge.btn') + '</button></div>' +
-      '<div id="wishBox"></div>' + rgCardHtml() +
+      '<div id="wishBox"></div>' + (tg && Mo ? Mo.friendCard(d) : '') + rgCardHtml() +
       '<div class="cta-box"><p>' + (me.tree ? t('cta.own') : you.score >= 8 ? t('cta.hi', { n: esc(d.tree.ownerName) }) : you.score <= 3 ? t('cta.lo', { n: esc(d.tree.ownerName) }) : t('cta.own')) + '</p><button class="btn" id="own">' + (me.tree ? t('cta.mine') : t('cta.make')) + '</button></div>' +
       tgConnectHtml('friend') +
       revealHtml(d) +
@@ -1403,6 +1420,7 @@
     $('#chal').onclick = function () { S.tap(); haptic(); shareChallenge(d); };
     $('#fig').onclick = function () { S.tap(); haptic(); instaShare(d, this, true); };
     bindTgConnect('friend', d.tree.code);
+    if (tg && Mo) { Mo.friendBind(p, d); }
     rgCardBind(function () { friendResult(d, false); }, animate === 'climbed' && !you.retried);
     if (animate && webAccount()) { setTimeout(function () { tgPushSheet(d.tree.code); }, 3200); }
     if ($('#seeAns')) {
@@ -1509,6 +1527,69 @@
     return '<button class="lvcard lv' + i + '" id="lvcard"><div class="lvtop"><span>' + lvName(i) + '</span><span class="lvn">👥 ' + n + '</span></div>' +
       '<div class="lvbar"><i style="width:' + pct + '%"></i></div>' +
       '<div class="lvnext">' + (nx ? t('lv.next', { k: nx.min - n, l: lvName(i + 1) }) : t('lv.max')) + '</div></button>';
+  }
+  // ── the owner's screen inside Telegram: one send button, four round icons, a row of cards, then the board ──
+  function quick(id, cls, em, label, badge) {
+    return '<button class="qk ' + cls + '" id="' + id + '"><i>' + em + '</i><span>' + label + '</span>' + (badge ? '<b class="badge">' + badge + '</b>' : '') + '</button>';
+  }
+  function levelMini(d) {
+    var n = d.board.length, i = levelOf(n), nx = LV[i + 1];
+    var pct = nx ? Math.max(4, Math.round(100 * (n - LV[i].min) / (nx.min - LV[i].min))) : 100;
+    return '<button class="cd lvc lv' + i + '" id="lvcard"><h4><span>' + t('cd.level') + '</span><span>👥 <b class="roll" data-n="' + n + '">' + n + '</b></span></h4><div class="big">' + lvName(i) + '</div>' +
+      '<div class="lvbar"><i style="width:' + pct + '%"></i></div><div class="sm">' + (nx ? t('lv.next', { k: nx.min - n, l: lvName(i + 1) }) : t('lv.max')) + '</div></button>';
+  }
+  function rgMini() {
+    return '<button class="cd" id="rgcard"><h4><span>' + t('cd.region') + '</span><span>🏆</span></h4><div class="big" id="rgbig">' + t('cd.pick') + '</div><div class="rgmini" id="rgmini"></div></button>';
+  }
+  function rgMiniBind(from) {
+    var c = $('#rgcard'); if (!c) { return; }
+    c.onclick = function () { S.tap(); haptic(); regionsView(from); };
+    rgLoad().then(function (d) {
+      if (!c.isConnected) { return; }
+      var row = rgMine(d), top = d.list[0].n || 1;
+      if (row) { $('#rgbig').innerHTML = (row.rank === 1 ? '👑 ' : '📍 ') + t('rg.cardMine', { r: esc(rgName(row.id)), k: row.rank }); }
+      $('#rgmini').innerHTML = d.list.slice(0, 3).map(function (r) {
+        return '<div class="' + (row && r.id === row.id ? 'me' : '') + '"><b>' + esc(rgName(r.id, true)) + '</b><i style="width:' + Math.max(6, Math.round(r.n / top * 100)) + '%"></i></div>';
+      }).join('');
+    }).catch(function () {});
+  }
+  function skinMini(d) {
+    var cur = d.tree.skin || 0;
+    return '<button class="cd" id="skcard"><h4><span>' + t('cd.style') + '</span><span>🎨</span></h4><div class="big" id="skbig">' + t('skin.n' + cur) + '</div><div class="swrow">' +
+      [0, 1, 2, 3, 4, 5].map(function (i) { return '<span data-sk="' + i + '" class="' + (i === cur ? 'on' : '') + '">' + Pay.swatch(i) + '</span>'; }).join('') + '</div></button>';
+  }
+  function ownerV2Bind(p, d, code) {
+    var stage = $('#stage');
+    // the letter box under the tree, and 🎨 next to the zoom buttons
+    Mo.mailbox(stage, d.letters, function () { Mo.letterBox(); });
+    var z = $('.zoom', stage);
+    function styles() {
+      S.tap(); haptic();
+      Pay.styleSheet(d, function (n) {
+        $('#skbig') && ($('#skbig').textContent = t('skin.n' + n));
+        [].forEach.call(p.querySelectorAll('#skcard .swrow span'), function (x) { x.classList.toggle('on', Number(x.getAttribute('data-sk')) === n); });
+      });
+    }
+    if (z && !$('.pal', z)) { var pb = document.createElement('button'); pb.className = 'pal'; pb.setAttribute('aria-label', t('skin.title')); pb.textContent = '🎨'; pb.onclick = styles; z.insertBefore(pb, z.firstChild); }
+    $('#skcard').onclick = styles;
+    $('#wrapcard').onclick = function () { S.tap(); haptic(); Mo.wrapTeaser(d); };
+    // cards: dots follow the swipe
+    var cards = $('#cards'), dots = $('#cdots'), cn = cards.children.length;
+    dots.innerHTML = new Array(cn + 1).join('<i></i>');
+    function dot() { var w = cards.children[0].offsetWidth + 10, k = Math.round(cards.scrollLeft / w); [].forEach.call(dots.children, function (x, i) { x.classList.toggle('on', i === k); }); }
+    cards.addEventListener('scroll', dot, { passive: true }); dot();
+    // numbers roll up the first time
+    [].forEach.call(p.querySelectorAll('.roll'), function (x) { countUp(x, 0, Number(x.getAttribute('data-n')), 900); });
+    // pull the panel up: the tree steps back and everything below has room
+    var panel = $('.panel');
+    panel.addEventListener('scroll', function () {
+      if (panel.scrollTop > 40) { document.body.classList.add('up'); } else if (panel.scrollTop < 6) { document.body.classList.remove('up'); }
+    }, { passive: true });
+    $('#grip').onclick = function () {
+      S.tap();
+      if (document.body.classList.contains('up')) { document.body.classList.remove('up'); panel.scrollTo({ top: 0, behavior: 'smooth' }); }
+      else { document.body.classList.add('up'); panel.scrollTo({ top: 60, behavior: 'smooth' }); }
+    };
   }
   function levelSheet(d) {
     var n = d.board.length, cur = levelOf(n);
@@ -1743,13 +1824,14 @@
     // ?pay=card|tree|pro: the checkout (from the bot's buttons), ?pay=skin: the owner's tree styles
     var payParam = new URLSearchParams(location.search).get('pay');
     function payOpen() {
+      if (new URLSearchParams(location.search).get('letters') && Mo && tg) { setTimeout(function () { Mo.letterBox(); }, 900); }
       if (!Pay || !tg || !/^(card|tree|pro|skin)$/.test(payParam || '')) { return; }
       var what = payParam; payParam = null;
       setTimeout(function () {
         if (what !== 'skin') { return Pay.open(what); }
-        var sc = $('#skincard');
+        var sc = $('#skcard');
         if (!sc) { return toast(t('skin.noTree')); }
-        sc.scrollIntoView({ behavior: 'smooth', block: 'center' }); sc.classList.add('flash');
+        sc.click();
       }, 900);
     }
     if (!tg) { loginWatch(); }
