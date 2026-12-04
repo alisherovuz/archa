@@ -2,6 +2,7 @@
 const crypto = require('crypto');
 
 const TOKEN = process.env.BOT_TOKEN || '';
+const API = (process.env.TG_API || 'https://api.telegram.org').replace(/\/$/, ''); // a stand-in Telegram for tests
 
 /** Validates Telegram.WebApp.initData; returns {user, startParam} or null. */
 function validateInitData(initData, maxAgeSec = 86400) {
@@ -25,7 +26,7 @@ function validateInitData(initData, maxAgeSec = 86400) {
 async function call(method, body) {
   if (!TOKEN) { return { ok: false, description: 'BOT_TOKEN not set' }; }
   try {
-    const res = await fetch(`https://api.telegram.org/bot${TOKEN}/${method}`, {
+    const res = await fetch(`${API}/bot${TOKEN}/${method}`, {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
       signal: AbortSignal.timeout(10000) // never leave a person waiting on a slow Telegram
     });
@@ -47,7 +48,7 @@ async function uploadPhoto(chatId, buf, caption) {
     form.append('disable_notification', 'true');
     if (caption) { form.append('caption', String(caption).slice(0, 1000)); }
     form.append('photo', new Blob([buf], { type: 'image/jpeg' }), 'archa.jpg');
-    const res = await fetch(`https://api.telegram.org/bot${TOKEN}/sendPhoto`, { method: 'POST', body: form, signal: AbortSignal.timeout(6000) });
+    const res = await fetch(`${API}/bot${TOKEN}/sendPhoto`, { method: 'POST', body: form, signal: AbortSignal.timeout(6000) });
     const json = await res.json();
     if (!json.ok) { console.warn('[bot] sendPhoto failed:', json.description); }
     return json;
@@ -66,7 +67,7 @@ async function sendPhotoTo(chatId, photo, opts = {}) {
     form.append('chat_id', String(chatId));
     for (const [k, v] of Object.entries(opts)) { form.append(k, typeof v === 'object' ? JSON.stringify(v) : String(v)); }
     form.append('photo', new Blob([photo], { type: 'image/jpeg' }), 'tabriknoma.jpg');
-    const res = await fetch(`https://api.telegram.org/bot${TOKEN}/sendPhoto`, { method: 'POST', body: form, signal: AbortSignal.timeout(15000) });
+    const res = await fetch(`${API}/bot${TOKEN}/sendPhoto`, { method: 'POST', body: form, signal: AbortSignal.timeout(15000) });
     const json = await res.json();
     if (!json.ok) { console.warn('[bot] sendPhoto failed:', json.description); }
     return json;
@@ -90,7 +91,7 @@ async function editPhoto(chatId, messageId, photo, opts = {}) {
     form.append('media', JSON.stringify(media));
     if (opts.reply_markup) { form.append('reply_markup', JSON.stringify(opts.reply_markup)); }
     form.append('pic', new Blob([photo], { type: 'image/jpeg' }), 'tabriknoma.jpg');
-    const res = await fetch(`https://api.telegram.org/bot${TOKEN}/editMessageMedia`, { method: 'POST', body: form, signal: AbortSignal.timeout(15000) });
+    const res = await fetch(`${API}/bot${TOKEN}/editMessageMedia`, { method: 'POST', body: form, signal: AbortSignal.timeout(15000) });
     const json = await res.json();
     if (!json.ok) { console.warn('[bot] editMessageMedia failed:', json.description); }
     return json;

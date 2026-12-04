@@ -69,6 +69,9 @@
     setRegion: function (id) { return http('POST', '/api/region', { id: id }); }
   };
 
+  // paying by card and the tree styles (public/pay.js)
+  var Pay = window.ArchaPay && !window.ARCHA_DEMO ? window.ArchaPay({ http: http, t: t, esc: esc, haptic: haptic, toast: toast, tg: tg, S: S, tree: function () { return tree; } }) : null;
+
   // ── small helpers ─────────────────────────────────────────────────────────
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function $(sel, root) { return (root || document).querySelector(sel); }
@@ -371,7 +374,7 @@
     opts = opts || {};
     tree.lightAll(opts.stagger || 0); tree.star(true);
     tree.decorateAll();
-    tree.level(levelOf(d.board.length));
+    tree.level(levelOf(d.board.length)); tree.skin(d.tree.skin || 0);
     zoomControls();
     return tree.placeFriends(d.board, { onTap: function (pl) { showPlayer(pl, d); }, onGroup: function (list, n) { showGroup(list, n, d); }, skip: opts.skip });
   }
@@ -639,7 +642,7 @@
           '<div class="minor"><button id="story">' + t('owner.story') + '</button><span>·</span><button id="copy">' + t('owner.copy') + '</button><span>·</span><button id="onweb">' + t('owner.web') + '</button></div>'
         : instaBtn + '<div class="row2"><button class="btn half" id="share">📤 ' + t('web.sendShort') + '</button><button class="btn ghost-card half" id="copy">🔗 ' + t('web.copyShort') + '</button></div>') +
         rgCardHtml() +
-        levelCard(d) +
+        levelCard(d) + (tg && Pay ? Pay.skinCard(d) : '') +
         '<div class="board-title">' + t('owner.board') + '</div>' + boardHtml(d) +
         tgConnectHtml('owner', d.board.length) +
         '<button class="btn ghost-card" id="mkcard">' + t('home.card') + '</button>' + qbButton() +
@@ -662,6 +665,7 @@
       $('#mkcard').onclick = function () { S.tap(); haptic(); cardMaker(); };
       qbBind();
       $('#lvcard').onclick = function () { S.tap(); haptic(); levelSheet(d); };
+      if (Pay) { Pay.skinBind(p, d); }
       levelUpCheck(d);
       if (fresh) { setTimeout(function () { freshShare(d); }, 900); }
     }).catch(fail);
@@ -1321,7 +1325,7 @@
   function friendQuiz(d, qs, progress, score) {
     back(null);
     var p = frame('quiz'), marks = [], climb = score || 0;
-    tree.level(levelOf(d.board.length));
+    tree.level(levelOf(d.board.length)); tree.skin(d.tree.skin || 0);
     tree.placeFriends(d.board, { dim: true });
     for (var k = 1; k <= climb; k++) { tree.light(k, true); }
     var ball = tree.climber(me.user.name, climb);
@@ -1734,9 +1738,21 @@
       report('promise: ' + (r.message || String(r)), { stack: r.stack ? String(r.stack).slice(0, 300) : undefined });
     });
     function boot2() { return api.me(startRaw).then(start); }
+    // ?pay=card|tree|pro: the checkout (from the bot's buttons), ?pay=skin: the owner's tree styles
+    var payParam = new URLSearchParams(location.search).get('pay');
+    function payOpen() {
+      if (!Pay || !tg || !/^(card|tree|pro|skin)$/.test(payParam || '')) { return; }
+      var what = payParam; payParam = null;
+      setTimeout(function () {
+        if (what !== 'skin') { return Pay.open(what); }
+        var sc = $('#skincard');
+        if (!sc) { return toast(t('skin.noTree')); }
+        sc.scrollIntoView({ behavior: 'smooth', block: 'center' }); sc.classList.add('flash');
+      }, 900);
+    }
     if (!tg) { loginWatch(); }
     function start(m) {
-      me = m;
+      me = m; payOpen();
       m2Start(m.m2);
       if (fromGame) { fromGame = false; api.event('qb_tree'); }
       // opened from the morning message: counted, so the report can say how many came back with it

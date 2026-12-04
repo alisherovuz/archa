@@ -1,0 +1,229 @@
+// Paying by card, in the app: what you get and the price → the admin's card (copy the number, pay in Payme, Click or
+// any bank app) → the receipt screenshot → "we'll tell you in the bot". Or the free way: invite 5 friends.
+// Also the tree styles (archa turlari) row on the owner's screen. The server side is src/pay.js.
+(function (root) {
+  root.ArchaPay = function (x) {
+    // x: { http, t, esc, haptic, toast, tg, S, me(), tree() }
+    var t = x.t, esc = x.esc, state = null;
+    var ICON = { card: '🎁', tree: '🎄', pro: '⭐' };
+    var SKIN_N = 6;
+
+    function som(n) { return t('pay.som', { n: String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') }); }
+    function load() { return x.http('GET', '/api/pay').then(function (s) { state = s; return s; }); }
+    function copy(text) {
+      var done = function () { x.haptic('ok'); x.toast(t('pay.copied')); };
+      try { if (navigator.clipboard && navigator.clipboard.writeText) { return navigator.clipboard.writeText(text).then(done, fallback); } } catch (e) {}
+      fallback();
+      function fallback() {
+        var a = document.createElement('textarea'); a.value = text; a.style.position = 'fixed'; a.style.opacity = '0'; document.body.appendChild(a); a.select();
+        try { document.execCommand('copy'); } catch (e) {}
+        a.remove(); done();
+      }
+    }
+    function invite() {
+      var link = state && state.link; if (!link) { return; }
+      var url = 'https://t.me/share/url?url=' + encodeURIComponent(link) + '&text=' + encodeURIComponent(t('pay.inviteText'));
+      try { x.tg.openTelegramLink(url); } catch (e) { window.open(url, '_blank'); }
+    }
+
+    /** The receipt as a small JPEG, plus a 64-bit picture fingerprint (the same screenshot sent twice is spotted). */
+    function shrink(file) {
+      return new Promise(function (res, rej) {
+        var url = URL.createObjectURL(file), im = new Image();
+        im.onload = function () {
+          var k = Math.min(1, 1400 / Math.max(im.width, im.height)), c = document.createElement('canvas');
+          c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+          var cx = c.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, c.width, c.height); cx.drawImage(im, 0, 0, c.width, c.height);
+          var data = c.toDataURL('image/jpeg', 0.82);
+          if (data.length > 2.1e6) { data = c.toDataURL('image/jpeg', 0.6); }
+          var h = document.createElement('canvas'); h.width = 9; h.height = 8;
+          var hx = h.getContext('2d'); hx.drawImage(im, 0, 0, 9, 8);
+          var px = hx.getImageData(0, 0, 9, 8).data, bits = '';
+          for (var y = 0; y < 8; y++) { for (var i = 0; i < 8; i++) { var a = (y * 9 + i) * 4, b = a + 4; bits += (px[a] + px[a + 1] + px[a + 2]) > (px[b] + px[b + 1] + px[b + 2]) ? '1' : '0'; } }
+          var hex = ''; for (var j = 0; j < 64; j += 4) { hex += parseInt(bits.slice(j, j + 4), 2).toString(16); }
+          URL.revokeObjectURL(url); res({ data: data, hash: hex });
+        };
+        im.onerror = function () { URL.revokeObjectURL(url); rej(new Error('bad picture')); };
+        im.src = url;
+      });
+    }
+
+    /** Opens the checkout. item: 'card' | 'tree' | 'pro'. opts.onClose(bought?) runs when it closes. */
+    function open(item, opts) {
+      opts = opts || {};
+      var m = document.createElement('div'); m.className = 'modal paymodal';
+      m.innerHTML = '<div class="sheet paysheet"><div class="pay-load">⏳</div></div>';
+      document.body.appendChild(m);
+      var sheet = m.firstChild, pick = item === 'tree' || item === 'card' ? item : 'pro', closed = false;
+      function close() { if (closed) { return; } closed = true; m.classList.add('gone'); setTimeout(function () { m.remove(); }, 220); if (opts.onClose) { opts.onClose(); } }
+      m.addEventListener('click', function (e) { if (e.target === m || (e.target.closest && e.target.closest('[data-x]'))) { x.S.tap(); close(); } });
+      x.http('GET', '/api/pay').then(function (s) {
+        state = s;
+        x.http('POST', '/api/event', { type: 'pay_open', data: { item: item } }).catch(function () {});
+        if (s.wait) { return waiting(); }
+        offer();
+      }).catch(function () { x.toast(t('error')); close(); });
+
+      function head(back) {
+        return '<div class="pay-head">' + (back ? '<button class="pay-round" data-b aria-label="back">‹</button>' : '<span></span>') +
+          '<button class="pay-round" data-x aria-label="close">✕</button></div>';
+      }
+      function bindBack(fn) { var b = sheet.querySelector('[data-b]'); if (b) { b.onclick = function () { x.S.tap(); fn(); }; } }
+
+      // ── 1 · what you get, the price, or friends ──
+      function offer() {
+        var P = state.prices, both = P.card + P.tree, mine = state.owned || {};
+        var choices = (item === 'pro' ? ['pro'] : [item, 'pro']).filter(function (it) { return it === 'pro' ? !(mine.card && mine.tree) : !mine[it]; });
+        if (!choices.length) { x.toast(t('pay.open')); return close(); }
+        if (choices.indexOf(pick) < 0) { pick = choices[0]; }
+        var k = state.need.tree, have = Math.min(state.friends, k);
+        sheet.innerHTML = head(false) +
+          '<div class="pay-pill">PRO</div>' +
+          (opts.preview ? '<p class="pay-note">' + t('pay.preview') + '</p>' : '') +
+          '<div class="pay-opts">' + choices.map(function (it) {
+            var save = it === 'pro' ? both - P.pro : 0;
+            return '<button class="pay-opt' + (it === pick ? ' on' : '') + '" data-it="' + it + '">' +
+              (it === 'pro' && choices.length > 1 ? '<span class="pay-best">' + t('pay.best') + '</span>' : '') +
+              '<span class="pay-em">' + ICON[it] + '</span><span class="pay-txt"><b>' + t('pay.' + it) + '</b><small>' + t('pay.' + it + 'Sub') + '</small></span>' +
+              '<span class="pay-price">' + (save > 0 ? '<s>' + som(both) + '</s>' : '') + '<b>' + som(P[it]) + '</b>' + (save > 0 ? '<em>' + t('pay.save', { n: som(save) }) + '</em>' : '') + '</span>' +
+              '</button>';
+          }).join('') + '</div>' +
+          (state.on ? '<button class="btn paygo" id="pgo"><span class="pay-cardico"></span>' + t('pay.go', { n: som(P[pick]) }) + '</button>'
+            : '<p class="pay-note">' + t('pay.off') + '</p>') +
+          '<div class="pay-or"><span>' + t('pay.or') + '</span></div>' +
+          '<div class="pay-fr"><div class="pay-frt">👥 ' + t('pay.friends', { k: k }) + '</div>' +
+          '<div class="pay-dots">' + Array.apply(null, Array(k)).map(function (_, i) { return '<i class="' + (i < have ? 'on' : '') + '">' + (i < have ? '✓' : i + 1) + '</i>'; }).join('') + '</div>' +
+          '<button class="btn green" id="pinv">' + t('pay.invite') + '</button></div>';
+        [].forEach.call(sheet.querySelectorAll('.pay-opt'), function (b) {
+          b.onclick = function () { x.S.tap(); x.haptic(); pick = b.getAttribute('data-it'); offer(); };
+        });
+        if (sheet.querySelector('#pgo')) { sheet.querySelector('#pgo').onclick = function () { x.S.tap(); x.haptic(); card(); }; }
+        sheet.querySelector('#pinv').onclick = function () { x.S.tap(); x.haptic(); invite(); };
+      }
+
+      // ── 2 · the card: copy the number, pay, come back ──
+      function card() {
+        var c = state.card, num = c.number.replace(/(\d{4})(?=\d)/g, '$1 '), amt = state.prices[pick];
+        var bank = (c.bank || '').toLowerCase();
+        sheet.innerHTML = head(true) +
+          '<div class="pcard-wrap"><div class="pcard b-' + (bank || 'any') + '">' +
+            '<div class="pcard-shine"></div><div class="pcard-snow"></div>' +
+            '<div class="pcard-top"><span class="pcard-chip"></span><span class="pcard-bank"><i>)))</i>' + esc(c.bank || '') + '</span></div>' +
+            '<button class="pcard-num" id="pnum">' + esc(num) + '<span class="pcopy"></span></button>' +
+            '<div class="pcard-bot"><span>' + esc(c.name) + '</span><span class="pcard-brand">archa 🎄</span></div>' +
+          '</div></div>' +
+          '<button class="pay-amt" id="pamt">' + som(amt) + '<span class="pcopy"></span></button>' +
+          '<p class="pay-hint">' + t('pay.send') + '<br><small>' + t('pay.how') + '</small></p>' +
+          '<button class="btn paygo" id="ppaid">✅ ' + t('pay.paid') + '</button>';
+        bindBack(offer);
+        sheet.querySelector('#pnum').onclick = function () { copy(c.number); };
+        sheet.querySelector('#pamt').onclick = function () { copy(String(amt)); };
+        sheet.querySelector('#ppaid').onclick = function () { x.S.tap(); x.haptic(); receipt(); };
+        x.http('POST', '/api/event', { type: 'pay_card', data: { item: pick } }).catch(function () {});
+      }
+
+      // ── 3 · the receipt screenshot ──
+      function receipt() {
+        var file = null;
+        sheet.innerHTML = head(true) +
+          '<h2 class="pay-h">' + t('pay.rcTitle') + '</h2><p class="sub pay-sub">' + t('pay.rcSub') + ' · ' + t('pay.' + pick) + ' · ' + som(state.prices[pick]) + '</p>' +
+          '<label class="pay-drop" id="pdrop"><input type="file" accept="image/*" id="pfile">' +
+            '<span class="pay-up"></span><b>' + t('pay.pick') + '</b><small>' + t('pay.pickSub') + '</small></label>' +
+          '<button class="btn paygo" id="psend" disabled>' + t('pay.upload') + '</button>';
+        bindBack(card);
+        var input = sheet.querySelector('#pfile'), drop = sheet.querySelector('#pdrop'), send = sheet.querySelector('#psend');
+        input.onchange = function () {
+          var f = input.files && input.files[0]; if (!f) { return; }
+          file = f; send.disabled = false; x.haptic();
+          var u = URL.createObjectURL(f);
+          drop.classList.add('has');
+          drop.innerHTML = '<input type="file" accept="image/*" id="pfile2"><img src="' + u + '" alt=""><small>' + t('pay.change') + '</small>';
+          var again = drop.querySelector('#pfile2'); again.onchange = function () { input.files = again.files; input.onchange(); };
+        };
+        send.onclick = function () {
+          if (!file) { return; }
+          x.S.tap(); send.disabled = true; send.classList.add('busy'); send.textContent = '⏳';
+          shrink(file).then(function (img) {
+            return x.http('POST', '/api/pay/receipt', { item: pick, img: img.data, hash: img.hash }, 1);
+          }).then(function (r) {
+            state.wait = r.wait; x.haptic('ok'); x.S.star && x.S.star(); waiting(true);
+          }).catch(function (e) {
+            send.disabled = false; send.classList.remove('busy'); send.textContent = t('pay.upload');
+            x.haptic('error'); x.toast(e && e.status === 429 ? t('pay.many') : t('pay.err'));
+          });
+        };
+      }
+
+      // ── 4 · sent: the answer comes in the bot ──
+      function waiting(fresh) {
+        var w = state.wait;
+        sheet.innerHTML = head(false) +
+          '<div class="pay-wait' + (fresh ? ' fresh' : '') + '"><div class="pay-receipt"><i></i><i></i><i></i><b>✓</b></div>' +
+          '<h2 class="pay-h">' + t('pay.waitTitle') + '</h2>' +
+          '<p class="sub pay-sub">' + t('pay.waitFor', { n: t('pay.' + w.item) }) + '</p>' +
+          '<p class="pay-hint">' + t('pay.waitSub') + '</p></div>' +
+          '<button class="btn green" data-x>OK</button>' +
+          '<button class="link" id="pagain">' + t('pay.waitAgain') + '</button>';
+        sheet.querySelector('#pagain').onclick = function () { x.S.tap(); pick = w.item; state.wait = null; if (state.on) { card(); } else { offer(); } };
+      }
+      return { close: close };
+    }
+
+    // ── the tree styles row on the owner's screen ──
+    function swatch(i) {
+      var S = ArchaTree.SKINS[i], c = S ? S.leaf : ['#2f9e5b', '#1f7f46', '#145f35'];
+      return '<svg viewBox="0 0 40 46" aria-hidden="true"><defs><linearGradient id="sw' + i + '" x1="0" x2="1"><stop offset="0" stop-color="' + c[0] + '"/><stop offset=".55" stop-color="' + c[1] + '"/><stop offset="1" stop-color="' + c[2] + '"/></linearGradient></defs>' +
+        '<path d="M20 3 L31 18 L26 18 L35 31 L28 31 L37 41 L3 41 L12 31 L5 31 L14 18 L9 18 Z" fill="url(#sw' + i + ')"/>' +
+        (i === 1 ? '<path d="M20 20 L24 27 L20 34 L16 27 Z" fill="#e0313b"/><path d="M20 24 L22 27 L20 30 L18 27 Z" fill="#ffc93c"/>' : '') +
+        (i === 2 ? '<path d="M8 30.5 L32 30.5 M12 18 L28 18 M4 40.5 L36 40.5" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>' : '') +
+        (i === 3 ? '<circle cx="15" cy="26" r="2" fill="#fff"/><circle cx="25" cy="34" r="2" fill="#fff"/><circle cx="22" cy="16" r="1.6" fill="#fff"/>' : '') +
+        (i === 4 ? '<circle cx="14" cy="33" r="1" fill="#fff"/><circle cx="24" cy="24" r="1.2" fill="#ffe9a8"/><circle cx="19" cy="13" r="1" fill="#fff"/><circle cx="28" cy="36" r="1" fill="#fff"/>' : '') +
+        (i === 5 ? '<path d="M10 39 L30 14 M17 40 L33 22 M5 34 L24 9" stroke="#fff" stroke-width="2.4" opacity=".75"/>' : '') +
+        '<rect x="17" y="41" width="6" height="4" rx="1" fill="#7a4a14"/></svg>';
+    }
+    function skinCard(d) {
+      var cur = d.tree.skin || 0;
+      return '<div class="skincard" id="skincard"><div class="sk-top"><b>🎨 ' + t('skin.title') + '</b><span>' + t('skin.sub') + '</span></div><div class="sk-row">' +
+        Array.apply(null, Array(SKIN_N)).map(function (_, i) {
+          return '<button class="sk' + (i === cur ? ' on' : '') + '" data-sk="' + i + '">' + swatch(i) + '<span>' + t('skin.n' + i) + '</span>' + (i ? '<i class="sk-lock">🔒</i>' : '') + '</button>';
+        }).join('') + '</div></div>';
+    }
+    /** owned: shown once known (the lock icons go away). onSet(n) after the owner picks one. */
+    function skinBind(root, d, onSet) {
+      var box = root.querySelector('#skincard'); if (!box) { return; }
+      var cur = d.tree.skin || 0;
+      function mark(n) { [].forEach.call(box.querySelectorAll('.sk'), function (b) { b.classList.toggle('on', Number(b.getAttribute('data-sk')) === n); }); }
+      function unlocked() { box.classList.add('owned'); }
+      if (state && state.owned && state.owned.tree) { unlocked(); }
+      // the locks: asked once the row is on screen (not on every open of the owner's tree)
+      else if (window.IntersectionObserver) {
+        var io = new IntersectionObserver(function (es) {
+          if (!es[0].isIntersecting) { return; }
+          io.disconnect(); load().then(function (s) { if (s.owned && s.owned.tree) { unlocked(); } }).catch(function () {});
+        });
+        io.observe(box);
+      }
+      [].forEach.call(box.querySelectorAll('.sk'), function (b) {
+        b.onclick = function () {
+          var n = Number(b.getAttribute('data-sk')); x.S.tap(); x.haptic();
+          var tree = x.tree(); if (tree && tree.skin) { tree.skin(n); }
+          var known = state ? Promise.resolve(state) : load();
+          known.then(function (s) {
+            if (s.owned && s.owned.tree) { unlocked(); }
+            if (n === 0 || (s.owned && s.owned.tree)) {
+              return x.http('POST', '/api/skin', { skin: n }).then(function () {
+                cur = n; d.tree.skin = n; mark(n); x.toast(t('skin.set', { n: t('skin.n' + n) })); if (onSet) { onSet(n); }
+              });
+            }
+            // not theirs yet: the tree turns into it with a little sparkle first, then the checkout comes up over it
+            mark(n);
+            var tr0 = x.tree(); if (tr0 && tr0.sparkle) { [[180, 60], [130, 220], [235, 260], [160, 380], [220, 430]].forEach(function (q, k) { setTimeout(function () { tr0.sparkle(q[0], q[1]); }, k * 120); }); }
+            setTimeout(function () { open('tree', { preview: true, onClose: function () { var tr = x.tree(); if (tr && tr.skin && !(state.owned && state.owned.tree)) { tr.skin(cur); mark(cur); } } }); }, 1300);
+          }).catch(function () { var tr = x.tree(); if (tr && tr.skin) { tr.skin(cur); } mark(cur); x.toast(t('error')); });
+        };
+      });
+    }
+
+    return { open: open, load: load, skinCard: skinCard, skinBind: skinBind, state: function () { return state; } };
+  };
+})(window);

@@ -494,3 +494,110 @@ a.btn { text-decoration: none; text-align: center; box-sizing: border-box; }
 .lvrow .rq { margin-left: auto; font-size: 13px; opacity: .65; font-weight: 700; }
 .lvrow.on .rq { opacity: 1; color: #2fbf86; }
 .lvrow.cur { background: #fff8e6; border-radius: 12px; }
+
+/* ── paying by card (public/pay.js) ── */
+.paymodal.gone { opacity: 0; transition: opacity .2s; }
+.paysheet { max-height: 94vh; overflow-y: auto; padding-top: 14px; position: relative; }
+.pay-load { text-align: center; font-size: 34px; padding: 40px 0; animation: xaura 1.2s ease-in-out infinite; }
+.pay-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2px; }
+.pay-round { width: 40px; height: 40px; border-radius: 50%; background: #f3e6cc; color: var(--muted); font-size: 20px; font-weight: 900; display: grid; place-items: center; }
+.pay-round:active { transform: scale(.94); }
+.pay-round[data-b] { font-size: 32px; line-height: 1; padding-bottom: 4px; }
+.pay-pill { display: table; margin: -30px auto 14px; padding: 7px 20px; border-radius: 14px; font-weight: 900; letter-spacing: .14em; color: #fff; font-size: 17px;
+  background: linear-gradient(110deg, #4b4ff0 0%, #7d4bf2 55%, #f5a623 100%); box-shadow: 0 8px 24px rgba(91,79,240,.35); }
+.pay-note { text-align: center; font-weight: 800; color: var(--green2); margin: 0 0 12px; font-size: 14px; }
+.pay-opts { display: grid; gap: 10px; margin-bottom: 16px; }
+.pay-opt { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 14px 14px; border-radius: 18px; background: #fff; border: 2px solid #ecdcbc; box-shadow: 0 4px 0 #ecdcbc; color: var(--ink); font: inherit; transition: transform .12s, border-color .15s, box-shadow .15s; }
+.pay-opt.on { border-color: #5b5ff2; box-shadow: 0 4px 0 #b9bbfa, 0 0 0 4px rgba(91,95,242,.14); }
+.pay-opt:active { transform: translateY(2px); }
+.pay-em { font-size: 30px; flex: 0 0 auto; }
+.pay-txt { flex: 1 1 auto; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pay-txt b { font-size: 16px; font-weight: 900; }
+.pay-txt small { font-size: 12.5px; color: var(--muted); font-weight: 700; line-height: 1.3; }
+.pay-price { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-end; gap: 1px; white-space: nowrap; }
+.pay-price b { font-size: 17px; font-weight: 900; }
+.pay-price s { font-size: 12px; color: #b9a585; font-weight: 800; }
+.pay-price em { font-style: normal; font-size: 11.5px; font-weight: 900; color: var(--green2); }
+.pay-best { position: absolute; top: -10px; right: 14px; background: linear-gradient(180deg, #f04a52, var(--red)); color: #fff; font-size: 11px; font-weight: 900; padding: 3px 10px; border-radius: 999px; letter-spacing: .04em; box-shadow: 0 3px 0 var(--red2); }
+.btn.paygo { color: #fff; background: linear-gradient(180deg, #6a6ef7, #4b4ff0); box-shadow: 0 5px 0 #3236b8, 0 12px 24px rgba(75,79,240,.3); display: flex; align-items: center; justify-content: center; gap: 10px; }
+.btn.paygo:active { box-shadow: 0 1px 0 #3236b8; }
+.btn.paygo.busy { animation: xaura 1s ease-in-out infinite; }
+.pay-cardico { width: 26px; height: 18px; border-radius: 4px; background: linear-gradient(135deg, #fff, #cfd2ff); position: relative; flex: 0 0 auto; }
+.pay-cardico::after { content: ''; position: absolute; left: 0; right: 0; top: 4px; height: 4px; background: #3236b8; opacity: .6; }
+.pay-or { display: flex; align-items: center; gap: 10px; margin: 18px 0 12px; color: var(--muted); font-weight: 900; font-size: 13px; }
+.pay-or::before, .pay-or::after { content: ''; flex: 1; height: 2px; background: #ecdcbc; border-radius: 2px; }
+.pay-fr { background: #fff; border: 2px dashed #bfe8d6; border-radius: 18px; padding: 14px; }
+.pay-frt { text-align: center; font-weight: 700; font-size: 15px; margin-bottom: 10px; }
+.pay-dots { display: flex; justify-content: center; gap: 8px; margin-bottom: 12px; }
+.pay-dots i { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-weight: 900; font-size: 13px; background: #f3e6cc; color: var(--muted); }
+.pay-dots i.on { background: var(--green); color: #fff; box-shadow: 0 3px 0 var(--green2); }
+/* the card */
+.pcard-wrap { perspective: 900px; margin: 8px 4px 18px; }
+.pcard { position: relative; aspect-ratio: 1.586; border-radius: 20px; padding: 20px 20px 18px; color: #fff; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between;
+  background: linear-gradient(125deg, #173d8f 0%, #2d5fc4 50%, #4d93e6 100%); box-shadow: 0 22px 40px rgba(20,48,120,.38), inset 0 1px 0 rgba(255,255,255,.25);
+  animation: pcardIn .9s cubic-bezier(.2,.9,.25,1.15) both, pcardFloat 5s ease-in-out .9s infinite; transform-style: preserve-3d; }
+.pcard.b-humo { background: linear-gradient(125deg, #0e2a2a 0%, #1f5450 50%, #3a8f7f 100%); }
+.pcard.b-visa, .pcard.b-mastercard { background: linear-gradient(125deg, #1b1b2f 0%, #3a2f6b 55%, #7a4bc4 100%); }
+@keyframes pcardIn { from { opacity: 0; transform: translateY(40px) rotateX(55deg) scale(.85); } to { opacity: 1; transform: none; } }
+@keyframes pcardFloat { 0%, 100% { transform: rotateX(0) rotateY(0) translateY(0); } 50% { transform: rotateX(4deg) rotateY(-6deg) translateY(-4px); } }
+.pcard-shine { position: absolute; inset: -50%; background: linear-gradient(105deg, transparent 42%, rgba(255,255,255,.28) 50%, transparent 58%); animation: pshine 3.6s ease-in-out 1s infinite; pointer-events: none; }
+@keyframes pshine { 0% { transform: translateX(-60%); } 55%, 100% { transform: translateX(60%); } }
+.pcard-snow { position: absolute; inset: 0; pointer-events: none; opacity: .5;
+  background-image: radial-gradient(2px 2px at 20% 30%, #fff 50%, transparent 51%), radial-gradient(1.5px 1.5px at 70% 20%, #fff 50%, transparent 51%), radial-gradient(2px 2px at 85% 70%, #fff 50%, transparent 51%), radial-gradient(1.5px 1.5px at 40% 80%, #fff 50%, transparent 51%), radial-gradient(1px 1px at 60% 55%, #fff 50%, transparent 51%); }
+.pcard-top { display: flex; justify-content: space-between; align-items: center; position: relative; }
+.pcard-chip { width: 46px; height: 34px; border-radius: 7px; background: linear-gradient(135deg, #f7e1a1, #d4a94a 60%, #f0d48a); box-shadow: inset 0 0 0 1px rgba(120,80,10,.35); position: relative; }
+.pcard-chip::before, .pcard-chip::after { content: ''; position: absolute; background: rgba(120,80,10,.35); }
+.pcard-chip::before { left: 33%; right: 33%; top: 0; bottom: 0; border-left: 1px solid rgba(120,80,10,.4); border-right: 1px solid rgba(120,80,10,.4); background: none; }
+.pcard-chip::after { left: 0; right: 0; top: 50%; height: 1px; }
+.pcard-bank { font-weight: 900; font-style: italic; letter-spacing: .06em; font-size: 17px; display: flex; align-items: center; gap: 8px; }
+.pcard-bank i { font-style: normal; font-size: 13px; opacity: .85; letter-spacing: -.1em; }
+.pcard-num { position: relative; background: none; color: #fff; font: 800 clamp(16px, 5.1vw, 23px)/1 ui-monospace, 'SF Mono', Menlo, Consolas, monospace; letter-spacing: .03em; white-space: nowrap; text-align: left; display: flex; align-items: center; gap: 10px; text-shadow: 0 2px 4px rgba(0,0,0,.25); padding: 0; }
+.pcard-bot { display: flex; justify-content: space-between; align-items: flex-end; font-weight: 900; letter-spacing: .08em; font-size: 15px; position: relative; }
+.pcard-brand { font-size: 13px; opacity: .85; letter-spacing: .02em; }
+.pcopy { display: inline-block; width: 15px; height: 15px; border: 2px solid currentColor; border-radius: 4px; position: relative; opacity: .8; flex: 0 0 auto; }
+.pcopy::after { content: ''; position: absolute; left: 3px; top: -6px; width: 11px; height: 11px; border: 2px solid currentColor; border-radius: 4px; border-bottom-color: transparent; border-left-color: transparent; }
+.pay-amt { display: flex; align-items: center; gap: 10px; margin: 0 auto 8px; padding: 12px 22px; border-radius: 999px; background: #e9e9ff; color: #3f43d6; font-weight: 900; font-size: 22px; }
+.pay-hint { text-align: center; color: var(--muted); font-weight: 800; margin: 4px 0 18px; font-size: 15px; line-height: 1.45; }
+.pay-hint small { font-size: 13px; font-weight: 700; opacity: .85; }
+/* the receipt */
+.pay-h { text-align: center; margin: -26px 0 2px; font-size: 24px; }
+.pay-sub { margin-bottom: 16px; }
+.pay-drop { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 210px; border-radius: 20px; border: 2.5px dashed #6a6ef7; background: #eeeeff; color: #4b4ff0; margin-bottom: 18px; overflow: hidden; cursor: pointer; text-align: center; padding: 14px; }
+.pay-drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.pay-drop b { font-size: 18px; font-weight: 900; }
+.pay-drop small { color: #8f8fb8; font-weight: 800; font-size: 13px; }
+.pay-up { width: 34px; height: 30px; position: relative; margin-bottom: 4px; }
+.pay-up::before { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 12px; border: 3px solid #4b4ff0; border-top: 0; border-radius: 0 0 6px 6px; }
+.pay-up::after { content: '↑'; position: absolute; left: 0; right: 0; top: -6px; text-align: center; font-size: 26px; font-weight: 900; animation: pup 1.6s ease-in-out infinite; }
+@keyframes pup { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+.pay-drop.has { border-style: solid; background: #fff; min-height: 0; }
+.pay-drop.has img { max-width: 100%; max-height: 280px; border-radius: 12px; display: block; }
+/* sent */
+.pay-wait { text-align: center; padding-top: 4px; }
+.pay-receipt { width: 92px; height: 112px; margin: -8px auto 18px; background: #fff; border-radius: 12px 12px 4px 4px; box-shadow: 0 12px 26px rgba(42,26,8,.16); position: relative; padding: 18px 14px; display: flex; flex-direction: column; gap: 9px; }
+.pay-receipt i { display: block; height: 7px; border-radius: 4px; background: #ecdcbc; }
+.pay-receipt i:nth-child(2) { width: 70%; } .pay-receipt i:nth-child(3) { width: 50%; }
+.pay-receipt b { position: absolute; right: -14px; bottom: -12px; width: 44px; height: 44px; border-radius: 50%; background: var(--green); color: #fff; display: grid; place-items: center; font-size: 22px; box-shadow: 0 4px 0 var(--green2); }
+.pay-wait.fresh .pay-receipt { animation: pslide .7s cubic-bezier(.2,.9,.25,1.2) both; }
+.pay-wait.fresh .pay-receipt b { animation: ppop .5s cubic-bezier(.2,.9,.25,1.5) .55s both; }
+@keyframes pslide { from { opacity: 0; transform: translateY(30px) rotate(-8deg); } to { opacity: 1; transform: none; } }
+@keyframes ppop { from { transform: scale(0); } to { transform: scale(1); } }
+/* the tree styles row */
+.skincard { margin: 14px 0 6px; padding: 14px 12px 12px; border-radius: 18px; border: 2px solid #ecdcbc; background: #fff; box-shadow: 0 4px 0 #ecdcbc; }
+.skincard.flash { animation: chglow 1.1s ease-in-out 3; border-color: #ffc93c; }
+.sk-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 0 4px 10px; }
+.sk-top b { font-size: 16px; font-weight: 900; white-space: nowrap; }
+.sk-top span { font-size: 12px; color: var(--muted); font-weight: 700; text-align: right; }
+.sk-row { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 4px; scrollbar-width: none; }
+.sk-row::-webkit-scrollbar { display: none; }
+.sk { position: relative; flex: 0 0 64px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 2px 6px; border-radius: 14px; background: #fbf4e6; border: 2px solid transparent; color: var(--ink); font: inherit; transition: transform .12s, border-color .15s; }
+.sk svg { width: 38px; height: 44px; display: block; }
+.sk span { font-size: 11.5px; font-weight: 900; }
+.sk.on { border-color: #5b5ff2; background: #eef0ff; }
+.sk:active { transform: scale(.95); }
+.sk-lock { position: absolute; top: 3px; right: 4px; font-style: normal; font-size: 11px; }
+.skincard.owned .sk-lock { display: none; }
+.xtw2 { animation: xtw2 2.4s ease-in-out infinite; }
+@keyframes xtw2 { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .pcard, .pcard-shine, .xtw2, .pay-up::after { animation: none !important; } }
+.pay-wait .pay-h { margin-top: 4px; }
