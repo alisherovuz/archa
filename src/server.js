@@ -706,7 +706,7 @@ route('POST', '/api/letters', async (req) => {
   const me = await auth(req);
   const b = await readBody(req);
   const to = b.to === 'me' ? me.id : /^u\d{3,15}$/.test(String(b.to)) ? Number(String(b.to).slice(1)) : Number((await getTree(String(b.to || ''))).owner_id);
-  try { return await Letters.write({ id: me.id, first_name: me.name }, to, b.text); } catch (e) { throw new HttpError(e.status || 500, e.code || e.message); }
+  try { return await Letters.write({ id: me.id, first_name: me.name }, to, b.text, { peek: b.peek !== false }); } catch (e) { throw new HttpError(e.status || 500, e.code || e.message); }
 });
 // Archa 2026: "tell me when it opens"
 route('POST', '/api/wrap/notify', async (req) => {
@@ -1326,11 +1326,11 @@ async function dropStored(chatId, messageId) {
 
 // ── a shared New Year letter box: the picture (src/boxcard.js), the caption and the buttons ──
 const BOXT = {
-  uz: { cap: (n, k) => `💌 <b>${n}ning Yangi yil qutisi</b>\n\n` + (k ? `📬 Ichida <b>${k}</b> ta maktub. 1-yanvar 00:00 da ochiladi, shu paytgacha hech kim o'qiy olmaydi 🔒\n\nUnga ham bitta maktub tashla 👇` : `Quti hali bo'sh. Birinchi maktubni sen yoz! 👇`),
+  uz: { cap: (n, k) => `💌 <b>${n}ning Yangi yil qutisi</b>\n\n` + (k ? `📬 Ichida <b>${k}</b> ta maktub. 1-yanvar 00:00 da ochiladi 🔒 Ungacha u faqat ishoralarni ko'radi 👀\n\nUnga ham bitta maktub tashla 👇` : `Quti hali bo'sh. Birinchi maktubni sen yoz! 👇`),
     write: (d) => `💌 ${d} maktub yozish`, mine: '📬 Menga ham quti' },
-  ru: { cap: (n, k) => `💌 <b>Новогодняя коробка: ${n}</b>\n\n` + (k ? `📬 Писем внутри: <b>${k}</b>. Откроется 1 января в 00:00, до этого их не прочитает никто 🔒\n\nБрось и своё письмо 👇` : 'Коробка пока пустая. Напиши первое письмо! 👇'),
+  ru: { cap: (n, k) => `💌 <b>Новогодняя коробка: ${n}</b>\n\n` + (k ? `📬 Писем внутри: <b>${k}</b>. Откроется 1 января в 00:00 🔒 До этого видны только подсказки 👀\n\nБрось и своё письмо 👇` : 'Коробка пока пустая. Напиши первое письмо! 👇'),
     write: () => '💌 Написать письмо', mine: '📬 Хочу такую коробку' },
-  en: { cap: (n, k) => `💌 <b>${n}'s New Year box</b>\n\n` + (k ? `📬 <b>${k}</b> letters inside. it opens on 1 January at 00:00, nobody can read them before that 🔒\n\ndrop yours in 👇` : 'the box is still empty. write the first letter! 👇'),
+  en: { cap: (n, k) => `💌 <b>${n}'s New Year box</b>\n\n` + (k ? `📬 <b>${k}</b> letters inside. it opens on 1 January at 00:00 🔒 until then only clues show 👀\n\ndrop yours in 👇` : 'the box is still empty. write the first letter! 👇'),
     write: () => '💌 Write a letter', mine: '📬 I want a box too' }
 };
 const uzDat = (n) => { const l = String(n).slice(-1).toLowerCase(); return n + (l === 'k' ? 'ka' : l === 'q' ? 'qa' : 'ga'); };

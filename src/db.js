@@ -173,6 +173,9 @@ CREATE TABLE IF NOT EXISTS ny_letters (id SERIAL PRIMARY KEY, to_id BIGINT NOT N
 CREATE INDEX IF NOT EXISTS ny_letters_to ON ny_letters (to_id);
 CREATE INDEX IF NOT EXISTS ny_letters_from ON ny_letters (from_id, created_at);
 CREATE TABLE IF NOT EXISTS ny_drafts (user_id BIGINT PRIMARY KEY, to_id BIGINT NOT NULL, at TIMESTAMPTZ NOT NULL DEFAULT now());
+-- clues before New Year (src/letters.js peekOf): only letters whose writer was told; older letters stay fully sealed
+ALTER TABLE ny_letters ADD COLUMN IF NOT EXISTS peek BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE ny_drafts ADD COLUMN IF NOT EXISTS peek BOOLEAN NOT NULL DEFAULT true;
 -- Archa 2026 (the year's recap): who asked to be told when it opens
 CREATE TABLE IF NOT EXISTS wrap_wait (user_id BIGINT PRIMARY KEY, at TIMESTAMPTZ NOT NULL DEFAULT now());
 `;

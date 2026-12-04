@@ -13,21 +13,56 @@ const DRAFT_MS = 60 * 60000;
 const TELL_AT = new Set([1, 2, 3, 5, 10, 15, 20, 30, 50, 75, 100, 150, 200, 300, 500]); // "a new letter" pings
 
 // Uzbek "to someone": -ga, but -ka after k and -qa after q (Nurbekka, Farruqqa, Malikaga)
+// Clues: a sealed letter would be one more 🔒 in a list of twenty identical ones. So each letter (when its writer was told,
+// see peek in ny_letters) shows the first letter of the writer's name, its emojis and, from the day it was written, one
+// word; one more word every day at midnight Tashkent, never more than a quarter of the letter. The rest stays a scribble
+// of the same length. Only the box owner sees clues, and the words that are not open never leave the server.
+const TZ_MS = 5 * 3600000;
+const dayNo = (ms) => Math.floor((ms + TZ_MS) / 86400000);
+const PIC = /\p{Extended_Pictographic}/u, LETTER = /\p{L}/u;
+const MAX_TOKENS = 60;
+function hash(a, b) { let h = 2166136261 ^ a; h = Math.imul(h ^ b, 16777619); h ^= h >>> 13; h = Math.imul(h, 2246822507); return (h ^ (h >>> 16)) >>> 0; }
+/** "A•••••": the writer's first letter, the rest as dots (2 to 7 of them). */
+function initial(name) {
+  const c = [...String(name || '').trim()].filter((ch) => LETTER.test(ch));
+  return c.length ? c[0].toUpperCase() + '•'.repeat(Math.min(7, Math.max(2, c.length - 1))) : '?••';
+}
+/** What the box owner may see of letter `id` today: words open (strings), emojis, and the length of every other word.
+ *  { t: [..tokens: string = shown, number = hidden word of that length], open, max, words, more } */
+function peekOf(id, text, createdMs, nowMs) {
+  const toks = String(text || '').split(/\s+/).filter(Boolean);
+  const cand = [];
+  toks.forEach((w, i) => { const core = w.replace(/[^\p{L}'ʻʼ‘’`-]/gu, ''); if (core.length >= 3 && !/\d/.test(w)) { cand.push(i); } });
+  const max = Math.max(1, Math.floor(cand.length / 4));
+  const open = Math.min(cand.length, max, 1 + Math.max(0, dayNo(nowMs) - dayNo(createdMs)));
+  cand.sort((a, b) => hash(id, a) - hash(id, b));
+  const shown = new Set(cand.slice(0, open));
+  const t = toks.slice(0, MAX_TOKENS).map((w, i) => (shown.has(i) || (PIC.test(w) && !LETTER.test(w) && !/\d/.test(w)) ? w : Math.min(14, [...w].length)));
+  return { t, open, max, words: toks.length, more: toks.length > MAX_TOKENS };
+}
+/** The same clue as one line of text for the bot: hidden words as ▒▒▒, a dozen tokens around the first open word. */
+function peekLine(p) {
+  const w = p.t.findIndex((x) => typeof x === 'string' && LETTER.test(x));
+  const from = Math.max(0, Math.min(w - 4, p.t.length - 12));
+  const t = p.t.slice(from, from + 12).map((x) => (typeof x === 'number' ? '▒'.repeat(Math.min(5, Math.max(2, Math.round(x / 2)))) : escH(x)));
+  return (from > 0 ? '… ' : '') + t.join(' ') + (from + 12 < p.t.length || p.more ? ' …' : '');
+}
+
 const dat = (n) => { const l = String(n).slice(-1).toLowerCase(); return n + (l === 'k' ? 'ka' : l === 'q' ? 'qa' : 'ga'); };
 const escH = (s) => String(s == null ? '' : s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 
 const TX = {
   uz: {
     btn: '💌 Yangi yil maktublari',
-    box: (n, left) => `💌 <b>Yangi yil qutisi</b>\n\nDo'stlaring senga maktub yozadi, hammasi qutingga tushadi. 1-yanvar 00:00 gacha hech kim o'qiy olmaydi, hatto sen ham 🔒\n\n📬 Qutingda: <b>${n}</b> ta maktub\n⏳ Ochilishiga: ${left}\n\nHavolangni do'stlaringga yubor 👇`,
+    box: (n, left) => `💌 <b>Yangi yil qutisi</b>\n\nDo'stlaring senga maktub yozadi, hammasi qutingga tushadi. 1-yanvar 00:00 da ochiladi 🔒 Ungacha faqat ishoralar: kim yozgani bosh harfi va har kuni bitta so'z 👀\n\n📬 Qutingda: <b>${n}</b> ta maktub\n⏳ Ochilishiga: ${left}\n\nHavolangni do'stlaringga yubor 👇`,
     boxOpen: (n) => `🎆 <b>Yangi yil muborak!</b>\n\n📬 Qutingda <b>${n}</b> ta maktub. Ochish vaqti keldi 👇`,
     boxEmpty: '🎆 <b>Yangi yil muborak!</b>\n\nQuting hali bo\'sh. Havolangni yubor, do\'stlaring yozsin 💌',
     share: '📤 Do\'stlarga yuborish', app: '📬 Qutimni ochish', shareText: 'Menga Yangi yil maktubi yoz 💌 1-yanvarda ochaman ;)', self: '✍️ O\'zimga maktub yozish', open: '📬 Ochish',
-    write: (o) => `💌 <b>${dat(o)}</b> Yangi yil maktubi yoz.\n\nU 1-yanvar 00:00 da ochadi, shu paytgacha hech kim o'qimaydi 🔒\nIsming maktub tagida chiqadi.\n\nMaktubingni shu yerga yoz (${MAX_LEN} belgigacha) 👇`,
+    write: (o) => `💌 <b>${dat(o)}</b> Yangi yil maktubi yoz.\n\nU 1-yanvar 00:00 da ochadi 🔒 Isming maktub tagida chiqadi.\n👀 Ungacha u faqat ishora ko'radi: ismingning bosh harfi va har kuni bitta so'z.\n\nMaktubingni shu yerga yoz (${MAX_LEN} belgigacha) 👇`,
     writeSelf: `✍️ <b>Kelgusi yildagi o'zingga maktub</b>\n\nNima orzu qilyapsan? Nimani eslab qolmoqchisan? 1-yanvarda ochasan ;)\n\nShu yerga yoz (${MAX_LEN} belgigacha) 👇`,
     sent: (o) => `✅ Maktubing <b>${o}</b>ning qutisiga tushdi! 🎄\n1-yanvarda ochadi.`, sentSelf: '✅ Maktubing qutingda. 1-yanvarda ochasan 🎄',
-    mine: '📬 Menga ham maktub yozishsin',
-    got: (n) => `📬 Qutingga yangi maktub tushdi! Endi <b>${n}</b> ta 💌\nKimdan va nima deb yozilgani 1-yanvarda ochiladi 🔒`, more: '📤 Ko\'proq maktub yig\'ish',
+    mine: '📬 Menga ham maktub yozishsin', noPeek: '🙈 Ishorasiz yozaman', noPeekOk: '🙈 Ishorasiz: 1-yanvargacha hech narsa ko\'rinmaydi. Yozaver 👇',
+    got: (n, c) => `📬 Qutingga yangi maktub tushdi! Endi <b>${n}</b> ta 💌\n` + (c ? `\n👀 Ishora: <b>${c.who}</b> · ${c.line}\n\nHar kuni yana bitta so'z ochiladi. Hammasi 1-yanvarda 🔒` : 'Kimdan va nima deb yozilgani 1-yanvarda ochiladi 🔒'), more: '📤 Ko\'proq maktub yig\'ish',
     tooLong: `Juda uzun 🙂 ${MAX_LEN} belgigacha yoz.`, enough: 'Bu qutiga yetarlicha yozding ;) 1-yanvarni kut 🎄', daily: 'Bugunga yetarli. Ertaga yana yozasan ;)',
     nobody: 'Bu havola eskirgan 🤷', notText: 'Maktubni matn qilib yoz ✍️',
     letter: (i, n, text, from) => `💌 <b>${i}/${n}</b>\n\n${text}\n\n✍️ <i>${from}</i>`, fromSelf: 'o\'zingdan, bir oy oldin', next: '➡️ Keyingisi', end: '🎄 Hammasi shu! Do\'stlaringga rahmat aytib qo\'y ;)', tree: '🎄 Archamni ochish',
@@ -35,15 +70,15 @@ const TX = {
   },
   ru: {
     btn: '💌 Новогодние письма',
-    box: (n, left) => `💌 <b>Новогодняя коробка</b>\n\nДрузья пишут тебе письма, и все они падают в твою коробку. До 1 января 00:00 их не прочитает никто, даже ты 🔒\n\n📬 В коробке: <b>${n}</b>\n⏳ До открытия: ${left}\n\nОтправь свою ссылку друзьям 👇`,
+    box: (n, left) => `💌 <b>Новогодняя коробка</b>\n\nДрузья пишут тебе письма, и все они падают в твою коробку. Откроются 1 января в 00:00 🔒 До этого только подсказки: первая буква имени и каждый день одно слово 👀\n\n📬 В коробке: <b>${n}</b>\n⏳ До открытия: ${left}\n\nОтправь свою ссылку друзьям 👇`,
     boxOpen: (n) => `🎆 <b>С Новым годом!</b>\n\n📬 Писем в коробке: <b>${n}</b>. Пора открывать 👇`,
     boxEmpty: '🎆 <b>С Новым годом!</b>\n\nКоробка пока пустая. Отправь ссылку, пусть друзья напишут 💌',
     share: '📤 Отправить друзьям', app: '📬 Открыть мою коробку', shareText: 'Напиши мне новогоднее письмо 💌 открою 1 января ;)', self: '✍️ Написать письмо себе', open: '📬 Открыть',
-    write: (o) => `💌 Напиши новогоднее письмо: <b>${o}</b>.\n\nОткроется 1 января в 00:00, до этого его не прочитает никто 🔒\nПод письмом будет твоё имя.\n\nПиши прямо сюда (до ${MAX_LEN} символов) 👇`,
+    write: (o) => `💌 Напиши новогоднее письмо: <b>${o}</b>.\n\nОткроется 1 января в 00:00 🔒 Под письмом будет твоё имя.\n👀 До этого видны только подсказки: первая буква твоего имени и каждый день одно слово.\n\nПиши прямо сюда (до ${MAX_LEN} символов) 👇`,
     writeSelf: `✍️ <b>Письмо себе в новом году</b>\n\nО чём мечтаешь? Что хочешь запомнить? Откроешь 1 января ;)\n\nПиши сюда (до ${MAX_LEN} символов) 👇`,
     sent: (o) => `✅ Письмо в коробке: <b>${o}</b>! 🎄\nОткроется 1 января.`, sentSelf: '✅ Письмо в твоей коробке. Откроешь 1 января 🎄',
-    mine: '📬 Хочу тоже получать письма',
-    got: (n) => `📬 В твою коробку упало новое письмо! Теперь их <b>${n}</b> 💌\nОт кого и что внутри, узнаешь 1 января 🔒`, more: '📤 Собрать больше писем',
+    mine: '📬 Хочу тоже получать письма', noPeek: '🙈 Без подсказок', noPeekOk: '🙈 Без подсказок: до 1 января ничего не видно. Пиши 👇',
+    got: (n, c) => `📬 В твою коробку упало новое письмо! Теперь их <b>${n}</b> 💌\n` + (c ? `\n👀 Подсказка: <b>${c.who}</b> · ${c.line}\n\nКаждый день открывается ещё одно слово. Целиком 1 января 🔒` : 'От кого и что внутри, узнаешь 1 января 🔒'), more: '📤 Собрать больше писем',
     tooLong: `Слишком длинно 🙂 до ${MAX_LEN} символов.`, enough: 'Ты уже достаточно написал(а) в эту коробку ;) Жди 1 января 🎄', daily: 'На сегодня хватит. Завтра снова ;)',
     nobody: 'Эта ссылка устарела 🤷', notText: 'Напиши письмо текстом ✍️',
     letter: (i, n, text, from) => `💌 <b>${i}/${n}</b>\n\n${text}\n\n✍️ <i>${from}</i>`, fromSelf: 'от тебя, месяц назад', next: '➡️ Следующее', end: '🎄 Вот и всё! Скажи друзьям спасибо ;)', tree: '🎄 Открыть мою ёлку',
@@ -51,15 +86,15 @@ const TX = {
   },
   en: {
     btn: '💌 New Year letters',
-    box: (n, left) => `💌 <b>Your New Year box</b>\n\nfriends write you letters and they all drop into your box. nobody can read them before 1 January 00:00, not even you 🔒\n\n📬 In your box: <b>${n}</b>\n⏳ Opens in: ${left}\n\nsend your link to friends 👇`,
+    box: (n, left) => `💌 <b>Your New Year box</b>\n\nfriends write you letters and they all drop into your box. they open on 1 January 00:00 🔒 until then only clues: the writer's first letter and one word a day 👀\n\n📬 In your box: <b>${n}</b>\n⏳ Opens in: ${left}\n\nsend your link to friends 👇`,
     boxOpen: (n) => `🎆 <b>Happy New Year!</b>\n\n📬 <b>${n}</b> letters in your box. time to open them 👇`,
     boxEmpty: '🎆 <b>Happy New Year!</b>\n\nyour box is still empty. send your link so friends can write 💌',
     share: '📤 Send to friends', app: '📬 Open my box', shareText: 'write me a New Year letter 💌 I open it on 1 January ;)', self: '✍️ Write a letter to myself', open: '📬 Open',
-    write: (o) => `💌 Write a New Year letter to <b>${o}</b>.\n\nit opens on 1 January at 00:00, nobody reads it before that 🔒\nyour name shows under it.\n\nwrite it right here (up to ${MAX_LEN} characters) 👇`,
+    write: (o) => `💌 Write a New Year letter to <b>${o}</b>.\n\nit opens on 1 January at 00:00 🔒 your name shows under it.\n👀 until then they only see clues: your first letter and one word a day.\n\nwrite it right here (up to ${MAX_LEN} characters) 👇`,
     writeSelf: `✍️ <b>A letter to yourself next year</b>\n\nwhat are you dreaming of? what do you want to remember? you open it on 1 January ;)\n\nwrite it here (up to ${MAX_LEN} characters) 👇`,
     sent: (o) => `✅ Your letter is in <b>${o}</b>'s box! 🎄\nit opens on 1 January.`, sentSelf: '✅ Your letter is in your box. you open it on 1 January 🎄',
-    mine: '📬 I want letters too',
-    got: (n) => `📬 A new letter dropped into your box! <b>${n}</b> now 💌\nwho wrote what opens on 1 January 🔒`, more: '📤 Collect more letters',
+    mine: '📬 I want letters too', noPeek: '🙈 No clues', noPeekOk: '🙈 No clues: nothing shows before 1 January. write away 👇',
+    got: (n, c) => `📬 A new letter dropped into your box! <b>${n}</b> now 💌\n` + (c ? `\n👀 Clue: <b>${c.who}</b> · ${c.line}\n\none more word opens every day. all of it on 1 January 🔒` : 'who wrote what opens on 1 January 🔒'), more: '📤 Collect more letters',
     tooLong: `too long 🙂 up to ${MAX_LEN} characters.`, enough: 'you\'ve written enough into this box ;) wait for 1 January 🎄', daily: 'that\'s enough for today. more tomorrow ;)',
     nobody: 'this link is old 🤷', notText: 'write the letter as text ✍️',
     letter: (i, n, text, from) => `💌 <b>${i}/${n}</b>\n\n${text}\n\n✍️ <i>${from}</i>`, fromSelf: 'from you, a month ago', next: '➡️ Next', end: '🎄 That\'s all! say thanks to your friends ;)', tree: '🎄 Open my tree',
@@ -92,8 +127,8 @@ function create({ q, tg, sendUser = (b) => tg.call('sendMessage', b), botName = 
   async function start() {
     const r = await q("SELECT key, value FROM settings WHERE key='ny_push'");
     if (r.rows[0]) { try { push = Object.assign(push, JSON.parse(r.rows[0].value)); } catch (e) { /* defaults */ } }
-    for (const d of (await q("SELECT user_id, to_id, at FROM ny_drafts WHERE at > now() - interval '1 hour'")).rows) {
-      drafts.set(Number(d.user_id), { to: Number(d.to_id), at: Date.parse(d.at) });
+    for (const d of (await q("SELECT user_id, to_id, at, peek FROM ny_drafts WHERE at > now() - interval '1 hour'")).rows) {
+      drafts.set(Number(d.user_id), { to: Number(d.to_id), at: Date.parse(d.at), peek: d.peek !== false });
     }
     const t = setInterval(() => { tick().catch((e) => console.warn('[letters]', e.message)); }, 30000);
     if (t.unref) { t.unref(); }
@@ -112,8 +147,8 @@ function create({ q, tg, sendUser = (b) => tg.call('sendMessage', b), botName = 
   }
 
   async function setDraft(userId, to) {
-    drafts.set(userId, { to, at: now() });
-    await q('INSERT INTO ny_drafts (user_id, to_id) VALUES ($1,$2) ON CONFLICT (user_id) DO UPDATE SET to_id=EXCLUDED.to_id, at=now()', [userId, to]);
+    drafts.set(userId, { to, at: now(), peek: true });
+    await q('INSERT INTO ny_drafts (user_id, to_id, peek) VALUES ($1,$2,true) ON CONFLICT (user_id) DO UPDATE SET to_id=EXCLUDED.to_id, at=now(), peek=true', [userId, to]);
   }
   function cancel(userId) {
     if (drafts.delete(userId)) { q('DELETE FROM ny_drafts WHERE user_id=$1', [userId]).catch(() => {}); }
@@ -127,12 +162,12 @@ function create({ q, tg, sendUser = (b) => tg.call('sendMessage', b), botName = 
     if (!o) { return say(chat, t.nobody); }
     await setDraft(writer.id, ownerId);
     log({ id: writer.id }, 'ny_write_open', null, { to: ownerId });
-    return say(chat, t.write(escH(o.first_name)));
+    return say(chat, t.write(escH(o.first_name)), [[{ text: t.noPeek, callback_data: 'nl:np' }]]);
   }
 
   const fail = (code, status = 400) => { const e = new Error(code); e.code = code; e.status = status; return e; };
   /** One letter into a box (from the bot or the app). writer: { id, first_name }. Tells the box owner on 1, 2, 3, 5, 10... */
-  async function write(writer, to, text) {
+  async function write(writer, to, text, opts) {
     text = String(text || '').trim();
     if (!text) { throw fail('empty'); }
     if (text.length > MAX_LEN) { throw fail('long'); }
@@ -143,25 +178,33 @@ function create({ q, tg, sendUser = (b) => tg.call('sendMessage', b), botName = 
     if (lim.here >= PER_FRIEND) { throw fail('enough', 429); }
     if (lim.day >= PER_DAY) { throw fail('daily', 429); }
     const from = String(writer.first_name || writer.name || 'Do\'st').slice(0, 40);
-    await q('INSERT INTO ny_letters (to_id, from_id, from_name, text) VALUES ($1,$2,$3,$4)', [to, writer.id, from, text]);
     const self = Number(to) === Number(writer.id);
-    log({ id: writer.id }, 'ny_letter', null, { to, self, len: text.length });
+    const peek = !self && !(opts && opts.peek === false); // the writer was told about clues and didn't say no
+    const id = (await q('INSERT INTO ny_letters (to_id, from_id, from_name, text, peek) VALUES ($1,$2,$3,$4,$5) RETURNING id', [to, writer.id, from, text, peek])).rows[0].id;
+    log({ id: writer.id }, 'ny_letter', null, { to, self, len: text.length, peek });
     const n = await count(to);
     if (!self && TELL_AT.has(n) && Number(to) > 0) {
       const ot = tx(owner.lang);
+      const clue = peek ? { who: escH(initial(from)), line: peekLine(peekOf(id, text, now(), now())) } : null;
       if (isOpen()) { await say(to, ot.boxOpen(n), [[{ text: ot.open, callback_data: 'nl:o:0' }]]).catch(() => {}); }
-      else { await say(to, ot.got(n), [[appBtn(owner.lang)], [shareBtn(to, owner.lang, ot.more)]]).catch(() => {}); }
+      else { await say(to, ot.got(n, clue), [[appBtn(owner.lang)], [shareBtn(to, owner.lang, ot.more)]]).catch(() => {}); }
     }
     return { ok: true, self, owner: owner.first_name };
   }
   /** Your box for the app: before New Year only how many and when (never who or what), after it everything. */
   async function box(userId) {
     const open = isOpen();
-    const rows = (await q('SELECT from_id, from_name, text, created_at FROM ny_letters WHERE to_id=$1 ORDER BY id', [userId])).rows;
+    const rows = (await q('SELECT id, from_id, from_name, text, created_at, peek FROM ny_letters WHERE to_id=$1 ORDER BY id', [userId])).rows;
     if (open && rows.length) { q('UPDATE ny_letters SET opened_at=now() WHERE to_id=$1 AND opened_at IS NULL', [userId]).catch(() => {}); }
-    return { open, at: new Date(nyAt).toISOString(), now: new Date(now()).toISOString(), n: rows.length, link: link(userId),
-      list: rows.map((r) => (open ? { name: r.from_name, text: r.text, self: Number(r.from_id) === Number(userId), at: r.created_at }
-        : { self: Number(r.from_id) === Number(userId), at: r.created_at })) };
+    const t = now();
+    // before midnight: who and what never leave the server, only the clues (peekOf) of letters whose writer agreed to them
+    const sealed = (r) => {
+      const self = Number(r.from_id) === Number(userId);
+      if (self || !r.peek) { return { self, at: r.created_at }; }
+      return { self, at: r.created_at, who: initial(r.from_name), peek: peekOf(r.id, r.text, Date.parse(r.created_at), t) };
+    };
+    return { open, at: new Date(nyAt).toISOString(), now: new Date(t).toISOString(), n: rows.length, link: link(userId),
+      list: rows.map((r) => (open ? { name: r.from_name, text: r.text, self: Number(r.from_id) === Number(userId), at: r.created_at } : sealed(r))) };
   }
 
   /** A private message: the letter, if they are writing one. Returns true when it was used. */
@@ -173,7 +216,7 @@ function create({ q, tg, sendUser = (b) => tg.call('sendMessage', b), botName = 
     if (!text || /^\//.test(text)) { return false; }
     const l = await langOf(msg.from.id), t = tx(l);
     let r;
-    try { r = await write(msg.from, d.to, text); } catch (e) {
+    try { r = await write(msg.from, d.to, text, { peek: d.peek !== false }); } catch (e) {
       if (e.code === 'long') { await say(msg.chat.id, t.tooLong); return true; }
       cancel(msg.from.id);
       await say(msg.chat.id, e.code === 'enough' ? t.enough : e.code === 'daily' ? t.daily : t.nobody);
@@ -206,8 +249,15 @@ function create({ q, tg, sendUser = (b) => tg.call('sendMessage', b), botName = 
   async function onCallback(cb) {
     const d = cb.data || '';
     if (!/^nl:/.test(d)) { return false; }
-    await tg.call('answerCallbackQuery', { callback_query_id: cb.id });
     const uid = cb.from.id, chat = cb.message ? cb.message.chat.id : uid;
+    if (d === 'nl:np') { // "no clues" for the letter they are about to write
+      const dr = drafts.get(uid), t = tx(await langOf(uid));
+      if (dr) { dr.peek = false; await q('UPDATE ny_drafts SET peek=false WHERE user_id=$1', [uid]); }
+      await tg.call('answerCallbackQuery', { callback_query_id: cb.id, text: dr ? t.noPeekOk : t.nobody, show_alert: !!dr });
+      if (dr && cb.message) { tg.call('editMessageReplyMarkup', { chat_id: chat, message_id: cb.message.message_id, reply_markup: { inline_keyboard: [] } }).catch(() => {}); }
+      return true;
+    }
+    await tg.call('answerCallbackQuery', { callback_query_id: cb.id });
     if (d === 'nl:box') { cancel(uid); await showBox(chat, uid, await langOf(uid)); return true; }
     if (d === 'nl:self') { await setDraft(uid, uid); await say(chat, tx(await langOf(uid)).writeSelf); return true; }
     const o = /^nl:o:(\d{1,4})$/.exec(d);
@@ -273,4 +323,4 @@ function create({ q, tg, sendUser = (b) => tg.call('sendMessage', b), botName = 
   return { start, button, onText, onCallback: onCallbackOuter, startWrite, cancel, command, showBox, tick, link, isOpen, write, box, count, nyAt: () => nyAt, TX };
 }
 
-module.exports = { create, NY_AT, TX };
+module.exports = { create, NY_AT, TX, peekOf, initial, peekLine };
