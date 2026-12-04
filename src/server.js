@@ -279,6 +279,8 @@ const Channels = require('./channels').create({ q, tg, stat: (type, n) => bump(t
 // Viloyatlar archasi: each tree made and game finished lights one light for the player's region (src/regions.js)
 const Regions = require('./regions').create({ q, stat: (type, n) => bump(type, n) });
 // Paying by card: a receipt screenshot from the app, ✅ / ❌ from the admin in the bot (src/pay.js)
+// Yangi yil maktublari: letters sealed until New Year's midnight, all in the bot (src/letters.js)
+const Letters = require('./letters').create({ q, tg, sendUser: (b) => sendUser(b), botName: () => BOT_USERNAME, appUrl: APP_URL, adminIds: ADMIN_IDS, log: (u, type, tree, data) => log(u, type, tree, data), ready: () => process.uptime() > 45 });
 const Pay = require('./pay').create({ q, tg, adminIds: ADMIN_IDS, appUrl: APP_URL, inviteLink: (id) => inviteLink(id), friends: (id) => cardFriends(id), log: (u, type, tree, data) => log(u, type, tree, data) });
 // one message to every group and channel the bot is in (src/groupmsg.js), sent by an admin with /groupmsg
 const GroupMsg = require('./groupmsg').create({ q, tg, stat: (type, n) => bump(type, n), deepLink: (p) => deepLink(p),
@@ -1654,6 +1656,7 @@ const payBtn = (lang) => ({ text: (PAYBTN[lang] || PAYBTN.uz)(Number(Pay._cfg().
 const STAR_PRICE = Number(process.env.CARD_STARS || 30);
 const inviteLink = (userId) => `https://t.me/${BOT_USERNAME}?start=c${userId}`; // friends land straight in the card maker
 function cardAsk(chatId, userId, lang) {
+  Letters.cancel(userId); // making a card now: the next text is the card's name, not a letter
   cardFlow.set(userId, { step: 'to', lang, design: 'night', font: 'classic', wish: 0, own: '', from: '', to: '', at: Date.now() });
   return tg.call('sendMessage', { chat_id: chatId, text: ct(lang).ask, parse_mode: 'HTML' });
 }
@@ -1761,6 +1764,7 @@ async function cardCallback(cb) {
   if (!/^(card|cd:\d|cf:\d|cw|cb|cs|cg|co|cn|ce|cx|cpay)$/.test(d)) { return false; }
   await tg.call('answerCallbackQuery', { callback_query_id: cb.id });
   const uid = cb.from.id, chat = cb.message ? cb.message.chat.id : uid, mid = cb.message ? cb.message.message_id : null;
+  Letters.cancel(uid); // a card button: whatever they type next belongs to the card
   const lang = (await q('SELECT lang FROM users WHERE id=$1', [uid]).catch(() => ({ rows: [] }))).rows[0];
   const lg = lang ? lang.lang : 'uz';
   // paying needs no card in progress
@@ -1805,6 +1809,7 @@ async function cardCallback(cb) {
 
 async function onCallback(cb) {
   if (cb.from && /^kp:/.test(cb.data || '') && await Channels.onCallback(cb).catch((e) => { console.warn('[channels] tap', e.message); return true; })) { return; }
+  if (cb.from && /^nl:/.test(cb.data || '') && await Letters.onCallback(cb).catch((e) => { console.warn('[letters] tap', e.message); return true; })) { return; }
   if (cb.from && /^po:/.test(cb.data || '') && await Pay.onCallback(cb).catch((e) => { console.warn('[pay] tap', e.message); return true; })) { return; }
   if (cb.from && await cardCallback(cb).catch((e) => { console.warn('[card]', e.message); cardSorry(cb.from.id); return true; })) { return; }
   const st = /^st:(y|n):(-?\d+)$/.exec(cb.data || '');
@@ -1958,6 +1963,7 @@ async function onUpdate(u) {
     }
     return tg.call('sendMessage', { chat_id: msg.chat.id, text: say[1] });
   }
+  if (!msg.reply_to_message && await Letters.onText(msg).catch((e) => { console.warn('[letters]', e.message); return false; })) { return; }
   if (!msg.reply_to_message && await cardText(msg).catch((e) => { console.warn('[card]', e.message); cardSorry(msg.chat.id); return true; })) { return; }
   if (msg.reply_to_message && !/^\//.test(msg.text) && msg.reply_to_message.from && msg.reply_to_message.from.is_bot) {
     const playId = await wishFor(msg.from.id, msg.reply_to_message);
@@ -1981,6 +1987,7 @@ async function onUpdate(u) {
   if (isAdmin && msg.chat.type === 'private' && /^\/partner\b/.test(msg.text) && await Partners.command(msg)) { return; }
   const gm = isAdmin && msg.chat.type === 'private' && /^\/groupmsg(?:@\w+)?(?:\s+([\s\S]*))?$/.exec(msg.text);
   if (gm) { await GroupMsg.command(msg, gm[1] || '').catch((e) => console.warn('[groupmsg] cmd', e.message)); return; }
+  if (isAdmin && msg.chat.type === 'private' && /^\/letters(@\w+)?(\s|$)/.test(msg.text)) { await Letters.command(msg).catch((e) => console.warn('[letters] cmd', e.message)); return; }
   if (isAdmin && msg.chat.type === 'private' && /^\/pay(@\w+)?(\s|$)/.test(msg.text)) { await Pay.command(msg).catch((e) => console.warn('[pay] cmd', e.message)); return; }
   if (isAdmin && msg.chat.type === 'private' && /^\/channels\b/.test(msg.text)) { await Channels.command(msg).catch((e) => console.warn('[channels] cmd', e.message)); return; }
   // a partner channel's own admins see their numbers live with /hisobot
@@ -2051,6 +2058,7 @@ async function onUpdate(u) {
     if (t || /^\d{5,6}$/.test(typed[1])) { return; }
   }
   const m = /^\/start(?:\s+([A-Za-z0-9]{4,16}))?/.exec(msg.text);
+  if (m && m[1] && /^ny\d+$/.test(m[1])) { return Letters.startWrite(msg.chat.id, { id: msg.from.id }, Number(m[1].slice(2)), saved.rows[0].lang); }
   if (m && m[1] && /^c\d+$/.test(m[1])) { return cardAsk(msg.chat.id, msg.from.id, saved.rows[0].lang); }
   if (m && m[1] && /^i\d+$/.test(m[1])) { m[1] = undefined; }
   log({ id: msg.from.id, name }, m ? 'bot_start' : 'bot_message', m && m[1] ? m[1] : null, m ? { username: msg.from.username || undefined } : { text: msg.text.slice(0, 200) });
@@ -2065,6 +2073,7 @@ async function onUpdate(u) {
   if (!m[1] || url === `${APP_URL}/`) { rows.push([{ text: ct(saved.rows[0].lang).start, callback_data: 'card' }]); }
   // the group game, once it is switched on: one tap, pick a group, and the lobby opens there
   if (msg.chat.type === 'private' && QB.isOpen(msg.from.id) && (!m[1] || url === `${APP_URL}/`)) { rows.push([QB.groupButton(saved.rows[0].lang)]); }
+  if (!m[1] || url === `${APP_URL}/`) { rows.push([Letters.button(saved.rows[0].lang)]); } // New Year letters
   await tg.call('sendMessage', { chat_id: msg.chat.id, text, reply_markup: { inline_keyboard: rows } });
 }
 
@@ -2428,6 +2437,7 @@ migrate().then(() => q("SELECT value FROM settings WHERE key='storage_chat'")).t
   Daily.load().catch((e) => console.warn('[daily] load', e.message)).then(() => setInterval(() => Daily.tick().catch((e) => console.warn('[daily]', e.message)), 30000));
   Regions.start();
   Pay.start().catch((e) => console.warn('[pay]', e.message));
+  Letters.start().catch((e) => console.warn('[letters]', e.message));
   setInterval(() => backfillShortCodes().catch((e) => console.warn('[codes]', e.message)), 15 * 60000);
   setInterval(() => {
     if (nudgeBusy) { return; } // the last sweep is still sending

@@ -168,6 +168,11 @@ CREATE INDEX IF NOT EXISTS pay_orders_wait ON pay_orders (status) WHERE status =
 CREATE INDEX IF NOT EXISTS pay_orders_hash ON pay_orders (hash);
 CREATE TABLE IF NOT EXISTS pay_owned (user_id BIGINT NOT NULL, item TEXT NOT NULL, via TEXT NOT NULL, at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (user_id, item));
 CREATE TABLE IF NOT EXISTS tree_skins (user_id BIGINT PRIMARY KEY, skin SMALLINT NOT NULL, at TIMESTAMPTZ NOT NULL DEFAULT now());
+-- Yangi yil maktublari (src/letters.js): letters sealed until New Year, and who is writing one right now
+CREATE TABLE IF NOT EXISTS ny_letters (id SERIAL PRIMARY KEY, to_id BIGINT NOT NULL, from_id BIGINT NOT NULL, from_name TEXT NOT NULL, text TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), opened_at TIMESTAMPTZ);
+CREATE INDEX IF NOT EXISTS ny_letters_to ON ny_letters (to_id);
+CREATE INDEX IF NOT EXISTS ny_letters_from ON ny_letters (from_id, created_at);
+CREATE TABLE IF NOT EXISTS ny_drafts (user_id BIGINT PRIMARY KEY, to_id BIGINT NOT NULL, at TIMESTAMPTZ NOT NULL DEFAULT now());
 `;
 
 /** Runs the schema one statement at a time. Anything already in place is skipped without touching the table
