@@ -1313,25 +1313,30 @@ const BOXT = {
     write: () => '💌 Write a letter', mine: '📬 I want a box too' }
 };
 const uzDat = (n) => { const l = String(n).slice(-1).toLowerCase(); return n + (l === 'k' ? 'ka' : l === 'q' ? 'qa' : 'ga'); };
-const boxPics = new Map(); // user|count|lang|10-minute slot → Telegram file id (the picture shows a countdown)
+const boxPics = new Map(); // user|count|lang|10-minute slot → { img: our copy, file: Telegram's copy once it has one }
 async function boxResult(user, lang) {
   const tx = BOXT[lang] || BOXT.uz, n = await Letters.count(user.id).catch(() => 0), first = clean(String(user.name || '').split(' ')[0], 24) || 'Do\'st';
   const key = `${user.id}|${n}|${lang}|${Math.floor(Date.now() / 600000)}`;
-  let fileId = boxPics.get(key);
-  if (!fileId) {
+  let pic = boxPics.get(key);
+  if (pic && !pic.file && !getImage(pic.img)) { pic = null; } // our copy was cleared to make room: draw it again
+  if (!pic) {
     const buf = await cardDraw({ kind: 'box', st: { name: first, n, lang, seed: user.id, at: Letters.nyAt(), now: Date.now() } }).catch((e) => { console.warn('[box] draw', e.message); return null; });
     if (buf) {
-      const id = crypto.randomBytes(12).toString('hex');
-      putImage(id, buf);
-      fileId = await telegramPhoto(id, `💌 box of ${first} (${n})`).catch(() => null);
-      if (fileId) { boxPics.set(key, fileId); if (boxPics.size > 20000) { boxPics.delete(boxPics.keys().next().value); } }
+      pic = { img: crypto.randomBytes(12).toString('hex'), file: null };
+      putImage(pic.img, buf);
+      boxPics.set(key, pic); if (boxPics.size > 20000) { boxPics.delete(boxPics.keys().next().value); }
+      // Telegram's own copy is best, but at the peak the storage channel is slowed down: wait a little, never long
+      // (an inline answer has 10 s), and otherwise send the picture from our address, as tree shares do
+      const up = telegramPhoto(pic.img, `💌 box of ${first} (${n})`).then((f) => { if (f) { pic.file = f; } return f; }).catch(() => null);
+      await Promise.race([up, sleep(2500)]);
     }
   }
   const caption = tx.cap(escH(first), n);
   const reply_markup = { inline_keyboard: [[{ text: tx.write(uzDat(first)), url: deepLink('ny' + user.id) }], [{ text: tx.mine, url: deepLink('nlbox') }]] };
-  return fileId
-    ? { type: 'photo', id: crypto.randomBytes(6).toString('hex'), photo_file_id: fileId, caption, parse_mode: 'HTML', reply_markup }
-    : { type: 'article', id: crypto.randomBytes(6).toString('hex'), title: caption.replace(/<[^>]+>/g, '').split('\n')[0], input_message_content: { message_text: caption, parse_mode: 'HTML' }, reply_markup };
+  const id = crypto.randomBytes(6).toString('hex');
+  if (pic && pic.file) { return { type: 'photo', id, photo_file_id: pic.file, caption, parse_mode: 'HTML', reply_markup }; }
+  if (pic) { const url = `${APP_URL}/img/${pic.img}.jpg`; return { type: 'photo', id, photo_url: url, thumbnail_url: url, photo_width: 1080, photo_height: 1350, caption, parse_mode: 'HTML', reply_markup }; }
+  return { type: 'article', id, title: caption.replace(/<[^>]+>/g, '').split('\n')[0], input_message_content: { message_text: caption, parse_mode: 'HTML' }, reply_markup };
 }
 
 let storageInFlight = 0;
