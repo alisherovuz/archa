@@ -1080,6 +1080,18 @@ route('GET', '/api/admin/stats', async (req) => {
 // recount at most every 10 minutes, and only while the admin panel was opened in the last 5 minutes
 setInterval(() => { if (Date.now() - statsWanted < 5 * 60000 && Date.now() - statsAt > 595000) { refreshStats().catch(() => {}); } }, 30000); // every 10 minutes at most
 async function adminStats() {
+  // these read whole tables (2M+ users, millions of plays): with the pool's 15 s limit the first count after a restart
+  // failed every time and the overview stayed on "Counting". One connection of its own, with two minutes of room.
+  const c = await pool.connect();
+  try {
+    await c.query("SET statement_timeout = '120s'");
+    return await adminStatsOn((sql, p) => c.query(sql, p));
+  } finally {
+    await c.query('RESET statement_timeout').catch(() => {});
+    c.release();
+  }
+}
+async function adminStatsOn(q) {
   const one = async (sql, p) => (await q(sql, p)).rows[0];
   const totals = await one(`SELECT
       (SELECT count(*) FROM users)::int AS users,
