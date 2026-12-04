@@ -1476,6 +1476,8 @@ const bcastRunning = new Set();
 // same people are tried again (before, they were marked failed and lost); results are written once per wave, the
 // stop button is checked once a second, and only people the bot can actually reach are in the list.
 const BCAST_RATE = Number(process.env.BCAST_RATE || 20);
+// between 23:00 and 08:00 Tashkent a broadcast arrives without sound: it's waiting in the chat in the morning, nobody is woken
+const quietHour = () => { const h = new Date(Date.now() + 5 * 3600000).getUTCHours(); return h >= 23 || h < 8; };
 async function runBroadcast(id) {
   if (bcastRunning.has(id)) { return; }
   bcastRunning.add(id);
@@ -1502,9 +1504,9 @@ async function runBroadcast(id) {
         if (b.max && sent >= b.max) { break; }
         // while group games are live, the broadcast takes half the room so game messages are never held back
         const room = QB.liveCount() ? Math.min(BCAST_RATE, 10) : BCAST_RATE;
-        const wave = queue.splice(0, b.max ? Math.min(room, b.max - sent) : room), t0 = Date.now();
+        const wave = queue.splice(0, b.max ? Math.min(room, b.max - sent) : room), t0 = Date.now(), quiet = quietHour();
         const res = await Promise.all(wave.map((u) => {
-          const body = { chat_id: u.id, text: bcastText(b.texts, u.lang), disable_web_page_preview: true };
+          const body = { chat_id: u.id, text: bcastText(b.texts, u.lang), disable_web_page_preview: true, disable_notification: quiet || undefined };
           if (b.button) { body.reply_markup = { inline_keyboard: [[bcastButton(b, u.lang)]] }; }
           return tg.call('sendMessage', body).catch((e) => ({ ok: false, description: e.message }));
         }));
