@@ -12,7 +12,7 @@ function world() {
   const w = { t: Date.parse('2026-12-04T05:00:00Z'), calls: [], stats: {}, told: [], reached: false, busy: false, reply: () => null, slept: 0 };
   w.tg = { call: async (method, body) => { w.calls.push({ method, body }); const r = w.reply(body); return r || { ok: true, result: { message_id: 1 } }; } };
   w.make = () => create({ q: db.q, tg: w.tg, stat: (k) => { w.stats[k] = (w.stats[k] || 0) + 1; }, now: () => w.t, sleep: async (ms) => { w.slept += ms; w.t += ms; },
-    deepLink: (p) => `https://t.me/archa_ai/app?startapp=${p}`, reached: () => w.reached, busy: () => w.busy, rate: 3, tell: async (x) => { w.told.push(x); } });
+    deepLink: (p) => `https://t.me/archa_ai/app?startapp=${p}`, reached: () => w.reached, busy: () => w.busy, rate: 3, resumeMs: 0, tell: async (x) => { w.told.push(x); } });
   w.sends = () => w.calls.filter((c) => c.method === 'sendMessage' && c.body.chat_id !== ADMIN);
   w.admin = () => w.calls.filter((c) => c.method === 'sendMessage' && c.body.chat_id === ADMIN).map((c) => c.body.text);
   return w;
@@ -103,6 +103,17 @@ test('Telegram says slow down: wait that long and send the same chats again, nob
   assert.ok(w.slept >= 7000);
 });
 
+test('one chat limited for an hour is skipped, not waited for', async () => {
+  await reset(); const w = world();
+  w.reply = (b) => (b.chat_id === -1002 ? { ok: false, error_code: 429, description: 'Too Many Requests: retry after 2892', parameters: { retry_after: 2892 } } : null);
+  const G = w.make(); await G.load();
+  await cmd(G, 'go groups'); await until(G);
+  assert.strictEqual(G._state().run.done, true);
+  assert.ok(w.slept < 60000, 'no long pause: ' + w.slept);
+  assert.strictEqual(G._state().run.sent, 4); assert.strictEqual(G._state().run.limited, 1);
+  assert.strictEqual((await db.q('SELECT count(*)::int AS n FROM qb_groups WHERE gone_at IS NOT NULL')).rows[0].n, 0, 'a limited group is not marked as gone');
+});
+
 test('stop, restart, carry on: nobody gets it twice', async () => {
   await reset(); const w = world();
   const G = w.make(); await G.load();
@@ -121,7 +132,7 @@ test('stop, restart, carry on: nobody gets it twice', async () => {
   await reset(); const w2 = world(), G3 = w2.make(); await G3.load();
   await db.q(`INSERT INTO settings (key, value) VALUES ('gmsg_run', '{"id":4,"at":0,"what":"groups","sent":2,"fail":0,"gone":0,"done":false,"stopped":false}')`);
   await db.q("INSERT INTO gmsg_sends (run, chat_id, ok) VALUES (4, -1001, TRUE), (4, -1002, TRUE)");
-  const G4 = w2.make(); await G4.load(); await until(G4);
+  const G4 = w2.make(); await G4.load(); await new Promise((r) => setTimeout(r, 20)); await until(G4);
   assert.deepStrictEqual(w2.sends().map((c) => c.body.chat_id), [-1003, -1004, -1005]);
 });
 
