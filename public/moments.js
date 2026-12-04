@@ -107,7 +107,6 @@
         '<div class="paper"><div class="stamp">🎄</div><div class="to">' + (self ? t('nl.toSelf') : t('nl.to', { n: esc(name), d: esc(dat(name)) })) + '</div>' +
         '<textarea class="ptxt" maxlength="500" placeholder="' + esc(t(self ? 'nl.phSelf' : 'nl.ph')) + '"></textarea>' +
         '<div class="sig">✍️ ' + esc(self ? t('nl.me') : (x.me().user.name || '')) + '</div></div>' +
-        (self ? '' : '<label class="peek-opt"><input type="checkbox" id="lpeek" checked><span>' + t('nl.peekOpt') + '</span></label>') +
         '<p class="lock-note"><span>' + (self ? t('nl.noteSelf') : t('nl.note', { n: esc(name) })) + '</span> · <span class="lcnt">0/500</span></p>' +
         '<button class="btn seal" id="lseal">' + t('nl.seal') + '</button>', 'lmodal compose');
       var ta = m.querySelector('.ptxt'), cnt = m.querySelector('.lcnt'), btn = m.querySelector('#lseal');
@@ -117,8 +116,7 @@
         var text = ta.value.trim();
         if (!text) { ta.focus(); ta.classList.add('shake'); setTimeout(function () { ta.classList.remove('shake'); }, 500); return; }
         btn.disabled = true; x.S.tap();
-        var pk = m.querySelector('#lpeek');
-        x.http('POST', '/api/letters', { to: to, text: text, peek: pk ? pk.checked : false }, 1).then(function () {
+        x.http('POST', '/api/letters', { to: to, text: text }, 1).then(function () {
           // the paper folds into an envelope and flies off
           x.haptic('ok'); if (x.S.bell) { x.S.bell(8); }
           m.querySelector('.sheet').classList.add('sealed');

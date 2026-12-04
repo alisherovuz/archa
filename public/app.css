@@ -685,8 +685,6 @@ a.btn { text-decoration: none; text-align: center; box-sizing: border-box; }
 .pk .ink u { text-decoration: none; filter: blur(.4px); }
 @keyframes pkFog { 0%, 100% { filter: blur(1.3px); } 50% { filter: blur(.6px); } }
 .pk-foot { font-size: 12px; font-weight: 800; color: var(--muted); margin-top: 2px; }
-.peek-opt { display: flex; align-items: center; gap: 10px; margin: 12px 4px 0; font-size: 13.5px; font-weight: 800; color: var(--ink); text-align: left; }
-.peek-opt input { width: 20px; height: 20px; accent-color: var(--red); flex: 0 0 auto; }
 /* writing a letter */
 .paper { background: #fffdf6; border-radius: 18px; padding: 18px 18px 12px; border: 2px solid #f0dcb5; box-shadow: 0 10px 26px rgba(42,26,8,.14); position: relative;
   background-image: repeating-linear-gradient(180deg, transparent 0 31px, #f1e4c6 31px 32px); background-position: 0 58px; transition: transform .6s cubic-bezier(.5,0,.3,1), opacity .6s; }
