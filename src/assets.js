@@ -11,13 +11,13 @@ const ADMIN_SCRIPTS = ['questions.js', 'admin.js', 'admin-web.js']; // the admin
 const WEIGHTS = [600, 700, 800, 900];
 const YEAR = 'public, max-age=31536000, immutable';
 
-function entry(buf, type, cache) {
+function entry(buf, type, cache, brQuality) {
   const etag = '"' + crypto.createHash('sha1').update(buf).digest('hex').slice(0, 16) + '"';
   const compressible = /text|javascript|json|svg/.test(type);
   return {
     buf, type, cache, etag,
     gz: compressible ? zlib.gzipSync(buf, { level: 9 }) : null,
-    br: compressible ? zlib.brotliCompressSync(buf, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11 } }) : null
+    br: compressible ? zlib.brotliCompressSync(buf, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: brQuality || 11 } }) : null
   };
 }
 

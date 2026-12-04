@@ -26,12 +26,26 @@ try {
 } catch (e) { console.warn('[prof] gc observer', e.message); }
 
 let cpuAt = process.cpuUsage(), wallAt = Date.now();
+// how busy the main thread itself was (process CPU above also counts the picture-drawing thread and compression)
+const { performance } = require('perf_hooks');
+let eluAt = performance.eventLoopUtilization();
+// how many cores this box really lets us use: the CPU count, and the container's limit if it has one
+const os = require('os'), fs = require('fs');
+const BOX = (() => {
+  let quota = '';
+  try { const [max, per] = fs.readFileSync('/sys/fs/cgroup/cpu.max', 'utf8').trim().split(/\s+/); quota = max === 'max' ? 'no limit' : (Number(max) / Number(per)).toFixed(2) + ' cores'; } catch (e) {
+    try { const q = Number(fs.readFileSync('/sys/fs/cgroup/cpu/cpu.cfs_quota_us', 'utf8')), per = Number(fs.readFileSync('/sys/fs/cgroup/cpu/cpu.cfs_period_us', 'utf8')); quota = q > 0 ? (q / per).toFixed(2) + ' cores' : 'no limit'; } catch (e2) { quota = '?'; }
+  }
+  return `box ${os.cpus().length} cpus, limit ${quota}`;
+})();
+console.log('[core] ' + BOX);
 /** One line for the minute's log, then starts counting again. */
 function line() {
   const mb = (b) => Math.round(b / 1048576);
   const m = process.memoryUsage(), cpu = process.cpuUsage(cpuAt), wall = Date.now() - wallAt;
   const ms = (ns) => Math.max(0, Math.round(ns / 1e6) - RES);
-  const out = `[core] cpu ${Math.round((cpu.user + cpu.system) / 1000 / wall * 100)}% of one core · loop froze p50 ${ms(loop.percentile(50))}ms p99 ${ms(loop.percentile(99))}ms max ${ms(loop.max)}ms`
+  const elu = performance.eventLoopUtilization(eluAt); eluAt = performance.eventLoopUtilization();
+  const out = `[core] cpu ${Math.round((cpu.user + cpu.system) / 1000 / wall * 100)}% of one core · main thread busy ${Math.round(elu.utilization * 100)}% · loop froze p50 ${ms(loop.percentile(50))}ms p99 ${ms(loop.percentile(99))}ms max ${ms(loop.max)}ms`
     + ` · memory clean-up ${Math.round(gc.ms)}ms in ${gc.n} runs (${gc.major} big, longest ${Math.round(gc.worst)}ms)`
     + ` · heap ${mb(m.heapUsed)}/${mb(m.heapTotal)} MB · outside heap ${mb(m.external)} MB · total ${mb(m.rss)} MB`;
   loop.reset(); Object.assign(gc, { ms: 0, n: 0, worst: 0, major: 0 });
