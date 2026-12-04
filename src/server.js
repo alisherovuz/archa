@@ -2064,6 +2064,18 @@ async function onUpdate(u) {
   const gm = isAdmin && msg.chat.type === 'private' && /^\/groupmsg(?:@\w+)?(?:\s+([\s\S]*))?$/.exec(msg.text);
   if (gm) { await GroupMsg.command(msg, gm[1] || '').catch((e) => console.warn('[groupmsg] cmd', e.message)); return; }
   if (isAdmin && msg.chat.type === 'private' && /^\/letters(@\w+)?(\s|$)/.test(msg.text)) { await Letters.command(msg).catch((e) => console.warn('[letters] cmd', e.message)); return; }
+  const pf = isAdmin && msg.chat.type === 'private' && /^\/prof(?:@\w+)?(?:\s+(\d+))?\s*$/.exec(msg.text);
+  if (pf) {
+    // a CPU profile of the live server for a few seconds (default 20, at most 60): which code takes the core
+    const sec = Math.min(60, Math.max(5, Number(pf[1]) || 20));
+    await tg.call('sendMessage', { chat_id: msg.chat.id, text: `🔬 recording ${sec}s…` }).catch(() => {});
+    Prof.profile(sec).then((r) => {
+      const text = Prof.report(r);
+      console.log('[prof]\n' + text);
+      return tg.call('sendMessage', { chat_id: msg.chat.id, text: text.slice(0, 4000) });
+    }).catch((e) => tg.call('sendMessage', { chat_id: msg.chat.id, text: '🔬 ' + e.message }).catch(() => {}));
+    return;
+  }
   if (isAdmin && msg.chat.type === 'private' && /^\/pay(@\w+)?(\s|$)/.test(msg.text)) { await Pay.command(msg).catch((e) => console.warn('[pay] cmd', e.message)); return; }
   if (isAdmin && msg.chat.type === 'private' && /^\/channels\b/.test(msg.text)) { await Channels.command(msg).catch((e) => console.warn('[channels] cmd', e.message)); return; }
   // a partner channel's own admins see their numbers live with /hisobot
@@ -2167,6 +2179,7 @@ function serveStatic(req, res, pathname) {
 }
 
 const ASSETS = assets.build(PUBLIC);
+const Prof = require('./prof'); // where the one core goes: loop freezes, memory clean-up, /prof
 // ── health numbers in the log every minute: how long requests wait, and the slowest ones
 // (event-loop lag = everything waits behind one busy task; slow requests = which ones)
 const health = { lag: 0, slow: 0, worst: 0, worstPath: '', reqs: 0, gone: 0, slowBy: new Map() };
@@ -2179,6 +2192,7 @@ setInterval(() => {
     console.log(`[db] ${d.n} queries/min · avg ${d.avg}ms · ${d.slow} over 1s · slowest ${d.max}ms · up to ${d.waiting} waiting for a free connection (${d.busy} of ${d.size} in use)`);
     console.log(`[health] ${health.reqs} req/min · max wait ${health.lag}ms · ${health.slow} slower than 2s${top ? ' (' + top + ')' : ''} · slowest ${health.worst}ms ${health.worstPath} · ${health.gone} dropped by the phone mid-request · ${IMAGES.size} pictures ${Math.round(imgBytes / 1048576)} MB`);
   }
+  console.log(Prof.line());
   // bot buttons feel dead when Telegram's queue of updates for us grows: show it next to the numbers
   if (BOT_POLL && health.updates) { console.log(`[poll] ${health.updates} bot updates/min`); }
   const qh = QB.health();
