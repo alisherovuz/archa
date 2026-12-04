@@ -51,14 +51,29 @@ setInterval(() => {
   quiet.clear();
 }, 60000).unref();
 
+// At most this many requests to Telegram at once; the rest wait their turn here. Bursts (after a restart, at peak)
+// opened hundreds of connections at the same moment, and at 22:47 on 4 December every call timed out for a minute.
+const MAX_OPEN = Number(process.env.TG_MAX_OPEN || 64), MAX_WAITING = 3000;
+let open = 0;
+const waiting = [];
+/** One request to Telegram, waiting for a free place first; the time limit starts once it's actually sent. */
+async function tgJson(url, init, ms) {
+  if (open >= MAX_OPEN) {
+    // Telegram is stuck and thousands are queued: answer 'busy' at once rather than keep everyone waiting
+    if (waiting.length >= MAX_WAITING) { throw new Error('too many waiting for Telegram'); }
+    await new Promise((r) => waiting.push(r));
+  } else { open++; }
+  try {
+    const res = await fetch(url, Object.assign({}, init, { signal: AbortSignal.timeout(ms) }));
+    return await res.json();
+  } finally { const next = waiting.shift(); if (next) { next(); } else { open--; } }
+}
+
 async function call(method, body) {
   if (!TOKEN) { return { ok: false, description: 'BOT_TOKEN not set' }; }
   try {
-    const res = await fetch(`${API}/bot${TOKEN}/${method}`, {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
-      signal: AbortSignal.timeout(10000) // never leave a person waiting on a slow Telegram
-    });
-    const json = await res.json();
+    // never leave a person waiting on a slow Telegram: 10 s once the request is on its way
+    const json = await tgJson(`${API}/bot${TOKEN}/${method}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }, 10000);
     if (!json.ok) { warn(`[bot] ${method} failed:`, json.description); }
     return json;
   } catch (e) {
@@ -76,8 +91,7 @@ async function uploadPhoto(chatId, buf, caption) {
     form.append('disable_notification', 'true');
     if (caption) { form.append('caption', String(caption).slice(0, 1000)); }
     form.append('photo', new Blob([buf], { type: 'image/jpeg' }), 'archa.jpg');
-    const res = await fetch(`${API}/bot${TOKEN}/sendPhoto`, { method: 'POST', body: form, signal: AbortSignal.timeout(6000) });
-    const json = await res.json();
+    const json = await tgJson(`${API}/bot${TOKEN}/sendPhoto`, { method: 'POST', body: form }, 6000);
     if (!json.ok) { warn('[bot] sendPhoto failed:', json.description); }
     return json;
   } catch (e) {
@@ -95,8 +109,7 @@ async function sendPhotoTo(chatId, photo, opts = {}) {
     form.append('chat_id', String(chatId));
     for (const [k, v] of Object.entries(opts)) { form.append(k, typeof v === 'object' ? JSON.stringify(v) : String(v)); }
     form.append('photo', new Blob([photo], { type: 'image/jpeg' }), 'tabriknoma.jpg');
-    const res = await fetch(`${API}/bot${TOKEN}/sendPhoto`, { method: 'POST', body: form, signal: AbortSignal.timeout(15000) });
-    const json = await res.json();
+    const json = await tgJson(`${API}/bot${TOKEN}/sendPhoto`, { method: 'POST', body: form }, 15000);
     if (!json.ok) { warn('[bot] sendPhoto failed:', json.description); }
     return json;
   } catch (e) {
@@ -119,8 +132,7 @@ async function editPhoto(chatId, messageId, photo, opts = {}) {
     form.append('media', JSON.stringify(media));
     if (opts.reply_markup) { form.append('reply_markup', JSON.stringify(opts.reply_markup)); }
     form.append('pic', new Blob([photo], { type: 'image/jpeg' }), 'tabriknoma.jpg');
-    const res = await fetch(`${API}/bot${TOKEN}/editMessageMedia`, { method: 'POST', body: form, signal: AbortSignal.timeout(15000) });
-    const json = await res.json();
+    const json = await tgJson(`${API}/bot${TOKEN}/editMessageMedia`, { method: 'POST', body: form }, 15000);
     if (!json.ok) { warn('[bot] editMessageMedia failed:', json.description); }
     return json;
   } catch (e) {
