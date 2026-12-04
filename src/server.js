@@ -2119,7 +2119,9 @@ async function onUpdate(u) {
     return;
   }
   if (isAdmin && msg.chat.type === 'private' && /^\/m2\b/.test(msg.text)) {
-    await tg.call('sendMessage', { chat_id: msg.chat.id, text: `🎄 Two million\n\n${M2.status()}\n\nSee it yourself (nothing is counted or saved):`,
+    const arg = (/^\/m2(?:@\w+)?\s+(on|off)\b/i.exec(msg.text) || [])[1];
+    if (arg) { await M2.setOff(arg.toLowerCase() === 'off'); }
+    await tg.call('sendMessage', { chat_id: msg.chat.id, text: `🎄 Two million\n\n${M2.status()}\n\n/m2 off · end the show for everyone now · /m2 on\nSee it yourself (nothing is counted or saved):`,
       reply_markup: { inline_keyboard: [
         [{ text: '▶️ The countdown, then the moment', web_app: { url: `${APP_URL}/?m2=demo` } }],
         [{ text: '🎉 What people see when they open later', web_app: { url: `${APP_URL}/?m2=done` } }],

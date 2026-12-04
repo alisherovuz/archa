@@ -18,16 +18,21 @@ function create(opts) {
   const { q, tg, admins, live, pace, appUrl } = opts;
   const N = opts.n || 2000000, NEAR = opts.near || 10000, FAR = opts.far || 100000, STAYS = opts.stays || 48 * 3600 * 1000;
   const now = opts.now || (() => Date.now());
-  const st = { at: 0, who: 0, busy: false };
+  const st = { at: 0, who: 0, busy: false, off: false }; // off: the admin ended the show early (/m2 off)
   const fmt = (n) => Math.round(Number(n) || 0).toLocaleString('en-US');
 
   async function load() {
-    for (const r of (await q("SELECT key, value FROM settings WHERE key IN ('m2_at', 'm2_who')")).rows) {
-      if (r.key === 'm2_at') { st.at = Number(r.value) || 0; } else { st.who = Number(r.value) || 0; }
+    for (const r of (await q("SELECT key, value FROM settings WHERE key IN ('m2_at', 'm2_who', 'm2_off')")).rows) {
+      if (r.key === 'm2_at') { st.at = Number(r.value) || 0; } else if (r.key === 'm2_off') { st.off = r.value === '1'; } else { st.who = Number(r.value) || 0; }
     }
   }
   const near = () => !st.at && live() >= N - NEAR;
-  const on = () => (st.at ? now() - st.at < STAYS : live() >= N - FAR);
+  const on = () => !st.off && (st.at ? now() - st.at < STAYS : live() >= N - FAR);
+  /** /m2 off · /m2 on: end the show for everyone now (or bring it back while its two days last). */
+  async function setOff(off) {
+    st.off = !!off;
+    await q("INSERT INTO settings (key, value) VALUES ('m2_off', $1) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value", [off ? '1' : '0']);
+  }
 
   /** After every new player: `id` is the player just created. */
   function hit(id) { if (!st.at && !st.busy && live() >= N) { reached(live() === N ? Number(id) : 0).catch((e) => console.warn('[m2]', e.message)); } }
@@ -88,10 +93,11 @@ function create(opts) {
   const isWho = (id) => !!st.who && Number(id) === st.who;
   function status() {
     const u = live();
+    if (st.off) { return `The show is OFF: nobody sees the ${fmt(N)} screen. /m2 on brings it back.`; }
     return st.at ? `🎉 ${fmt(N)} was reached at ${new Date(st.at + 5 * 3600000).toISOString().slice(0, 16).replace('T', ' ')} Tashkent time.${st.who ? ` The ${fmt(N)}th player: id ${st.who}.` : ''} The show ${now() - st.at < STAYS ? 'plays once for everyone who was here before it, until two days have passed' : 'is over (two days have passed)'}.`
       : `Players now: ${fmt(u)} · ${fmt(Math.max(0, N - u))} to go. The countdown shows in the app over the last ${fmt(NEAR)}.`;
   }
-  return { load, hit, check, pub, forMe, isWho, near, status, _state: st };
+  return { load, hit, check, pub, forMe, isWho, near, status, setOff, _state: st };
 }
 
 module.exports = { create, TEXT };
