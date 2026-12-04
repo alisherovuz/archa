@@ -488,7 +488,8 @@ const LANDING_SRC = fs.readFileSync(path.join(PUBLIC, 'landing.html'), 'utf8');
 // By itself it comes on over the last 10,000 players and goes away two days after the moment. An admin can show it
 // earlier with /million on, or hide it with /million off.
 const MILLION = { mode: 'auto' }; // 'auto' | 'on' | 'off', kept in settings
-const MILLION_N = 2000000, MILLION_STAYS = 48 * 3600 * 1000;
+// the 3D tree is a 530 KB script every new visitor downloads: after the moment it stays 12 hours, not two days
+const MILLION_N = 2000000, MILLION_STAYS = 12 * 3600 * 1000;
 const millionAt = () => M2._state.at || 0;
 const millionOn = () => MILLION.mode !== 'off' && (millionAt() ? Date.now() - millionAt() < MILLION_STAYS : MILLION.mode === 'on' || M2.near());
 const MJS = assets.entry(fs.readFileSync(path.join(PUBLIC, 'million.js')), 'text/javascript; charset=utf-8', 'public, max-age=31536000, immutable');
