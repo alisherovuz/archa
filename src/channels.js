@@ -117,17 +117,19 @@ function create(opts) {
     const s = byTree.get(p.tree); if (s) { s.delete(p.id); if (!s.size) { byTree.delete(p.tree); } }
   }
 
+  let nudgesOn = false;
   async function load() {
     for (const r of (await q('SELECT * FROM channels')).rows) { remember(r); }
     const rows = (await q(`SELECT p.id, p.channel_id, p.chat_id, p.msg_id, p.tree_id, p.lang, p.photo, p.last_text, p.at, t.code, t.owner_name
       FROM channel_posts p JOIN trees t ON t.id = p.tree_id AND t.deleted_at IS NULL
       WHERE NOT p.dead AND p.at > now() - interval '45 days'`)).rows;
     for (const r of rows) {
+      if (posts.has(Number(r.id))) { continue; } // posted after a start whose load failed: keep what is in memory
       track({ id: Number(r.id), cid: Number(r.channel_id), chat: Number(r.chat_id), msg: Number(r.msg_id), tree: Number(r.tree_id), code: r.code, lang: r.lang,
         photo: r.photo, name: r.owner_name, last: r.last_text || '', dirty: false, at: Date.parse(r.at), fails: 0 });
     }
     console.log(`[channels] ${chans.size} channels, ${posts.size} live posts`);
-    if (opts.nudges !== false) { startNudges(); }
+    if (opts.nudges !== false && !nudgesOn) { nudgesOn = true; startNudges(); }
   }
 
   // ── the post ──

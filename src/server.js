@@ -2452,7 +2452,12 @@ migrate().then(() => q("SELECT value FROM settings WHERE key='storage_chat'")).t
   setTimeout(() => buildIndexes().catch((e) => console.warn('[db] index build:', e.message)), 60000);
   Partners.load().catch((e) => console.warn('[partners] load', e.message)).then(() => setInterval(() => Partners.recount().catch(() => {}), 60000));
   GroupMsg.load().catch((e) => console.warn('[groupmsg] load', e.message));
-  Channels.load().catch((e) => console.warn('[channels] load', e.message)).then(() => setInterval(() => Channels.tick().catch(() => {}), 20000));
+  // the live posts are read once at start; right after a deploy the database is often too busy for that read, and a failed
+  // one used to leave every channel post frozen until the next restart: try again until it works
+  (function loadChannels(n) {
+    Channels.load().then(() => setInterval(() => Channels.tick().catch(() => {}), 20000))
+      .catch((e) => { console.warn('[channels] load', e.message, '· again in', 15 * Math.min(n + 1, 4), 's'); setTimeout(() => loadChannels(n + 1), 15000 * Math.min(n + 1, 4)); });
+  })(0);
   Daily.load().catch((e) => console.warn('[daily] load', e.message)).then(() => setInterval(() => Daily.tick().catch((e) => console.warn('[daily]', e.message)), 30000));
   Regions.start();
   Pay.start().catch((e) => console.warn('[pay]', e.message));
