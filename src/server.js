@@ -1458,18 +1458,18 @@ const bcastButton = (b, lang) => (b.audience === 'circle'
   ? QB.groupButton(lang)
   : { text: BCAST_BTN[lang] || BCAST_BTN.uz, web_app: { url: APP_URL } });
 const BCAST_BTN = { uz: '🎄 Archaga kirish', ru: '🎄 Открыть Archa', en: '🎄 Open Archa' };
-// the "news" set: four buttons, each straight into one new thing (the app opens it by ?letters=1 / ?go=...)
+// the "news" set: four buttons: the letter box, the tree, Qorbobo in a group, a channel (the app opens them by ?letters=1 / ?go=chan)
 const BCAST_NEWS = {
-  uz: { box: '💌 Qutimni ochish', rg: '🏆 Viloyatlar', ch: '📢 Kanalga qo\'yish' },
-  ru: { box: '💌 Моя коробка', rg: '🏆 Регионы', ch: '📢 Выложить в канал' },
-  en: { box: '💌 My box', rg: '🏆 Regions', ch: '📢 Post to my channel' }
+  uz: { box: '💌 Qutimni ochish', tree: '🎄 Archamni ochish', ch: '📢 Kanalga qo\'yish' },
+  ru: { box: '💌 Моя коробка', tree: '🎄 Моя ёлка', ch: '📢 Выложить в канал' },
+  en: { box: '💌 My box', tree: '🎄 My tree', ch: '📢 Post to my channel' }
 };
 function bcastRows(b, lang) {
   if (!b.button) { return undefined; }
   if (b.kit !== 'news' || b.audience === 'circle') { return [[bcastButton(b, lang)]]; }
   const t = BCAST_NEWS[lang] || BCAST_NEWS.uz, app = (q) => ({ web_app: { url: `${APP_URL}/?${q}` } });
-  return [[Object.assign({ text: t.box }, app('letters=1')), QB.groupButton(lang)],
-    [Object.assign({ text: t.rg }, app('go=regions')), Object.assign({ text: t.ch }, app('go=chan'))]];
+  return [[Object.assign({ text: t.box }, app('letters=1')), Object.assign({ text: t.tree }, app('from=news'))],
+    [QB.groupButton(lang), Object.assign({ text: t.ch }, app('go=chan'))]];
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function bcastText(texts, lang) { return (texts[lang] || '').trim() || texts.uz || texts.en || texts.ru; }
@@ -1489,8 +1489,8 @@ const bcastRunning = new Set();
 // same people are tried again (before, they were marked failed and lost); results are written once per wave, the
 // stop button is checked once a second, and only people the bot can actually reach are in the list.
 const BCAST_RATE = Number(process.env.BCAST_RATE || 20);
-// between 23:00 and 08:00 Tashkent a broadcast arrives without sound: it's waiting in the chat in the morning, nobody is woken
-const quietHour = () => { const h = new Date(Date.now() + 5 * 3600000).getUTCHours(); return h >= 23 || h < 8; };
+// between 23:00 and 06:00 Tashkent a broadcast arrives without sound: it's waiting in the chat in the morning, nobody is woken
+const quietHour = () => { const h = new Date(Date.now() + 5 * 3600000).getUTCHours(); return h >= 23 || h < 6; };
 async function runBroadcast(id) {
   if (bcastRunning.has(id)) { return; }
   bcastRunning.add(id);

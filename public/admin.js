@@ -254,7 +254,7 @@
   // ── send: broadcast a message to a group of users ──────────────────────────
   var AUD = [['stuck', 'Trees with 0-2 friends'], ['circle', 'Qorbobo invite: owners with 3+ friends'], ['owners', 'All tree owners'], ['no_tree', 'Played, no tree'], ['all', 'Everyone'], ['quiet', 'Quiet 24h+']];
   var draftMsg = { audience: 'stuck', texts: { uz: '', ru: '', en: '' }, button: true, kit: '', max: 0 };
-  var KITS = [['none', 'No button'], ['one', '🎄 Open Archa (one button)'], ['news', '4 buttons: 💌 box · 🎅 Qorbobo · 🏆 regions · 📢 channel']];
+  var KITS = [['none', 'No button'], ['one', '🎄 Open Archa (one button)'], ['news', '4 buttons: 💌 box · 🎄 tree · 🎅 Qorbobo · 📢 channel']];
   function kitNow() { return !draftMsg.button ? 'none' : draftMsg.kit === 'news' ? 'news' : 'one'; }
   function post(path, body) { return ctx.http('POST', path, body); }
   function send() {
