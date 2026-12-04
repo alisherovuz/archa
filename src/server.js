@@ -40,6 +40,7 @@ const T = {
     startFriend: (n) => `${n} seni archasiga chaqirdi.\nUni qanchalik bilasan? Ko'ramiz ;)`,
     open: '🎄 Archani ochish', play: '🎄 O\'ynash',
     joined: (n, r, s) => s > 0 ? `${n} archangga chiqdi: ${s}-shox, ${s}/10. Hozir ${r}-o'rinda.` : `${n} archangga chiqa olmadi, qutida qoldi. 0/10 ;)`,
+    level: { 3: "🥈 archang <b>Kumush archa</b> bo'ldi! qor bosgandek yaltirab turibdi ;) 10 ta do'st bo'lsa, Oltin bo'ladi", 10: "🥇 archang <b>Oltin archa</b> bo'ldi! 25 ta do'st bo'lsa, Olmos bo'ladi 💎", 25: "💎 archang <b>Olmos archa</b> bo'ldi! eng zo'rlaridan birisan ;)" },
     wished: (n, w) => `💌 ${n} archangga tilak ildi:\n«${w}»`,
     replied: (n, r) => `💬 ${n} tilagingga javob yozdi:\n«${r}»`,
     replySent: 'Javobing yuborildi.', replyStored: 'Saqlandi. Do\'sting archani ochganda ko\'radi.', seeTree: (n) => `🎄 ${n}ning archasi`,
@@ -58,6 +59,7 @@ const T = {
     startFriend: (n) => `${n} зовёт тебя на свою ёлку.\nНасколько хорошо ты знаешь ${n}? Посмотрим ;)`,
     open: '🎄 Открыть ёлку', play: '🎄 Играть',
     joined: (n, r, s) => s > 0 ? `${n} теперь на твоей ёлке: ветка ${s}, ${s}/10. Сейчас ${r}-е место.` : `${n} не попал(а) на ёлку и остался(ась) в коробке. 0/10 ;)`,
+    level: { 3: '🥈 твоя ёлка стала <b>Серебряной</b>! блестит, как под снегом ;) 10 друзей, и будет Золотой', 10: '🥇 твоя ёлка стала <b>Золотой</b>! 25 друзей, и будет Алмазной 💎', 25: '💎 твоя ёлка стала <b>Алмазной</b>! ты среди лучших ;)' },
     wished: (n, w) => `💌 ${n} повесил(а) пожелание на твою ёлку:\n«${w}»`,
     replied: (n, r) => `💬 ${n} ответил(а) на твоё пожелание:\n«${r}»`,
     replySent: 'Ответ отправлен.', replyStored: 'Сохранено. Друг увидит, когда откроет ёлку.', seeTree: (n) => `🎄 Ёлка ${n}`,
@@ -76,6 +78,7 @@ const T = {
     startFriend: (n) => `${n} invited you to their tree.\nhow well do you know them? let's see ;)`,
     open: '🎄 Open the tree', play: '🎄 Play',
     joined: (n, r, s) => s > 0 ? `${n} is on your tree: branch ${s}, ${s}/10. #${r} right now.` : `${n} didn't make it onto your tree. stuck in the box, 0/10 ;)`,
+    level: { 3: "🥈 your tree is now <b>Silver</b>! sparkling like fresh snow ;) 10 friends and it turns Gold", 10: '🥇 your tree is now <b>Gold</b>! 25 friends and it turns Diamond 💎', 25: "💎 your tree is now <b>Diamond</b>! one of the very best ;)" },
     wished: (n, w) => `💌 ${n} hung a wish on your tree:\n"${w}"`,
     replied: (n, r) => `💬 ${n} replied to your wish:\n"${r}"`,
     replySent: 'reply sent.', replyStored: 'saved. your friend will see it when they open the tree.', seeTree: (n) => `🎄 ${n}'s tree`,
@@ -353,8 +356,8 @@ async function sendUser(body) {
   if (!r.ok && r.error_code === 403 && Number(body.chat_id) > 0) { q('UPDATE users SET can_notify=FALSE WHERE id=$1', [body.chat_id]).catch(() => {}); }
   return r;
 }
-function sendOwner(t, text) {
-  return sendUser({ chat_id: t.owner_id, text, reply_markup: { inline_keyboard: [[{ text: L(t.lang).see, web_app: { url: `${APP_URL}/?t=${t.code}` } }]] } });
+function sendOwner(t, text, parseMode) {
+  return sendUser({ chat_id: t.owner_id, text, parse_mode: parseMode, reply_markup: { inline_keyboard: [[{ text: L(t.lang).see, web_app: { url: `${APP_URL}/?t=${t.code}` } }]] } });
 }
 /** Tells the owner the moment a friend lands on the tree: which branch, which place. */
 /** A player from the website gets a tag after the name in the owner's notes: (Instagram) or (sayt orqali). */
@@ -371,7 +374,9 @@ async function notifyOwner(playId) {
   if (!t || !t.can_notify) { return; }
   const rows = await board(p.tree_id);
   const me = rows.find((x) => Number(x.user_id) === Number(p.user_id));
-  await sendOwner(t, L(t.lang).joined(await tagName(p.user_id, p.name, t.lang), me ? me.rank : rows.length, p.score));
+  const tx = L(t.lang), lv = tx.level && tx.level[rows.length]; // 3, 10, 25 friends: a new tree level (Kumush, Oltin, Olmos)
+  const line = tx.joined(await tagName(p.user_id, p.name, t.lang), me ? me.rank : rows.length, p.score);
+  await sendOwner(t, lv ? escH(line) + '\n\n' + lv : line, lv ? 'HTML' : undefined);
 }
 async function notifyWish(treeId, name, wish, playId) {
   const t = await ownerFor(treeId);

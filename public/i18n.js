@@ -188,6 +188,22 @@
       'rg.up': '{r} climbed to #{k}! 🎉', 'rg.mine': 'my region', 'rg.isMine': 'I\'m from here', 'rg.empty': 'no lights yet. be the first ;)', 'rg.box': 'in the box' }
   };
   for (var rl in RGT) { for (var rk in RGT[rl]) { S[rl][rk] = RGT[rl][rk]; } }
+  // tree levels: Kumush (3 friends), Oltin (10), Olmos (25)
+  var LVT = {
+    uz: { 'lv.0': 'Oddiy archa', 'lv.1': 'Kumush archa', 'lv.2': 'Oltin archa', 'lv.3': 'Olmos archa',
+      'lv.next': 'yana {k} ta do\'st → {l}', 'lv.max': 'eng yuqori daraja. zo\'rsan ;)', 'lv.title': 'Archa darajalari',
+      'lv.sub': 'Do\'stlaring o\'ynagani sari archang o\'zgaradi. Har biri hammaga ko\'rinadi ;)', 'lv.req': '{n} ta do\'st', 'lv.free': 'boshida',
+      'lv.up': '{l}! archang yangi darajaga chiqdi 🎉', 'lv.push': '📤 Do\'stlarga yuborish' },
+    ru: { 'lv.0': 'Обычная ёлка', 'lv.1': 'Серебряная ёлка', 'lv.2': 'Золотая ёлка', 'lv.3': 'Алмазная ёлка',
+      'lv.next': 'ещё {k} друзей → {l}', 'lv.max': 'максимальный уровень. ты легенда ;)', 'lv.title': 'Уровни ёлки',
+      'lv.sub': 'Чем больше друзей сыграло, тем круче твоя ёлка. И это видят все ;)', 'lv.req': '{n} друзей', 'lv.free': 'с самого начала',
+      'lv.up': '{l}! твоя ёлка на новом уровне 🎉', 'lv.push': '📤 Отправить друзьям' },
+    en: { 'lv.0': 'Classic tree', 'lv.1': 'Silver tree', 'lv.2': 'Gold tree', 'lv.3': 'Diamond tree',
+      'lv.next': '{k} more friends → {l}', 'lv.max': 'top level. legend ;)', 'lv.title': 'Tree levels',
+      'lv.sub': 'The more friends play, the fancier your tree gets. And everyone sees it ;)', 'lv.req': '{n} friends', 'lv.free': 'from the start',
+      'lv.up': '{l}! your tree just levelled up 🎉', 'lv.push': '📤 Send to friends' }
+  };
+  for (var vl in LVT) { for (var vk in LVT[vl]) { S[vl][vk] = LVT[vl][vk]; } }
   var lang = 'uz';
   root.I18N = {
     set: function (l) { lang = S[l] ? l : 'uz'; document.documentElement.lang = lang; },

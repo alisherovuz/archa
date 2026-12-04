@@ -371,6 +371,7 @@
     opts = opts || {};
     tree.lightAll(opts.stagger || 0); tree.star(true);
     tree.decorateAll();
+    tree.level(levelOf(d.board.length));
     zoomControls();
     return tree.placeFriends(d.board, { onTap: function (pl) { showPlayer(pl, d); }, onGroup: function (list, n) { showGroup(list, n, d); }, skip: opts.skip });
   }
@@ -631,13 +632,14 @@
     var load = data ? Promise.resolve(data) : api.tree(code);
     return load.then(function (d) {
       current = function () { ownerView(code, d); };
-      var p = frame('full', { title: esc(t('owner.title', { n: d.tree.ownerName })), crown: d.tree.crown });
+      var p = frame('full', { title: esc(t('owner.title', { n: d.tree.ownerName })) + lvBadge(d), crown: d.tree.crown });
       fullTree(d);
       var shareBtn = '<button class="btn" id="share">' + (tg ? t('owner.share') : t('web.share')) + '</button>', instaBtn = '<button class="btn insta" id="insta">' + t('insta.btn') + '</button>';
       p.innerHTML = (tg ? shareBtn + instaBtn + (api.chans ? '<button class="btn ghost-card' + (d.board.length >= 3 ? ' glow' : '') + '" id="chpost">' + t('ch.btn') + '</button>' : '') +
           '<div class="minor"><button id="story">' + t('owner.story') + '</button><span>·</span><button id="copy">' + t('owner.copy') + '</button><span>·</span><button id="onweb">' + t('owner.web') + '</button></div>'
         : instaBtn + '<div class="row2"><button class="btn half" id="share">📤 ' + t('web.sendShort') + '</button><button class="btn ghost-card half" id="copy">🔗 ' + t('web.copyShort') + '</button></div>') +
         rgCardHtml() +
+        levelCard(d) +
         '<div class="board-title">' + t('owner.board') + '</div>' + boardHtml(d) +
         tgConnectHtml('owner', d.board.length) +
         '<button class="btn ghost-card" id="mkcard">' + t('home.card') + '</button>' + qbButton() +
@@ -659,6 +661,8 @@
       rgCardBind(function () { ownerView(code); });
       $('#mkcard').onclick = function () { S.tap(); haptic(); cardMaker(); };
       qbBind();
+      $('#lvcard').onclick = function () { S.tap(); haptic(); levelSheet(d); };
+      levelUpCheck(d);
       if (fresh) { setTimeout(function () { freshShare(d); }, 900); }
     }).catch(fail);
   }
@@ -1317,6 +1321,7 @@
   function friendQuiz(d, qs, progress, score) {
     back(null);
     var p = frame('quiz'), marks = [], climb = score || 0;
+    tree.level(levelOf(d.board.length));
     tree.placeFriends(d.board, { dim: true });
     for (var k = 1; k <= climb; k++) { tree.light(k, true); }
     var ball = tree.climber(me.user.name, climb);
@@ -1356,7 +1361,7 @@
     viewCode = d.tree.code;
     current = function () { friendResult(d, false); }; back(null);
     var you = d.you, n = esc(d.tree.ownerName);
-    var p = frame('full', { title: esc(t('owner.title', { n: d.tree.ownerName })), crown: d.tree.crown });
+    var p = frame('full', { title: esc(t('owner.title', { n: d.tree.ownerName })) + lvBadge(d), crown: d.tree.crown });
     var mine = d.board.filter(function (r) { return r.you; })[0];
     var placed = fullTree(d, { skip: animate === true && mine ? mine.id : null });
     if (animate === 'climbed' && mine) {
@@ -1484,6 +1489,45 @@
       }).catch(fail);
     };
     $('#wk').onclick = function () { d.you.wishSkipped = true; box.innerHTML = ''; api.wish(d.tree.code, ''); };
+  }
+
+  // ── tree levels: Kumush (3 friends), Oltin (10), Olmos (25) ───────────────
+  // The tree changes colour as friends play: silver frost, then gold, then ice-blue diamond with glints.
+  var LV = [{ min: 0, em: '🌲' }, { min: 3, em: '🥈' }, { min: 10, em: '🥇' }, { min: 25, em: '💎' }];
+  function levelOf(n) { var i = 0; for (var k = 1; k < LV.length; k++) { if (n >= LV[k].min) { i = k; } } return i; }
+  function lvName(i) { return LV[i].em + ' ' + t('lv.' + i); }
+  function lvBadge(d) { var i = levelOf(d.board.length); return i ? '<span class="lvbadge">' + lvName(i) + '</span>' : ''; }
+  function levelCard(d) {
+    var n = d.board.length, i = levelOf(n), nx = LV[i + 1];
+    var pct = nx ? Math.max(4, Math.round(100 * (n - LV[i].min) / (nx.min - LV[i].min))) : 100;
+    return '<button class="lvcard lv' + i + '" id="lvcard"><div class="lvtop"><span>' + lvName(i) + '</span><span class="lvn">👥 ' + n + '</span></div>' +
+      '<div class="lvbar"><i style="width:' + pct + '%"></i></div>' +
+      '<div class="lvnext">' + (nx ? t('lv.next', { k: nx.min - n, l: lvName(i + 1) }) : t('lv.max')) + '</div></button>';
+  }
+  function levelSheet(d) {
+    var n = d.board.length, cur = levelOf(n);
+    var m = document.createElement('div'); m.className = 'modal';
+    m.innerHTML = '<div class="sheet"><h2>' + t('lv.title') + '</h2><p class="sub">' + t('lv.sub') + '</p><div class="lvlist">' +
+      LV.map(function (L, i) {
+        return '<div class="lvrow' + (n >= L.min ? ' on' : '') + (i === cur ? ' cur' : '') + '"><span class="em">' + L.em + '</span><span>' + t('lv.' + i) + '</span><span class="rq">' +
+          (n >= L.min ? '✓ ' : '') + (L.min ? t('lv.req', { n: L.min }) : t('lv.free')) + '</span></div>';
+      }).join('') + '</div>' +
+      (cur < 3 ? '<button class="btn" id="lvsh">' + t('lv.push') + '</button><div style="height:10px"></div>' : '') +
+      '<button class="btn green" id="ok">OK</button></div>';
+    m.onclick = function (e) { if (e.target === m || e.target.id === 'ok') { m.remove(); } };
+    document.body.appendChild(m);
+    if ($('#lvsh', m)) { $('#lvsh', m).onclick = function () { S.tap(); haptic(); m.remove(); shareTree(d); }; }
+  }
+  /** The first time the owner sees their tree at a new level: a little moment. */
+  function levelUpCheck(d) {
+    var i = levelOf(d.board.length), key = 'archa_lv_' + d.tree.code, seen = stored(key);
+    store(key, String(i));
+    if (seen === null || !(i > Number(seen))) { return; }
+    setTimeout(function () {
+      S.star(); haptic('ok');
+      [[180, 44], [120, 210], [240, 250], [150, 380], [225, 430], [100, 450]].forEach(function (p, k) { setTimeout(function () { tree.sparkle(p[0], p[1]); }, k * 170); });
+      toast(t('lv.up', { l: lvName(i) }));
+    }, 900);
   }
 
   // ── sky, snow, boot ───────────────────────────────────────────────────────
