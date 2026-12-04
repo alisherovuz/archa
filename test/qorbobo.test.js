@@ -564,6 +564,21 @@ test('a channel lobby that no admin starts closes after its time, and a channel 
   await w2.run(5000); assert.strictEqual(back.phase, 'round'); assert.strictEqual(back.round.m, 7);
 });
 
+test("the button under Archa's message to every group opens a game there, in that group's language; in the private chat it explains", async () => {
+  const w = world(); await w.boot('on');
+  const [a, b] = U(w, 2);
+  await w.tap(-501, a, 'qb|gm_ru|E|go');
+  const g = w.game(-501); assert(g, 'a lobby opened'); assert.strictEqual(g.lang, 'ru'); assert.strictEqual(g.starter, a.id);
+  assert.strictEqual(await w.tap(-501, b, 'qb|gm_ru|E|go'), TEXT.uz.joined, 'a second tap joins the open lobby');
+  assert.strictEqual(g.players.length, 2);
+  await w.tap(-502, w.user(30, 'Lola'), 'qb|gm_uz|E|go');
+  assert.strictEqual(w.game(-502).lang, 'uz');
+  const n = w.calls.length;
+  await w.qb.onUpdate({ callback_query: { id: 'p', from: w.user(31, 'Admin'), data: 'qb|gm|P|x', message: { chat: { id: 31, type: 'private' } } } });
+  assert.ok(!w.game(31), 'no game in a private chat');
+  assert.ok(w.calls.slice(n).some((c) => c.method === 'sendMessage' && c.body.chat_id === 31), 'the how-to-play-in-a-group message');
+});
+
 (async () => {
   let bad = 0;
   for (const [name, fn] of tests) {

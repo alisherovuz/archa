@@ -127,7 +127,7 @@ function create(opts) {
   async function saveGroup(grp) {
     grp.dirty = false;
     await q(`INSERT INTO qb_groups (chat_id, title, lang, daily, data, updated_at) VALUES ($1,$2,$3,$4,$5, now())
-             ON CONFLICT (chat_id) DO UPDATE SET title=$2, lang=$3, daily=$4, data=$5, updated_at=now()`,
+             ON CONFLICT (chat_id) DO UPDATE SET title=$2, lang=$3, daily=$4, data=$5, updated_at=now(), gone_at=NULL`,
     [grp.chat, grp.title, grp.lang, grp.daily, JSON.stringify(grp.d)]).catch((e) => { grp.dirty = true; console.warn('[qorbobo] save group', e.message); });
   }
   /** One ornament on the group's tree, two a day at most. Days in a row with an ornament make the streak. */
@@ -483,7 +483,9 @@ function create(opts) {
       }
       if (byUser.has(from.id) && !freeFromLobby(from.id)) { return toast(cb, t.elsewhere); }
       toast(cb); stat('qb_again');
-      return openLobby(chat, from, cb.message.chat.title, old ? old.lang : null, cb.message.is_topic_message ? cb.message.message_thread_id : null);
+      // "gm_<lang>": the button under Archa's message to every group (src/groupmsg.js), in that group's language
+      const gmLang = (/^gm_(uz|ru|en)$/.exec(id) || [])[1] || null;
+      return openLobby(chat, from, cb.message.chat.title, old ? old.lang : gmLang, cb.message.is_topic_message ? cb.message.message_thread_id : null);
     }
     if (!g) { return toast(cb, t.old); }
     if (where === 'L') {
