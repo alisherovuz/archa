@@ -1458,11 +1458,24 @@ const bcastButton = (b, lang) => (b.audience === 'circle'
   ? QB.groupButton(lang)
   : { text: BCAST_BTN[lang] || BCAST_BTN.uz, web_app: { url: APP_URL } });
 const BCAST_BTN = { uz: '🎄 Archaga kirish', ru: '🎄 Открыть Archa', en: '🎄 Open Archa' };
+// the "news" set: four buttons, each straight into one new thing (the app opens it by ?letters=1 / ?go=...)
+const BCAST_NEWS = {
+  uz: { box: '💌 Qutimni ochish', rg: '🏆 Viloyatlar', ch: '📢 Kanalga qo\'yish' },
+  ru: { box: '💌 Моя коробка', rg: '🏆 Регионы', ch: '📢 Выложить в канал' },
+  en: { box: '💌 My box', rg: '🏆 Regions', ch: '📢 Post to my channel' }
+};
+function bcastRows(b, lang) {
+  if (!b.button) { return undefined; }
+  if (b.kit !== 'news' || b.audience === 'circle') { return [[bcastButton(b, lang)]]; }
+  const t = BCAST_NEWS[lang] || BCAST_NEWS.uz, app = (q) => ({ web_app: { url: `${APP_URL}/?${q}` } });
+  return [[Object.assign({ text: t.box }, app('letters=1')), QB.groupButton(lang)],
+    [Object.assign({ text: t.rg }, app('go=regions')), Object.assign({ text: t.ch }, app('go=chan'))]];
+}
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function bcastText(texts, lang) { return (texts[lang] || '').trim() || texts.uz || texts.en || texts.ru; }
 async function bcastSend(userId, lang, b) {
   const body = { chat_id: userId, text: bcastText(b.texts, lang), disable_web_page_preview: true };
-  if (b.button) { body.reply_markup = { inline_keyboard: [[bcastButton(b, lang)]] }; }
+  const rows = bcastRows(b, lang); if (rows) { body.reply_markup = { inline_keyboard: rows }; }
   for (let tries = 0; tries < 3; tries++) {
     const r = await tg.call('sendMessage', body);
     if (r.ok || r.error_code !== 429) { return r; }
@@ -1507,7 +1520,7 @@ async function runBroadcast(id) {
         const wave = queue.splice(0, b.max ? Math.min(room, b.max - sent) : room), t0 = Date.now(), quiet = quietHour();
         const res = await Promise.all(wave.map((u) => {
           const body = { chat_id: u.id, text: bcastText(b.texts, u.lang), disable_web_page_preview: true, disable_notification: quiet || undefined };
-          if (b.button) { body.reply_markup = { inline_keyboard: [[bcastButton(b, u.lang)]] }; }
+          const rows = bcastRows(b, u.lang); if (rows) { body.reply_markup = { inline_keyboard: rows }; }
           return tg.call('sendMessage', body).catch((e) => ({ ok: false, description: e.message }));
         }));
         const done = [], gone = [];
@@ -1555,17 +1568,17 @@ route('POST', '/api/admin/broadcast', async (req) => {
   const texts = {};
   for (const l of ['uz', 'ru', 'en']) { const v = String((b.texts || {})[l] || '').trim().slice(0, 3500); if (v) { texts[l] = v; } }
   if (!Object.keys(texts).length) { throw new HttpError(400, 'write the message'); }
-  const button = b.button !== false;
+  const button = b.button !== false, kit = b.kit === 'news' ? 'news' : '';
   if (b.test) {
     // a test goes only to the admin, once per language that was written
     const out = [];
-    for (const l of Object.keys(texts)) { const r = await bcastSend(me.id, l, { texts, button, audience: b.audience }); out.push(r.ok ? l : l + ': ' + r.description); }
+    for (const l of Object.keys(texts)) { const r = await bcastSend(me.id, l, { texts, button, kit, audience: b.audience }); out.push(r.ok ? l : l + ': ' + r.description); }
     return { test: out };
   }
   const max = Math.max(0, Math.min(1000000, Math.floor(Number(b.max) || 0))); // 0 = everyone in the audience
   const all = (await q(`SELECT count(*)::int AS n FROM users u WHERE u.id > 0 AND u.can_notify AND ${AUDIENCES[b.audience]}`)).rows[0].n;
   const total = max ? Math.min(all, max) : all;
-  const row = (await q('INSERT INTO broadcasts (admin_id, audience, texts, button, total, max) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id', [me.id, b.audience, JSON.stringify(texts), button, total, max])).rows[0];
+  const row = (await q('INSERT INTO broadcasts (admin_id, audience, texts, button, total, max, kit) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id', [me.id, b.audience, JSON.stringify(texts), button, total, max, kit])).rows[0];
   log(me, 'broadcast', null, { id: row.id, audience: b.audience, total });
   runBroadcast(row.id).catch((e) => console.warn('[broadcast]', e.message));
   return { id: row.id, total };

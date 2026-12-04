@@ -131,6 +131,8 @@ CREATE TABLE IF NOT EXISTS broadcast_sends (
 );
 ALTER TABLE broadcast_sends ADD COLUMN IF NOT EXISTS at TIMESTAMPTZ NOT NULL DEFAULT now();
 ALTER TABLE broadcasts ADD COLUMN IF NOT EXISTS max INT NOT NULL DEFAULT 0;
+-- '' = one "Open Archa" button, 'news' = four: the letter box, Qorbobo in a group, the regions, a channel (server.js bcastRows)
+ALTER TABLE broadcasts ADD COLUMN IF NOT EXISTS kit TEXT NOT NULL DEFAULT '';
 CREATE TABLE IF NOT EXISTS qb_games (id TEXT PRIMARY KEY, chat_id BIGINT NOT NULL, status TEXT NOT NULL DEFAULT 'live', state JSONB NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT now());
 CREATE INDEX IF NOT EXISTS qb_games_live ON qb_games (updated_at) WHERE status = 'live';
 -- the same counts per hour (Tashkent time), for "today against yesterday at this hour"; type 'users' holds the

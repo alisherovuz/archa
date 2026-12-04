@@ -1824,7 +1824,14 @@
     function boot2() { return api.me(startRaw).then(start); }
     // ?pay=card|tree|pro: the checkout (from the bot's buttons), ?pay=skin: the owner's tree styles
     var payParam = new URLSearchParams(location.search).get('pay');
+    // ?go=regions · ?go=chan: from the broadcast's buttons, straight into the regions' race or "post my tree to a channel"
+    var goParam = new URLSearchParams(location.search).get('go');
     function payOpen() {
+      if (goParam && me && me.user && me.user.langSet) {
+        var g = goParam; goParam = null;
+        if (g === 'regions' && rgCanPick()) { setTimeout(function () { regionsView(); }, 900); }
+        if (g === 'chan' && tg && api.chans) { setTimeout(function () { if (me.tree) { chanSheet(); } else { toast(t('ch.noTree')); } }, 900); }
+      }
       if ((new URLSearchParams(location.search).get('letters') || nlParam === 'nlbox') && Mo && tg) { setTimeout(function () { Mo.letterBox(); }, 900); }
       if (nlParam && nlParam !== 'nlbox' && Mo && tg) { var nlTo = nlParam.slice(2); setTimeout(function () { Mo.writeTo(nlTo); }, 900); }
       if (!Pay || !tg || !/^(card|tree|pro|skin)$/.test(payParam || '')) { return; }

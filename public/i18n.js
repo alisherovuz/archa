@@ -146,13 +146,13 @@
   for (var ml in M2T) { for (var mk in M2T[ml]) { S[ml][mk] = M2T[ml][mk]; } }
   // trees in channels: the "📢 post to my channel" sheet (src/channels.js)
   var CHT = {
-    uz: { 'ch.btn': '📢 Kanalimga joylash', 'ch.short': '📢 Kanalga', 'ch.title': 'Kanalingga joyla', 'ch.sub': 'Archang kanalingda chiqadi. Obunachilaring o\'ynaydi, kim tepada hammaga ko\'rinadi, post o\'zi yangilanib turadi ;)',
+    uz: { 'ch.noTree': 'Avval archangni bezab ol, keyin kanalga joylaysan 🎄', 'ch.btn': '📢 Kanalimga joylash', 'ch.short': '📢 Kanalga', 'ch.title': 'Kanalingga joyla', 'ch.sub': 'Archang kanalingda chiqadi. Obunachilaring o\'ynaydi, kim tepada hammaga ko\'rinadi, post o\'zi yangilanib turadi ;)',
       'ch.add': '➕ Kanal tanlash', 'ch.posted': 'joylandi ✅', 'ch.note': 'Bot kanalingga admin bo\'ladi: faqat archangni joylaydi va yangilab turadi', 'ch.done': '«{c}» kanaliga joylandi ✅',
       'ch.notAdmin': 'Bu kanalda admin emassan', 'ch.soon': 'Hozirgina joylandi, biroz kut ;)', 'ch.fail': 'Joylay olmadim. Botda «xabar yuborish» huquqi borligini tekshir' },
-    ru: { 'ch.btn': '📢 Разместить в канале', 'ch.short': '📢 В канал', 'ch.title': 'Размести в своём канале', 'ch.sub': 'Ёлка появится в твоём канале. Подписчики играют, кто на верхушке видно всем, пост обновляется сам ;)',
+    ru: { 'ch.noTree': 'Сначала наряди свою ёлку, потом выложишь в канал 🎄', 'ch.btn': '📢 Разместить в канале', 'ch.short': '📢 В канал', 'ch.title': 'Размести в своём канале', 'ch.sub': 'Ёлка появится в твоём канале. Подписчики играют, кто на верхушке видно всем, пост обновляется сам ;)',
       'ch.add': '➕ Выбрать канал', 'ch.posted': 'размещено ✅', 'ch.note': 'Бот станет админом канала: он только размещает ёлку и обновляет пост', 'ch.done': 'Размещено в «{c}» ✅',
       'ch.notAdmin': 'Ты не админ этого канала', 'ch.soon': 'Только что разместили, подожди немного ;)', 'ch.fail': 'Не получилось. Проверь, что бот может публиковать сообщения' },
-    en: { 'ch.btn': '📢 post to my channel', 'ch.short': '📢 channel', 'ch.title': 'post it in your channel', 'ch.sub': 'your tree shows up in your channel. subscribers play, everyone sees who\'s on top, and the post updates itself ;)',
+    en: { 'ch.noTree': 'decorate your tree first, then post it to your channel 🎄', 'ch.btn': '📢 post to my channel', 'ch.short': '📢 channel', 'ch.title': 'post it in your channel', 'ch.sub': 'your tree shows up in your channel. subscribers play, everyone sees who\'s on top, and the post updates itself ;)',
       'ch.add': '➕ choose a channel', 'ch.posted': 'posted ✅', 'ch.note': 'the bot becomes an admin of your channel: it only posts your tree and keeps it updated', 'ch.done': 'posted in «{c}» ✅',
       'ch.notAdmin': 'you\'re not an admin of this channel', 'ch.soon': 'just posted, give it a moment ;)', 'ch.fail': 'couldn\'t post. check the bot can post messages' }
   };
