@@ -1458,11 +1458,24 @@ const bcastButton = (b, lang) => (b.audience === 'circle'
   ? QB.groupButton(lang)
   : { text: BCAST_BTN[lang] || BCAST_BTN.uz, web_app: { url: APP_URL } });
 const BCAST_BTN = { uz: '🎄 Archaga kirish', ru: '🎄 Открыть Archa', en: '🎄 Open Archa' };
+// the "news" set: four buttons: the letter box, the tree, Qorbobo in a group, a channel (the app opens them by ?letters=1 / ?go=chan)
+const BCAST_NEWS = {
+  uz: { box: '💌 Qutimni ochish', tree: '🎄 Archamni ochish', ch: '📢 Kanalga qo\'yish' },
+  ru: { box: '💌 Моя коробка', tree: '🎄 Моя ёлка', ch: '📢 Выложить в канал' },
+  en: { box: '💌 My box', tree: '🎄 My tree', ch: '📢 Post to my channel' }
+};
+function bcastRows(b, lang) {
+  if (!b.button) { return undefined; }
+  if (b.kit !== 'news' || b.audience === 'circle') { return [[bcastButton(b, lang)]]; }
+  const t = BCAST_NEWS[lang] || BCAST_NEWS.uz, app = (q) => ({ web_app: { url: `${APP_URL}/?${q}` } });
+  return [[Object.assign({ text: t.box }, app('letters=1')), Object.assign({ text: t.tree }, app('from=news'))],
+    [QB.groupButton(lang), Object.assign({ text: t.ch }, app('go=chan'))]];
+}
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function bcastText(texts, lang) { return (texts[lang] || '').trim() || texts.uz || texts.en || texts.ru; }
 async function bcastSend(userId, lang, b) {
   const body = { chat_id: userId, text: bcastText(b.texts, lang), disable_web_page_preview: true };
-  if (b.button) { body.reply_markup = { inline_keyboard: [[bcastButton(b, lang)]] }; }
+  const rows = bcastRows(b, lang); if (rows) { body.reply_markup = { inline_keyboard: rows }; }
   for (let tries = 0; tries < 3; tries++) {
     const r = await tg.call('sendMessage', body);
     if (r.ok || r.error_code !== 429) { return r; }
@@ -1476,6 +1489,8 @@ const bcastRunning = new Set();
 // same people are tried again (before, they were marked failed and lost); results are written once per wave, the
 // stop button is checked once a second, and only people the bot can actually reach are in the list.
 const BCAST_RATE = Number(process.env.BCAST_RATE || 20);
+// between 23:00 and 06:00 Tashkent a broadcast arrives without sound: it's waiting in the chat in the morning, nobody is woken
+const quietHour = () => { const h = new Date(Date.now() + 5 * 3600000).getUTCHours(); return h >= 23 || h < 6; };
 async function runBroadcast(id) {
   if (bcastRunning.has(id)) { return; }
   bcastRunning.add(id);
@@ -1502,10 +1517,10 @@ async function runBroadcast(id) {
         if (b.max && sent >= b.max) { break; }
         // while group games are live, the broadcast takes half the room so game messages are never held back
         const room = QB.liveCount() ? Math.min(BCAST_RATE, 10) : BCAST_RATE;
-        const wave = queue.splice(0, b.max ? Math.min(room, b.max - sent) : room), t0 = Date.now();
+        const wave = queue.splice(0, b.max ? Math.min(room, b.max - sent) : room), t0 = Date.now(), quiet = quietHour();
         const res = await Promise.all(wave.map((u) => {
-          const body = { chat_id: u.id, text: bcastText(b.texts, u.lang), disable_web_page_preview: true };
-          if (b.button) { body.reply_markup = { inline_keyboard: [[bcastButton(b, u.lang)]] }; }
+          const body = { chat_id: u.id, text: bcastText(b.texts, u.lang), disable_web_page_preview: true, disable_notification: quiet || undefined };
+          const rows = bcastRows(b, u.lang); if (rows) { body.reply_markup = { inline_keyboard: rows }; }
           return tg.call('sendMessage', body).catch((e) => ({ ok: false, description: e.message }));
         }));
         const done = [], gone = [];
@@ -1553,17 +1568,17 @@ route('POST', '/api/admin/broadcast', async (req) => {
   const texts = {};
   for (const l of ['uz', 'ru', 'en']) { const v = String((b.texts || {})[l] || '').trim().slice(0, 3500); if (v) { texts[l] = v; } }
   if (!Object.keys(texts).length) { throw new HttpError(400, 'write the message'); }
-  const button = b.button !== false;
+  const button = b.button !== false, kit = b.kit === 'news' ? 'news' : '';
   if (b.test) {
     // a test goes only to the admin, once per language that was written
     const out = [];
-    for (const l of Object.keys(texts)) { const r = await bcastSend(me.id, l, { texts, button, audience: b.audience }); out.push(r.ok ? l : l + ': ' + r.description); }
+    for (const l of Object.keys(texts)) { const r = await bcastSend(me.id, l, { texts, button, kit, audience: b.audience }); out.push(r.ok ? l : l + ': ' + r.description); }
     return { test: out };
   }
   const max = Math.max(0, Math.min(1000000, Math.floor(Number(b.max) || 0))); // 0 = everyone in the audience
   const all = (await q(`SELECT count(*)::int AS n FROM users u WHERE u.id > 0 AND u.can_notify AND ${AUDIENCES[b.audience]}`)).rows[0].n;
   const total = max ? Math.min(all, max) : all;
-  const row = (await q('INSERT INTO broadcasts (admin_id, audience, texts, button, total, max) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id', [me.id, b.audience, JSON.stringify(texts), button, total, max])).rows[0];
+  const row = (await q('INSERT INTO broadcasts (admin_id, audience, texts, button, total, max, kit) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id', [me.id, b.audience, JSON.stringify(texts), button, total, max, kit])).rows[0];
   log(me, 'broadcast', null, { id: row.id, audience: b.audience, total });
   runBroadcast(row.id).catch((e) => console.warn('[broadcast]', e.message));
   return { id: row.id, total };
@@ -2119,7 +2134,9 @@ async function onUpdate(u) {
     return;
   }
   if (isAdmin && msg.chat.type === 'private' && /^\/m2\b/.test(msg.text)) {
-    await tg.call('sendMessage', { chat_id: msg.chat.id, text: `🎄 Two million\n\n${M2.status()}\n\nSee it yourself (nothing is counted or saved):`,
+    const arg = (/^\/m2(?:@\w+)?\s+(on|off)\b/i.exec(msg.text) || [])[1];
+    if (arg) { await M2.setOff(arg.toLowerCase() === 'off'); }
+    await tg.call('sendMessage', { chat_id: msg.chat.id, text: `🎄 Two million\n\n${M2.status()}\n\n/m2 off · end the show for everyone now · /m2 on\nSee it yourself (nothing is counted or saved):`,
       reply_markup: { inline_keyboard: [
         [{ text: '▶️ The countdown, then the moment', web_app: { url: `${APP_URL}/?m2=demo` } }],
         [{ text: '🎉 What people see when they open later', web_app: { url: `${APP_URL}/?m2=done` } }],

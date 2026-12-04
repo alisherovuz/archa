@@ -162,7 +162,7 @@ function create({ q, tg, sendUser = (b) => tg.call('sendMessage', b), botName = 
     if (!o) { return say(chat, t.nobody); }
     await setDraft(writer.id, ownerId);
     log({ id: writer.id }, 'ny_write_open', null, { to: ownerId });
-    return say(chat, t.write(escH(o.first_name)), [[{ text: t.noPeek, callback_data: 'nl:np' }]]);
+    return say(chat, t.write(escH(o.first_name)));
   }
 
   const fail = (code, status = 400) => { const e = new Error(code); e.code = code; e.status = status; return e; };
@@ -250,7 +250,7 @@ function create({ q, tg, sendUser = (b) => tg.call('sendMessage', b), botName = 
     const d = cb.data || '';
     if (!/^nl:/.test(d)) { return false; }
     const uid = cb.from.id, chat = cb.message ? cb.message.chat.id : uid;
-    if (d === 'nl:np') { // "no clues" for the letter they are about to write
+    if (d === 'nl:np') { // "no clues": the button is gone, but prompts sent with it may still be tapped
       const dr = drafts.get(uid), t = tx(await langOf(uid));
       if (dr) { dr.peek = false; await q('UPDATE ny_drafts SET peek=false WHERE user_id=$1', [uid]); }
       await tg.call('answerCallbackQuery', { callback_query_id: cb.id, text: dr ? t.noPeekOk : t.nobody, show_alert: !!dr });

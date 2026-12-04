@@ -253,7 +253,9 @@
 
   // ── send: broadcast a message to a group of users ──────────────────────────
   var AUD = [['stuck', 'Trees with 0-2 friends'], ['circle', 'Qorbobo invite: owners with 3+ friends'], ['owners', 'All tree owners'], ['no_tree', 'Played, no tree'], ['all', 'Everyone'], ['quiet', 'Quiet 24h+']];
-  var draftMsg = { audience: 'stuck', texts: { uz: '', ru: '', en: '' }, button: true, max: 0 };
+  var draftMsg = { audience: 'stuck', texts: { uz: '', ru: '', en: '' }, button: true, kit: '', max: 0 };
+  var KITS = [['none', 'No button'], ['one', '🎄 Open Archa (one button)'], ['news', '4 buttons: 💌 box · 🎄 tree · 🎅 Qorbobo · 📢 channel']];
+  function kitNow() { return !draftMsg.button ? 'none' : draftMsg.kit === 'news' ? 'news' : 'one'; }
   function post(path, body) { return ctx.http('POST', path, body); }
   function send() {
     el.innerHTML =
@@ -263,7 +265,7 @@
       [['uz', "O'zbekcha"], ['ru', 'Русский'], ['en', 'English']].map(function (l) {
         return '<label class="bc-l">' + l[1] + (l[0] === 'uz' ? '' : ' <span>(optional)</span>') + '</label><textarea class="input bc-t" data-l="' + l[0] + '" rows="4" maxlength="3500">' + esc(draftMsg.texts[l[0]]) + '</textarea>';
       }).join('') +
-      '<label class="bc-chk"><input type="checkbox" id="bc-btn"' + (draftMsg.button ? ' checked' : '') + '> Add a button ("🎄 Open Archa", or "➕ Add to a group" for the Qorbobo invite)</label>' +
+      '<label class="bc-l">Buttons under the message <span>(the Qorbobo invite always gets its own "➕ Add to a group")</span></label><div class="filters bc-kit">' + KITS.map(function (k) { return '<button data-k="' + k[0] + '" class="' + (kitNow() === k[0] ? 'on' : '') + '">' + k[1] + '</button>'; }).join('') + '</div>' +
       '<label class="bc-l">Wave size <span>(0 = everyone in the group; a Qorbobo wave never repeats people from earlier waves)</span></label><input class="input" id="bc-max" type="number" min="0" step="1000" value="' + (draftMsg.max || 0) + '">' +
       '<div class="row" style="margin-top:12px"><button class="btn green" id="bc-test">Test to me</button><button class="btn" id="bc-go">Send</button></div>' +
       '<div class="board-title" style="margin-top:22px">Sent before</div><div id="bc-list"></div>';
@@ -279,11 +281,13 @@
       b.onclick = function () { draftMsg.audience = b.getAttribute('data-a'); [].forEach.call(el.querySelectorAll('[data-a]'), function (x) { x.classList.toggle('on', x === b); }); count(); };
     });
     [].forEach.call(el.querySelectorAll('.bc-t'), function (t) { t.oninput = function () { draftMsg.texts[t.getAttribute('data-l')] = t.value; }; });
-    document.getElementById('bc-btn').onchange = function (e) { draftMsg.button = e.target.checked; };
+    [].forEach.call(el.querySelectorAll('[data-k]'), function (b) {
+      b.onclick = function () { var k = b.getAttribute('data-k'); draftMsg.button = k !== 'none'; draftMsg.kit = k === 'news' ? 'news' : ''; [].forEach.call(el.querySelectorAll('[data-k]'), function (x) { x.classList.toggle('on', x === b); }); };
+    });
     function reach() { return draftMsg.max > 0 ? Math.min(draftMsg.max, draftMsg.reach || 0) : (draftMsg.reach || 0); }
     function setGo() { document.getElementById('bc-go').textContent = 'Send to ' + num(reach()); }
     document.getElementById('bc-max').oninput = function (e) { draftMsg.max = Math.max(0, Math.floor(Number(e.target.value) || 0)); setGo(); };
-    function body(test) { return { audience: draftMsg.audience, texts: draftMsg.texts, button: draftMsg.button, max: draftMsg.max, test: test }; }
+    function body(test) { return { audience: draftMsg.audience, texts: draftMsg.texts, button: draftMsg.button, kit: draftMsg.kit, max: draftMsg.max, test: test }; }
     function empty() { return !draftMsg.texts.uz.trim() && !draftMsg.texts.ru.trim() && !draftMsg.texts.en.trim(); }
     document.getElementById('bc-test').onclick = function () {
       if (empty()) { return toast('Write the message first'); }
