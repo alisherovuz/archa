@@ -923,7 +923,7 @@
 
   // ── sharing: a picture card → Telegram's share sheet / Stories ─────────────
   function cardFor(d, story) {
-    var key = 'v3' + (story === 'ig' ? 'i' : story ? 's' : 'p') + d.tree.code + ':' + d.board.length;
+    var key = 'v4' + (story === 'ig' ? 'i' : story ? 's' : 'p') + d.tree.code + ':' + d.board.length;
     if (cardCache[key]) { return Promise.resolve(cardCache[key]); }
     return renderCard(d, story).then(function (data) { return api.image(data); }).then(function (img) { cardCache[key] = img; return img; });
   }
@@ -963,6 +963,9 @@
           if (stroke) { x.strokeStyle = stroke; x.lineWidth = 3; if (dash) { x.setLineDash(dash); } x.stroke(); }
           x.restore();
         }
+        if (ig) { // our handle printed on every Instagram story, up top and away from the Link sticker spot
+          pill(Wc / 2, 190, 300, 60, 'rgba(255,255,255,.92)'); x.fillStyle = '#0f2140'; x.font = '900 34px ' + F; x.fillText('🎄 @archa_ai', Wc / 2, 202);
+        }
         if (L.pill && !friend) { pill(Wc / 2, L.pill, 360, 66, 'rgba(255,201,60,.12)', '#ffc93c'); x.fillStyle = '#ffc93c'; x.font = '800 34px ' + F; x.fillText(t('story.badge'), Wc / 2, L.pill + 12); }
         if (friend) { x.fillStyle = '#ffc93c'; x.font = '900 120px ' + F; x.fillText(d.you.score + '/10', Wc / 2, L.pill + 30); }
         x.fillStyle = '#fff'; x.font = '900 ' + (story ? 92 : 80) + 'px ' + F;
@@ -979,7 +982,6 @@
           // the spot for Instagram's Link sticker (the sticker covers it)
           pill(Wc / 2, L.link, 660, 116, 'rgba(255,255,255,.07)', 'rgba(255,201,60,.8)', [16, 12]);
           x.fillStyle = '#ffc93c'; x.font = '900 42px ' + F; x.fillText(t('story.linkHere'), Wc / 2, L.link + 15);
-          x.fillStyle = 'rgba(255,255,255,.7)'; x.font = '800 32px ' + F; x.fillText('archa.site  ·  Instagram @archa_ai', Wc / 2, L.foot); // our Instagram on every story
           return resolve(c.toDataURL('image/jpeg', .82));
         }
         if (L.cta && d.tree.short && !web) {
