@@ -325,40 +325,67 @@
     { leaf: ['#36a865', '#1f7f46', '#125a32'], sh: '#0b3d21', rim: '#6fd497' },
     { leaf: ['#ffffff', '#cfdae4', '#8ba0b4'], sh: '#40546a', rim: '#ffffff', sheen: '#ffffff', frost: true },
     { leaf: ['#fff3b8', '#f0bd45', '#b27511'], sh: '#5f3a08', rim: '#fff8dc', sheen: '#fffdf0', rays: '#ffd25e', motes: '#ffe08a' },
-    { leaf: ['#e4fbff', '#4cc2ef', '#0f50a0'], sh: '#082e5e', rim: '#ffffff', sheen: '#ffffff', rays: '#9fe9ff', motes: '#e4fdff', facets: true, prism: true }
+    { leaf: ['#ffffff', '#c2cfdd', '#43556e'], sh: '#101a2b', rim: '#ffffff', sheen: '#ffffff', rays: '#ffffff', motes: '#ffffff', facets: true, prism: true }
   ];
-  var AURA = [null, '#dff3ff', '#ffd36b', '#8fe3ff'];
+  var AURA = [null, '#dff3ff', '#ffd36b', '#e3f1ff'];
   // little four-point glints over the tree (Oltin and Olmos): where they sit
   var GLINTS = [[150, 120], [205, 160], [128, 205], [232, 238], [160, 270], [118, 318], [214, 330], [250, 382], [142, 388], [190, 420], [100, 440], [262, 452]];
   // Olmos: bigger glints in the colours light splits into (no violet: it reads as purple on a phone)
-  var PRISM = [[176, 98, '#ffffff'], [118, 176, '#bff6ff'], [244, 214, '#fff1c2'], [96, 300, '#c9ffe9'], [266, 300, '#ffffff'], [72, 420, '#bff6ff'], [292, 436, '#fff1c2'], [210, 372, '#ffffff']];
+  var PRISM = [[176, 98, '#ffffff'], [118, 176, '#ffffff'], [244, 214, '#fff1c2'], [96, 300, '#ffffff'], [266, 300, '#c9f6ff'], [72, 420, '#ffffff'], [292, 436, '#fff1c2'], [210, 372, '#ffffff'], [150, 250, '#ffffff'], [232, 140, '#ffffff'], [140, 458, '#c9f6ff'], [250, 470, '#ffffff']];
   var GLINT_D = 'M0 -7 L1.6 -1.6 L7 0 L1.6 1.6 L0 7 L-1.6 1.6 L-7 0 L-1.6 -1.6 Z';
   function glint(g, x, y, i, k, fill) {
     var s = el('g', { transform: 'translate(' + x + ' ' + y + ')' + (k ? ' scale(' + k + ')' : '') }, g);
     el('path', { class: 'xglint', style: 'animation-delay:' + (i * 0.37 % 2.6).toFixed(2) + 's', d: GLINT_D, fill: fill || '#fff' }, s);
   }
 
-  /** Olmos: every layer cut into crystal facets, light ones and deep ones, with fine bright edges. */
+  /** Olmos: every layer cut like a jewel: many small facets, brilliant white, steel and deep shadow side by side
+   *  (that contrast is what makes a diamond sparkle; soft blue reads as glass), a touch of fire in the light's
+   *  colours, and crystal points hanging from the hem. Static shapes, grouped into a few paths per layer. */
+  var GEM = [['#ffffff', '.92'], ['#f3f9ff', '.6'], ['#d3e1ee', '.55'], ['#9fb3c9', '.5'], ['#50678a', '.55'], ['#14213a', '.6'], ['#fff1b8', '.5'], ['#c6f3ff', '.5'], ['#d6ffe8', '.4']];
+  var GEM_W = [5, 3, 3, 3, 4, 5, 1, 1, 1];
+  function gemTone(r) { var t = r() * 26, i = 0; while (t > GEM_W[i]) { t -= GEM_W[i]; i++; } return i; }
   function facets(g, L) {
-    var wT = L[2] ? 0 : w(L[0]) * 0.5, wB = w(L[1]) + 8, xs = tips(L).reverse(), n = xs.length - 1;
-    var yM = L[0] + (L[1] - L[0]) * 0.5, wM = (wT + wB) / 2, step = 2 * wM / n;
-    var A = [], M = [], B = [];
-    for (var i = 0; i <= n; i++) {
-      A.push([CX - wT + 2 * wT * i / n, L[0]]);
-      M.push([Math.max(CX - wM, Math.min(CX + wM, CX - wM + step * i + (i && i < n ? step * 0.35 : 0))), yM]);
-      B.push([xs[i], L[1]]);
-    }
-    var TONES = [['#ffffff', '.28'], ['#ffffff', '.1'], ['#c4f4ff', '.2'], ['#052a55', '.24'], ['#ffffff', '.04'], ['#0b4c8f', '.18']];
-    var paths = TONES.map(function () { return ''; }), edges = '', k = 0;
+    var wT = L[2] ? 0 : w(L[0]) * 0.5, wB = w(L[1]) + 8, h = L[1] - L[0], r = seeded(L[0] * 31 + 7);
+    var tp = tips(L).reverse(), bot = [];
+    for (var i = 0; i < tp.length; i++) { bot.push([tp[i], L[1] - 1]); if (i < tp.length - 1) { bot.push([(tp[i] + tp[i + 1]) / 2, L[1] + 5]); } }
+    var m = bot.length - 1, rows = [];
+    [0, 0.2, 0.4, 0.6, 0.8].forEach(function (f, ri) {
+      var y = L[0] + h * f, hw = wT + (wB - 8) * f + (ri ? 0 : 0), row = [];
+      hw = wT + (wB - wT) * f;
+      for (var i = 0; i <= m; i++) {
+        var x = CX - hw + 2 * hw * i / m;
+        if (ri && i && i < m) { x += (ri % 2 ? 0.5 : 0) * (2 * hw / m) + (r() - 0.5) * (2 * hw / m) * 0.5; }
+        row.push([Math.max(CX - hw, Math.min(CX + hw, x)), y + (ri && i && i < m ? (r() - 0.5) * 6 : 0)]);
+      }
+      rows.push(row);
+    });
+    rows.push(bot);
+    var paths = GEM.map(function () { return ''; }), edges = '';
     function tri(a, b, c) {
       var d = 'M' + a[0].toFixed(1) + ' ' + a[1].toFixed(1) + ' L' + b[0].toFixed(1) + ' ' + b[1].toFixed(1) + ' L' + c[0].toFixed(1) + ' ' + c[1].toFixed(1) + ' Z';
-      paths[(k * 7 + (k >> 1) * 3 + L[0]) % TONES.length] += d; edges += d; k++;
+      paths[gemTone(r)] += d; edges += d;
     }
-    [[A, M], [M, B]].forEach(function (r) {
-      for (var i = 0; i < n; i++) { tri(r[0][i], r[0][i + 1], r[1][i]); tri(r[0][i + 1], r[1][i + 1], r[1][i]); }
+    for (var k = 0; k < rows.length - 1; k++) {
+      var A = rows[k], B = rows[k + 1];
+      for (var j = 0; j < m; j++) { tri(A[j], A[j + 1], B[j]); tri(A[j + 1], B[j + 1], B[j]); }
+    }
+    paths.forEach(function (d, i) { if (d) { el('path', { d: d, fill: GEM[i][0], opacity: GEM[i][1] }, g); } });
+    el('path', { d: edges, fill: 'none', stroke: '#ffffff', 'stroke-width': .5, 'stroke-linejoin': 'round', opacity: '.55' }, g);
+  }
+  /** Crystal points under every hem, each cut in two: a lit side and a shadow side. */
+  function shards(g) {
+    var lit = '', dark = '', line = '';
+    LAYERS.forEach(function (L) {
+      tips(L).forEach(function (x, i, all) {
+        var big = i % 2 === 0, hw = big ? 5.5 : 4, len = big ? 15 : 10, y = L[1] - 4, out = (x - CX) * 0.05;
+        lit += 'M' + (x - hw).toFixed(1) + ' ' + y + ' L' + x.toFixed(1) + ' ' + (y - 2) + ' L' + (x + out).toFixed(1) + ' ' + (y + len) + ' Z';
+        dark += 'M' + x.toFixed(1) + ' ' + (y - 2) + ' L' + (x + hw).toFixed(1) + ' ' + y + ' L' + (x + out).toFixed(1) + ' ' + (y + len) + ' Z';
+        line += 'M' + (x - hw).toFixed(1) + ' ' + y + ' L' + (x + out).toFixed(1) + ' ' + (y + len) + ' L' + (x + hw).toFixed(1) + ' ' + y;
+      });
     });
-    paths.forEach(function (d, i) { if (d) { el('path', { d: d, fill: TONES[i][0], opacity: TONES[i][1] }, g); } });
-    el('path', { d: edges, fill: 'none', stroke: '#eafcff', 'stroke-width': .6, 'stroke-linejoin': 'round', opacity: '.32' }, g);
+    el('path', { d: lit, fill: '#ffffff' }, g);
+    el('path', { d: dark, fill: '#8193ab' }, g);
+    el('path', { d: line, fill: 'none', stroke: '#eef5ff', 'stroke-width': .7, opacity: '.8' }, g);
   }
 
   /** Kumush: a fine line of frost along every hem and on the top of each layer. */
@@ -429,7 +456,7 @@
     ['.xrays', '.xmat', '.xsparkle'].forEach(function (c) { var o = scene.querySelector(c); if (o) { o.remove(); } });
     var LV = LEVELS[lvl], S = SKINS[sk], M = S || LV;
     if (LV.rays) {
-      var R = el('g', { class: 'xrays', transform: 'translate(' + CX + ' 250)', opacity: lvl >= 3 ? '.42' : '.3' }, scene);
+      var R = el('g', { class: 'xrays', transform: 'translate(' + CX + ' 250)', opacity: lvl >= 3 ? '.34' : '.3' }, scene);
       scene.insertBefore(R, at.leaves);
       var ri = el('g', { class: 'xrays-in' }, R);
       [].forEach.call(svg.querySelectorAll('#rayG stop'), function (st) { st.setAttribute('stop-color', LV.rays); });
@@ -437,7 +464,7 @@
     }
     var mat = el('g', { class: 'xmat' }, scene);
     scene.insertBefore(mat, at.tier);
-    if (!S && LV.facets) { LAYERS.forEach(function (L) { facets(mat, L); }); }
+    if (!S && LV.facets) { LAYERS.forEach(function (L) { facets(mat, L); }); shards(mat); }
     if (!S && LV.frost) { frost(mat); }
     if (M.sheen) {
       [].forEach.call(svg.querySelectorAll('#sheenG stop'), function (st) { st.setAttribute('stop-color', M.sheen); });
@@ -450,7 +477,11 @@
       insidePoints(26, 41).forEach(function (p, i) { el('circle', { class: 'xtw2', cx: p[0].toFixed(1), cy: p[1].toFixed(1), r: i % 3 ? 1.1 : 1.7, fill: '#fff', style: 'animation-delay:' + (i * 0.31 % 2.4).toFixed(2) + 's' }, sp); });
     }
     if (lvl >= 2) { GLINTS.forEach(function (p, i) { glint(sp, p[0], p[1], i, 0, lvl >= 3 ? '#e9fdff' : '#fff'); }); }
-    if (LV.prism) { PRISM.forEach(function (p, i) { glint(sp, p[0], p[1], i + 3, 1.5 + (i % 3) * 0.25, p[2]); }); }
+    if (LV.prism) {
+      PRISM.forEach(function (p, i) { glint(sp, p[0], p[1], i + 3, 1.5 + (i % 3) * 0.3, p[2]); });
+      // glitter: tiny points of light all over the stones
+      insidePoints(40, 53).forEach(function (p, i) { el('circle', { class: 'xtw2', cx: p[0].toFixed(1), cy: p[1].toFixed(1), r: i % 4 ? 1 : 1.8, fill: '#fff', style: 'animation-delay:' + (i * 0.23 % 2.4).toFixed(2) + 's' }, sp); });
+    }
     if (LV.motes) {
       var mo = el('g', { class: 'xanim' }, sp);
       insidePoints(16, 31).forEach(function (p, i) { el('circle', { class: 'xmote', cx: p[0].toFixed(1), cy: p[1].toFixed(1), r: i % 3 ? 1.3 : 2, fill: LV.motes, style: 'animation-delay:-' + (i * 0.57 % 4.5).toFixed(2) + 's' }, mo); });
@@ -625,8 +656,8 @@
       for (var i = 0; i < stops.length; i++) { stops[i].setAttribute('stop-color', L.leaf[i]); }
       [].forEach.call(svg.querySelectorAll('.xleaf-sh'), function (p) { p.setAttribute('fill', L.sh); });
       [].forEach.call(svg.querySelectorAll('.xrim'), function (p) { p.setAttribute('stroke', L.rim); p.setAttribute('opacity', n || sk ? '.6' : '.35'); });
-      [].forEach.call(svg.querySelectorAll('.xbranch'), function (p) { p.setAttribute('stroke', L.sh); });
-      [].forEach.call(svg.querySelectorAll('.xneedle'), function (p) { p.setAttribute('stroke', L.rim); p.setAttribute('opacity', n === 3 && !sk ? '.16' : n ? '.26' : '.32'); });
+      [].forEach.call(svg.querySelectorAll('.xbranch'), function (p) { p.setAttribute('stroke', L.sh); p.style.display = n === 3 && !sk ? 'none' : ''; });
+      [].forEach.call(svg.querySelectorAll('.xneedle'), function (p) { p.setAttribute('stroke', L.rim); p.setAttribute('opacity', n ? '.26' : '.32'); p.style.display = n === 3 && !sk ? 'none' : ''; });
       svg.setAttribute('class', 'xtree lv' + n + (sk ? ' sk' + sk : ''));
       // a soft light behind the tree in the level's colour (cheaper than a filter over the whole picture)
       var au = svg.querySelector('.xaura');
