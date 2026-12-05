@@ -32,8 +32,8 @@
         a.remove(); done();
       }
     }
-    function invite() {
-      var link = state && state.link; if (!link) { return; }
+    function invite(own) {
+      var link = own || (state && state.link); if (!link) { return; }
       var url = 'https://t.me/share/url?url=' + encodeURIComponent(link) + '&text=' + encodeURIComponent(t('pay.inviteText'));
       try { x.tg.openTelegramLink(url); } catch (e) { window.open(url, '_blank'); }
     }
@@ -72,7 +72,7 @@
       m.addEventListener('click', function (e) { if (e.target === m || (e.target.closest && e.target.closest('[data-x]'))) { x.S.tap(); close(); } });
       x.http('GET', '/api/pay').then(function (s) {
         state = s;
-        x.http('POST', '/api/event', { type: 'pay_open', data: { item: item } }).catch(function () {});
+        x.http('POST', '/api/event', { type: 'pay_open', data: { item: item, from: opts.retry ? 'retry' : undefined } }).catch(function () {});
         if (s.wait) { return waiting(); }
         offer();
       }).catch(function () { x.toast(t('error')); close(); });
@@ -90,30 +90,34 @@
         var choices = (item === 'pro' ? ['pro'] : [item, 'pro']).filter(function (it) { return !owns(it); });
         if (!choices.length) { x.toast(t('pay.open')); return close(); }
         if (choices.indexOf(pick) < 0) { pick = choices[0]; }
-        var k = state.need.tree, have = Math.min(state.friends, k);
+        // opened from the retake lock: the window talks about the retake (it used to sell styles and cards only,
+        // and asked for 5 friends where the lock had said 3)
+        var rt = opts.retry || null;
+        var k = rt ? rt.need : state.need.tree, have = Math.min(rt ? rt.have : state.friends, k);
         var n = { t: Shop.TREES.length - 1, c: Shop.CARDS.filter(function (z) { return z.tier; }).length };
         sheet.innerHTML = head(false) +
           '<div class="pay-pill">PRO</div>' +
+          (rt ? '<h2 class="pay-h pay-rt">' + t('pay.retryT') + '</h2>' : '') +
           (opts.preview ? '<p class="pay-note">' + t('pay.preview') + '</p>' : '') +
           '<div class="pay-opts">' + choices.map(function (it) {
             var save = it === 'pro' ? both - priceOf('pro') : 0;
             return '<button class="pay-opt' + (it === pick ? ' on' : '') + '" data-it="' + it + '">' +
               (it === 'pro' && choices.length > 1 ? '<span class="pay-best">' + t('pay.best') + '</span>' : '') +
-              '<span class="pay-em">' + ICON[it] + '</span><span class="pay-txt"><b>' + t('pay.' + it) + '</b><small>' + t('pay.' + it + 'Sub', n) + '</small></span>' +
+              '<span class="pay-em">' + ICON[it] + '</span><span class="pay-txt"><b>' + t('pay.' + it) + '</b><small>' + t(rt && it === 'pro' ? 'pay.proRetrySub' : 'pay.' + it + 'Sub', n) + '</small></span>' +
               '<span class="pay-price">' + (save > 0 ? '<s>' + som(both) + '</s>' : '') + '<b>' + som(priceOf(it)) + '</b>' + (save > 0 ? '<em>' + t('pay.save', { n: som(save) }) + '</em>' : '') + '</span>' +
               '</button>';
           }).join('') + '</div>' +
           (state.on ? '<button class="btn paygo" id="pgo"><span class="pay-cardico"></span>' + t('pay.go', { n: som(priceOf(pick)) }) + '</button>'
             : '<p class="pay-note">' + t('pay.off') + '</p>') +
           '<div class="pay-or"><span>' + t('pay.or') + '</span></div>' +
-          '<div class="pay-fr"><div class="pay-frt">👥 ' + t('pay.friends', { k: k }) + '</div>' +
+          '<div class="pay-fr"><div class="pay-frt">👥 ' + t(rt ? 'pay.retryFriends' : 'pay.friends', { k: k }) + '</div>' +
           '<div class="pay-dots">' + Array.apply(null, Array(k)).map(function (_, i) { return '<i class="' + (i < have ? 'on' : '') + '">' + (i < have ? '✓' : i + 1) + '</i>'; }).join('') + '</div>' +
           '<button class="btn green" id="pinv">' + t('pay.invite') + '</button></div>';
         [].forEach.call(sheet.querySelectorAll('.pay-opt'), function (b) {
           b.onclick = function () { x.S.tap(); x.haptic(); pick = b.getAttribute('data-it'); offer(); };
         });
         if (sheet.querySelector('#pgo')) { sheet.querySelector('#pgo').onclick = function () { x.S.tap(); x.haptic(); card(); }; }
-        sheet.querySelector('#pinv').onclick = function () { x.S.tap(); x.haptic(); invite(); };
+        sheet.querySelector('#pinv').onclick = function () { x.S.tap(); x.haptic(); invite(rt && rt.link); };
       }
 
       // ── 2 · the card: copy the number, pay, come back ──

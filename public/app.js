@@ -647,7 +647,7 @@
       if (v2) {
         document.body.classList.add('v2');
         p.innerHTML = '<button class="grip" id="grip" aria-label="more"></button>' +
-          '<button class="btn sendmain" id="share">📤 ' + t('owner.share') + '</button>' +
+          '<button class="btn sendmain" id="share">' + sendLabel(d) + '</button>' +
           '<div class="quick">' + quick('insta', 'ig', '📸', t('q.story')) + quick('chpost', 'ch', '📢', t('q.chan')) + quick('mkcard', '', '🎁', t('q.card')) + quick('mail', 'nl', '💌', t('q.mail'), d.letters) + '</div>' +
           '<div class="cards" id="cards">' + Mo.wrapCard(d) + levelMini(d) + topMini() + (rgCanPick() ? rgMini() : '') + skinMini(d) + '</div><div class="dots" id="cdots"></div>' +
           qbButton() +
@@ -719,19 +719,26 @@
     };
   }
 
-  /** The tree is ready: the moment to send it, so it opens on its own instead of waiting for a tap on a button. */
+  /** The tree is ready: the moment to send it, so it opens on its own instead of waiting for a tap on a button.
+   *  One clear job: get 3 friends to play (that's the 🥈 Silver tree). Story stays; the other ways sit behind "other ways".
+   *  (41% of trees never got a single friend while this window offered five equal choices.) */
   function freshShare(d) {
     var m = document.createElement('div'); m.className = 'modal';
-    m.innerHTML = '<div class="sheet"><div class="big-ball">🎄</div><h2>' + t('fresh.title') + '</h2><p class="sub">' + t('fresh.sub') + '</p>' +
-      (tg ? '<button class="btn" id="fs1">' + t('owner.share') + '</button><div style="height:12px"></div><button class="btn insta" id="fs5">' + t('insta.btn') + '</button>'
+    var n = (d.board || []).length, k = LV[1].min;
+    var dots = Array.apply(null, Array(k)).map(function (_, i) { return '<i class="' + (i < n ? 'on' : '') + '">' + (i < n ? '✓' : i + 1) + '</i>'; }).join('');
+    m.innerHTML = '<div class="sheet"><div class="big-ball">🎄</div><h2>' + t('fresh.title') + '</h2><p class="sub">' + t('fresh.sub3') + '</p>' +
+      '<div class="pay-dots fresh-dots">' + dots + '</div>' +
+      (tg ? '<button class="btn" id="fs1">' + t('fresh.send3') + '</button><div style="height:12px"></div><button class="btn insta" id="fs5">' + t('insta.btn') + '</button>'
           : '<button class="btn insta" id="fs5">' + t('insta.btn') + '</button><div style="height:12px"></div><button class="btn" id="fs1">' + t('web.share') + '</button>') +
-      '<div class="minor">' + (tg ? '<button id="fs2">' + t('owner.story') + '</button><span>·</span>' : '') + '<button id="fs3">' + t('owner.copy') + '</button>' +
+      '<button class="link" id="fsm">' + t('fresh.more') + ' ▾</button>' +
+      '<div class="minor" id="fsmore" hidden>' + (tg ? '<button id="fs2">' + t('owner.story') + '</button><span>·</span>' : '') + '<button id="fs3">' + t('owner.copy') + '</button>' +
       (tg && api.chans ? '<span>·</span><button id="fs6">' + t('ch.short') + '</button>' : '') + '</div>' +
       '<button class="link" id="fs4">' + t('fresh.later') + '</button></div>';
     document.body.appendChild(m);
     S.star();
     var close = function () { m.remove(); };
     $('#fs1', m).onclick = function () { S.tap(); close(); shareTree(d); };
+    $('#fsm', m).onclick = function () { S.tap(); this.hidden = true; $('#fsmore', m).hidden = false; };
     if ($('#fs2', m)) { $('#fs2', m).onclick = function () { S.tap(); close(); storyTree(d); }; }
     $('#fs3', m).onclick = function () { close(); copyLink(d.link); };
     $('#fs5', m).onclick = function () { S.tap(); close(); instaShare(d); };
@@ -1413,13 +1420,19 @@
       '<p class="score-big">' + t(you.score ? 'r.score' : 'r.scoreBox', { s: you.score, r: you.rank }) + '</p>' +
       (you.rescored ? '<p class="small" style="margin:-8px 0 14px">' + t('rescored', { n: n }) + '</p>' : '') +
       avgLine(d) +
+      // someone without a tree: their own tree is the one thing we want next, right under the score
+      // (41% of the friends who played never made one while this sat below a story box, a wish box and the regions)
+      (me.tree ? '' : ownCta()) +
       '<div class="challenge"><p>' + t('challenge.sub', { n: n }) + '</p><button class="btn insta" id="fig" style="margin:0 0 12px">' + t('fstory.btn') + '</button><button class="btn green" id="chal">' + t('challenge.btn') + '</button></div>' +
-      '<div id="wishBox"></div>' + (tg && Mo ? Mo.friendCard(d) : '') + rgCardHtml() +
-      '<div class="cta-box"><p>' + (me.tree ? t('cta.own') : you.score >= 8 ? t('cta.hi', { n: esc(d.tree.ownerName) }) : you.score <= 3 ? t('cta.lo', { n: esc(d.tree.ownerName) }) : t('cta.own')) + '</p><button class="btn" id="own">' + (me.tree ? t('cta.mine') : t('cta.make')) + '</button></div>' +
+      '<div id="wishBox"></div>' + (tg && Mo ? Mo.friendCard(d) : '') +
+      (me.tree ? ownCta() : '') +
       tgConnectHtml('friend') +
       revealHtml(d) +
       '<div class="board-title">' + t('owner.board') + '</div>' + boardHtml(d) +
       (me.tree ? '' : '<div style="height:84px"></div>');
+    function ownCta() {
+      return '<div class="cta-box' + (me.tree ? '' : ' cta-now') + '"><p>' + (me.tree ? t('cta.own') : you.score >= 8 ? t('cta.hi', { n: esc(d.tree.ownerName) }) : you.score <= 3 ? t('cta.lo', { n: esc(d.tree.ownerName) }) : t('cta.own')) + '</p><button class="btn" id="own">' + (me.tree ? t('cta.mine') : t('cta.now')) + '</button></div>';
+    }
     bindBoard(p, d);
     $('#own').onclick = function () { S.tap(); haptic(); if (me.tree) { ownerView(me.tree); } else { createName(); } };
     $('#chal').onclick = function () { S.tap(); haptic(); shareChallenge(d); };
@@ -1448,11 +1461,15 @@
       };
     }
     if (!me.tree) {
-      // the one thing we want next: their own tree. Always in reach while they scroll.
+      // the same button stays in reach while they scroll, but only once the one under the score is out of sight
       var bar = document.createElement('div'); bar.className = 'sticky-cta';
-      bar.innerHTML = '<button class="btn">' + t('cta.make') + '</button>';
+      bar.innerHTML = '<button class="btn">' + t('cta.now') + '</button>';
       $('.panel').appendChild(bar);
       bar.firstChild.onclick = function () { S.tap(); haptic(); createName(); };
+      if (window.IntersectionObserver && $('#own')) {
+        bar.hidden = true;
+        new IntersectionObserver(function (es) { bar.hidden = es[0].intersectionRatio >= 0.6; }, { threshold: [0, 0.6, 1] }).observe($('#own'));
+      }
     }
     wishBox(d);
     if (animate) { setTimeout(askNotify, 2600); }
@@ -1487,7 +1504,7 @@
         try { tg.openTelegramLink(url); } catch (e) { window.open(url, '_blank'); }
       };
     }
-    if ($('#rpro', m)) { $('#rpro', m).onclick = function () { S.tap(); close(); Pay.open('pro'); }; }
+    if ($('#rpro', m)) { $('#rpro', m).onclick = function () { S.tap(); close(); Pay.open('pro', { retry: { need: s.need, have: s.have, link: s.link } }); }; }
     api.event('retry_lock');
   }
 
@@ -1532,6 +1549,12 @@
       return;
     }
     if (d.you.wishSkipped) { return; }
+    // a small line until they want it: only about 8 in 100 friends write a wish, so it doesn't take the space under the score
+    if (!d.you.wishOpen) {
+      box.innerHTML = '<button class="wish-open" id="wopen">' + t('wish.open', { n: esc(d.tree.ownerName) }) + '</button>';
+      $('#wopen').onclick = function () { S.tap(); d.you.wishOpen = true; wishBox(d); setTimeout(function () { var w = $('#wish'); if (w) { w.focus(); } }, 60); };
+      return;
+    }
     box.innerHTML = '<label class="lbl" for="wish">' + t('wish.title', { n: esc(d.tree.ownerName) }) + '</label>' +
       '<textarea class="input" id="wish" maxlength="120" placeholder="' + esc(t('wish.ph')) + '"></textarea><div class="counter" id="cnt">0/120</div>' +
       '<div class="row" style="margin-top:0"><button class="btn green" id="ws">' + t('wish.send') + '</button></div><button class="link" id="wk">' + t('wish.skip') + '</button>';
@@ -1547,6 +1570,11 @@
     $('#wk').onclick = function () { d.you.wishSkipped = true; box.innerHTML = ''; api.wish(d.tree.code, ''); };
   }
 
+  /** The owner's main button: until the 🥈 Silver tree (3 friends) it says how many friends are still needed. */
+  function sendLabel(d) {
+    var n = (d.board || []).length, k = LV[1].min - n;
+    return n === 0 ? t('fresh.send3') : k === 1 ? t('owner.sendMore1') : k > 0 ? t('owner.sendMore', { k: k }) : '📤 ' + t('owner.share');
+  }
   // ── tree levels: Kumush (3 friends), Oltin (10), Olmos (25) ───────────────
   // The tree changes colour as friends play: silver frost, then gold, then ice-blue diamond with glints.
   var LV = [{ min: 0, em: '🌲' }, { min: 3, em: '🥈' }, { min: 10, em: '🥇' }, { min: 25, em: '💎' }];
