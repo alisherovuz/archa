@@ -32,6 +32,12 @@
         '<path d="M24 0 L18 10 L24 20 Z" fill="#d93b3b" opacity=".8"/>' +
       '</pattern>' +
       '<clipPath id="ballClip"><circle r="10"/></clipPath>' + SKIN_DEFS +
+      // depth on every branch layer: light at the top, a little darker where the needles hang
+      '<linearGradient id="shadeV" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".10"/><stop offset=".45" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".24"/></linearGradient>' +
+      // the band of light that sweeps across Kumush, Oltin, Olmos and the silk and candy styles
+      '<linearGradient id="sheenG" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".6"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>' +
+      '<linearGradient id="rayG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity=".5"/></linearGradient>' +
+      '<linearGradient id="shootG" x1="0" x2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>' +
       '<filter id="ballShadow" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="0" dy="2.5" stdDeviation="2.2" flood-color="#06140c" flood-opacity=".55"/></filter>';
     return d;
   }
@@ -65,16 +71,37 @@
   }
 
   var LAYERS = [[54, 165, true], [112, 245], [180, 322], [250, 400], [322, 478]];
-  function drawTree(g) {
-    var layers = LAYERS;
+  /** The points where a layer's scallops meet, right to left (the needle tips hang between them). */
+  function tips(L) {
+    var wB = w(L[1]) + 8, n = Math.max(3, Math.round((2 * wB) / 30)), step = (2 * wB) / n, out = [];
+    for (var i = 0; i <= n; i++) { out.push(CX + wB - step * i); }
+    return out;
+  }
+  function drawTree(svg, scene) {
+    var g = el('g', { class: 'xleaves' }, scene), clip = el('clipPath', { id: 'treeClip' }, svg.querySelector('defs'));
     // shadows first so each layer darkens the one below it
-    for (var i = layers.length - 1; i >= 0; i--) {
-      var L = layers[i], d = layerPath(L[0], L[1], L[2]);
+    for (var i = LAYERS.length - 1; i >= 0; i--) {
+      var L = LAYERS[i], d = layerPath(L[0], L[1], L[2]), wT = L[2] ? 0 : w(L[0]) * 0.5, xs = tips(L);
+      el('path', { d: d }, clip);
       el('path', { d: d, fill: '#0c4224', transform: 'translate(0 7)', class: 'xleaf-sh' }, g);
       el('path', { d: d, fill: 'url(#leaf)' }, g);
+      el('path', { d: d, fill: 'url(#shadeV)' }, g);
+      // soft branch lines fanning down from the top of the layer, and needles at the hem
+      var br = '', nd = '';
+      for (var k = 1; k < xs.length - 1; k++) {
+        var tx = CX + (xs[k] - CX) * (wT / (w(L[1]) + 8) || 0) * 0.9;
+        br += 'M' + tx.toFixed(1) + ' ' + (L[0] + 8) + ' Q' + ((tx + xs[k]) / 2 + (xs[k] - CX) * 0.08).toFixed(1) + ' ' + ((L[0] + L[1]) / 2).toFixed(1) + ' ' + xs[k].toFixed(1) + ' ' + (L[1] - 2);
+      }
+      for (var j = 0; j < xs.length - 1; j++) {
+        var m = (xs[j] + xs[j + 1]) / 2, h = (xs[j] - xs[j + 1]) / 2;
+        [-0.55, -0.18, 0.18, 0.55].forEach(function (f) { nd += 'M' + (m + f * h).toFixed(1) + ' ' + (L[1] - 9) + ' l' + (f * 2.5).toFixed(1) + ' ' + (11 - Math.abs(f) * 7).toFixed(1); });
+      }
+      el('path', { d: br, class: 'xbranch', fill: 'none', stroke: '#0c4224', 'stroke-width': 1.4, 'stroke-linecap': 'round', opacity: '.22' }, g);
+      el('path', { d: nd, class: 'xneedle', fill: 'none', stroke: '#5cc884', 'stroke-width': 1.3, 'stroke-linecap': 'round', opacity: '.4' }, g);
       // a light rim on the left of each layer
-      el('path', { d: 'M' + (CX - (L[2] ? 0 : w(L[0]) * 0.5)) + ' ' + (L[0] + 4) + ' L' + (CX - w(L[1]) - 2) + ' ' + (L[1] - 4), stroke: '#5cc884', 'stroke-width': 3, 'stroke-linecap': 'round', opacity: '.35', fill: 'none', class: 'xrim' }, g);
+      el('path', { d: 'M' + (CX - wT) + ' ' + (L[0] + 4) + ' L' + (CX - w(L[1]) - 2) + ' ' + (L[1] - 4), stroke: '#5cc884', 'stroke-width': 3, 'stroke-linecap': 'round', opacity: '.35', fill: 'none', class: 'xrim' }, g);
     }
+    return g;
   }
 
   function drawPot(g) {
@@ -291,31 +318,69 @@
     return [[CX - x, y], [CX + x, y]];
   }
 
-  // ── tree levels: 3 friends Kumush (silver, frosted), 10 Oltin (gold), 25 Olmos (diamond, ice blue) ─────────
+  // ── tree levels: 3 friends Kumush (frosted silver), 10 Oltin (gold), 25 Olmos (cut crystal) ─────────
+  // Each level adds to the one before: Kumush frost and a sweep of light, Oltin warm rays and rising gold dust,
+  // Olmos crystal facets, cool rays and prism glints. Only transform and opacity move, a few dozen shapes in all.
   var LEVELS = [
-    { leaf: ['#2f9e5b', '#1f7f46', '#145f35'], sh: '#0c4224', rim: '#5cc884' },
-    { leaf: ['#eef7f3', '#b4d3c8', '#7aa294'], sh: '#45675d', rim: '#ffffff' },
-    { leaf: ['#ffe48f', '#eab43f', '#ad741d'], sh: '#6e4611', rim: '#fff4c8' },
-    { leaf: ['#e2fcff', '#86d8f6', '#3f93d3'], sh: '#1e5282', rim: '#ffffff' }
+    { leaf: ['#36a865', '#1f7f46', '#125a32'], sh: '#0b3d21', rim: '#6fd497' },
+    { leaf: ['#ffffff', '#cfdae4', '#8ba0b4'], sh: '#40546a', rim: '#ffffff', sheen: '#ffffff', frost: true },
+    { leaf: ['#fff3b8', '#f0bd45', '#b27511'], sh: '#5f3a08', rim: '#fff8dc', sheen: '#fffdf0', rays: '#ffd25e', motes: '#ffe08a' },
+    { leaf: ['#e4fbff', '#4cc2ef', '#0f50a0'], sh: '#082e5e', rim: '#ffffff', sheen: '#ffffff', rays: '#9fe9ff', motes: '#e4fdff', facets: true, prism: true }
   ];
-  // little four-point glints over the tree (Oltin and Olmos): where they sit
   var AURA = [null, '#dff3ff', '#ffd36b', '#8fe3ff'];
+  // little four-point glints over the tree (Oltin and Olmos): where they sit
   var GLINTS = [[150, 120], [205, 160], [128, 205], [232, 238], [160, 270], [118, 318], [214, 330], [250, 382], [142, 388], [190, 420], [100, 440], [262, 452]];
-  function glint(g, x, y, i) {
-    var s = el('g', { transform: 'translate(' + x + ' ' + y + ')' }, g);
-    el('path', { class: 'xglint', style: 'animation-delay:' + (i * 0.37 % 2.6).toFixed(2) + 's', d: 'M0 -7 L1.6 -1.6 L7 0 L1.6 1.6 L0 7 L-1.6 1.6 L-7 0 L-1.6 -1.6 Z', fill: '#fff' }, s);
+  // Olmos: bigger glints in the colours light splits into (no violet: it reads as purple on a phone)
+  var PRISM = [[176, 98, '#ffffff'], [118, 176, '#bff6ff'], [244, 214, '#fff1c2'], [96, 300, '#c9ffe9'], [266, 300, '#ffffff'], [72, 420, '#bff6ff'], [292, 436, '#fff1c2'], [210, 372, '#ffffff']];
+  var GLINT_D = 'M0 -7 L1.6 -1.6 L7 0 L1.6 1.6 L0 7 L-1.6 1.6 L-7 0 L-1.6 -1.6 Z';
+  function glint(g, x, y, i, k, fill) {
+    var s = el('g', { transform: 'translate(' + x + ' ' + y + ')' + (k ? ' scale(' + k + ')' : '') }, g);
+    el('path', { class: 'xglint', style: 'animation-delay:' + (i * 0.37 % 2.6).toFixed(2) + 's', d: GLINT_D, fill: fill || '#fff' }, s);
+  }
+
+  /** Olmos: every layer cut into crystal facets, light ones and deep ones, with fine bright edges. */
+  function facets(g, L) {
+    var wT = L[2] ? 0 : w(L[0]) * 0.5, wB = w(L[1]) + 8, xs = tips(L).reverse(), n = xs.length - 1;
+    var yM = L[0] + (L[1] - L[0]) * 0.5, wM = (wT + wB) / 2, step = 2 * wM / n;
+    var A = [], M = [], B = [];
+    for (var i = 0; i <= n; i++) {
+      A.push([CX - wT + 2 * wT * i / n, L[0]]);
+      M.push([Math.max(CX - wM, Math.min(CX + wM, CX - wM + step * i + (i && i < n ? step * 0.35 : 0))), yM]);
+      B.push([xs[i], L[1]]);
+    }
+    var TONES = [['#ffffff', '.28'], ['#ffffff', '.1'], ['#c4f4ff', '.2'], ['#052a55', '.24'], ['#ffffff', '.04'], ['#0b4c8f', '.18']];
+    var paths = TONES.map(function () { return ''; }), edges = '', k = 0;
+    function tri(a, b, c) {
+      var d = 'M' + a[0].toFixed(1) + ' ' + a[1].toFixed(1) + ' L' + b[0].toFixed(1) + ' ' + b[1].toFixed(1) + ' L' + c[0].toFixed(1) + ' ' + c[1].toFixed(1) + ' Z';
+      paths[(k * 7 + (k >> 1) * 3 + L[0]) % TONES.length] += d; edges += d; k++;
+    }
+    [[A, M], [M, B]].forEach(function (r) {
+      for (var i = 0; i < n; i++) { tri(r[0][i], r[0][i + 1], r[1][i]); tri(r[0][i + 1], r[1][i + 1], r[1][i]); }
+    });
+    paths.forEach(function (d, i) { if (d) { el('path', { d: d, fill: TONES[i][0], opacity: TONES[i][1] }, g); } });
+    el('path', { d: edges, fill: 'none', stroke: '#eafcff', 'stroke-width': .6, 'stroke-linejoin': 'round', opacity: '.32' }, g);
+  }
+
+  /** Kumush: a fine line of frost along every hem and on the top of each layer. */
+  function frost(g) {
+    LAYERS.forEach(function (L) {
+      var xs = tips(L), p = 'M' + xs[0].toFixed(1) + ' ' + (L[1] - 2);
+      for (var i = 0; i < xs.length - 1; i++) { p += ' Q' + ((xs[i] + xs[i + 1]) / 2).toFixed(1) + ' ' + (L[1] + 10) + ' ' + xs[i + 1].toFixed(1) + ' ' + (L[1] - 2); }
+      el('path', { d: p, stroke: '#fff', 'stroke-width': 2.6, 'stroke-linecap': 'round', fill: 'none', opacity: '.85' }, g);
+    });
   }
 
   // ── archa turlari: tree styles the owner can pick (bought by card or opened with 5 friends) ──
   // 0 is the classic green, which follows the tree's level. A style sets its own colours on top of the level
-  // (the level keeps its glow and glints) and adds one small layer of its own between the branches and the lights.
+  // (the level keeps its glow, rays and glints), adds one small layer of its own between the branches and the lights,
+  // and one thing that moves: a sweep of light on silk and candy, falling snow, falling petals, a shooting star.
   var SKINS = [
     null,
-    { id: 'atlas', em: '🏺', leaf: ['#25b8b3', '#13898d', '#0a5d66'], sh: '#05383f', rim: '#c4f7f0', pat: 'skAtlas', op: '.62' },
-    { id: 'qor', em: '❄️', leaf: ['#5aa688', '#347b64', '#1d5646'], sh: '#113a2f', rim: '#ffffff', snow: true },
-    { id: 'sakura', em: '🌸', leaf: ['#ffc9e0', '#f493c0', '#d0669c'], sh: '#8d3a67', rim: '#fff4fa', dots: 'flower' },
-    { id: 'tun', em: '🌌', leaf: ['#5257c9', '#30349a', '#1a1c5e'], sh: '#0a0b2e', rim: '#c0c8ff', dots: 'star' },
-    { id: 'konfet', em: '🍬', leaf: ['#ff7486', '#e93a52', '#b31c37'], sh: '#690d1e', rim: '#ffe8ec', pat: 'skCandy', op: '.5' }
+    { id: 'atlas', em: '🏺', leaf: ['#2cc4bd', '#13898d', '#09535c'], sh: '#04333a', rim: '#c4f7f0', pat: 'skAtlas', op: '.62', sheen: '#ffe7a3' },
+    { id: 'qor', em: '❄️', leaf: ['#5aa688', '#347b64', '#1d5646'], sh: '#113a2f', rim: '#ffffff', snow: true, fall: 'snow' },
+    { id: 'sakura', em: '🌸', leaf: ['#ffd6e7', '#f59ac2', '#cd6797'], sh: '#8a3a5e', rim: '#fff4fa', dots: 'flower', fall: 'petal' },
+    { id: 'tun', em: '🌌', leaf: ['#3b74bf', '#1c3f7a', '#0b1d42'], sh: '#040d24', rim: '#bcd6ff', dots: 'star', shoot: true },
+    { id: 'konfet', em: '🍬', leaf: ['#ff7486', '#e93a52', '#b31c37'], sh: '#690d1e', rim: '#ffe8ec', pat: 'skCandy', op: '.5', sheen: '#ffffff' }
   ];
   var SKIN_DEFS =
     // atlas: the ikat diamonds of Uzbek atlas silk over teal branches
@@ -357,13 +422,62 @@
     }
   }
 
+  /** What the level and the style add around the branches: rays behind, facets/frost and the light sweep on them,
+   *  glints, gold dust and falling snow or petals in front. Parts that only make sense moving carry .xanim, and the
+   *  share picture leaves them out. */
+  function material(svg, scene, at, lvl, sk) {
+    ['.xrays', '.xmat', '.xsparkle'].forEach(function (c) { var o = scene.querySelector(c); if (o) { o.remove(); } });
+    var LV = LEVELS[lvl], S = SKINS[sk], M = S || LV;
+    if (LV.rays) {
+      var R = el('g', { class: 'xrays', transform: 'translate(' + CX + ' 250)', opacity: lvl >= 3 ? '.42' : '.3' }, scene);
+      scene.insertBefore(R, at.leaves);
+      var ri = el('g', { class: 'xrays-in' }, R);
+      [].forEach.call(svg.querySelectorAll('#rayG stop'), function (st) { st.setAttribute('stop-color', LV.rays); });
+      for (var i = 0; i < 16; i++) { var rl = i % 2 ? 200 : 265, rw = i % 2 ? 6 : 10; el('path', { d: 'M0 0 L' + rw + ' -' + rl + ' L-' + rw + ' -' + rl + ' Z', fill: 'url(#rayG)', transform: 'rotate(' + (i * 22.5 + 11) + ')' }, ri); }
+    }
+    var mat = el('g', { class: 'xmat' }, scene);
+    scene.insertBefore(mat, at.tier);
+    if (!S && LV.facets) { LAYERS.forEach(function (L) { facets(mat, L); }); }
+    if (!S && LV.frost) { frost(mat); }
+    if (M.sheen) {
+      [].forEach.call(svg.querySelectorAll('#sheenG stop'), function (st) { st.setAttribute('stop-color', M.sheen); });
+      var sw = el('g', { class: 'xanim', 'clip-path': 'url(#treeClip)' }, mat);
+      el('rect', { class: 'xsheen-bar', x: 0, y: 40, width: 70, height: 460, fill: 'url(#sheenG)', transform: 'translate(-400 0)' }, sw);
+    }
+    var sp = el('g', { class: 'xsparkle' }, scene);
+    scene.insertBefore(sp, at.balls);
+    if (LV.frost && !S) {
+      insidePoints(26, 41).forEach(function (p, i) { el('circle', { class: 'xtw2', cx: p[0].toFixed(1), cy: p[1].toFixed(1), r: i % 3 ? 1.1 : 1.7, fill: '#fff', style: 'animation-delay:' + (i * 0.31 % 2.4).toFixed(2) + 's' }, sp); });
+    }
+    if (lvl >= 2) { GLINTS.forEach(function (p, i) { glint(sp, p[0], p[1], i, 0, lvl >= 3 ? '#e9fdff' : '#fff'); }); }
+    if (LV.prism) { PRISM.forEach(function (p, i) { glint(sp, p[0], p[1], i + 3, 1.5 + (i % 3) * 0.25, p[2]); }); }
+    if (LV.motes) {
+      var mo = el('g', { class: 'xanim' }, sp);
+      insidePoints(16, 31).forEach(function (p, i) { el('circle', { class: 'xmote', cx: p[0].toFixed(1), cy: p[1].toFixed(1), r: i % 3 ? 1.3 : 2, fill: LV.motes, style: 'animation-delay:-' + (i * 0.57 % 4.5).toFixed(2) + 's' }, mo); });
+    }
+    if (S && S.fall) {
+      var fa = el('g', { class: 'xanim' }, sp), rnd = seeded(sk * 97);
+      for (var f = 0; f < (S.fall === 'snow' ? 26 : 14); f++) {
+        var x = 30 + rnd() * 300, dur = 7 + rnd() * 6, dx = (rnd() * 2 - 1) * 26;
+        var fg = el('g', { transform: 'translate(' + x.toFixed(1) + ' 0)' }, fa);
+        var st2 = '--dx:' + dx.toFixed(1) + 'px;animation-duration:' + dur.toFixed(1) + 's;animation-delay:-' + (rnd() * dur).toFixed(1) + 's';
+        if (S.fall === 'snow') { el('circle', { class: 'xfall', r: (1.4 + rnd() * 1.9).toFixed(1), fill: '#fff', opacity: '.9', style: st2 }, fg); }
+        else { el('path', { class: 'xfall xpetal', d: 'M0 -4.5 C3.4 -4.5 4.4 0 0 5 C-4.4 0 -3.4 -4.5 0 -4.5 Z', fill: f % 3 ? '#ffd3e4' : '#fff', style: st2 }, fg); }
+      }
+    }
+    if (S && S.shoot) {
+      var sh = el('g', { class: 'xanim', transform: 'translate(318 70)' }, sp);
+      el('path', { class: 'xshoot', d: 'M0 0 L56 -32', stroke: 'url(#shootG)', 'stroke-width': 2.2, 'stroke-linecap': 'round', fill: 'none' }, sh);
+    }
+  }
+
   // ── public: build a tree ──────────────────────────────────────────────────
   function create(container, opts) {
     opts = opts || {};
     var svg = el('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'xtree', preserveAspectRatio: 'xMidYMid meet' });
     defs(svg);
     var scene = el('g', { class: 'xscene' }, svg);
-    drawTree(scene);
+    var leaves = drawTree(svg, scene);
     var tiers = drawGarlands(scene);
     var decoLayer = el('g', { class: 'xdecos' }, scene);
     drawPot(scene);
@@ -511,6 +625,8 @@
       for (var i = 0; i < stops.length; i++) { stops[i].setAttribute('stop-color', L.leaf[i]); }
       [].forEach.call(svg.querySelectorAll('.xleaf-sh'), function (p) { p.setAttribute('fill', L.sh); });
       [].forEach.call(svg.querySelectorAll('.xrim'), function (p) { p.setAttribute('stroke', L.rim); p.setAttribute('opacity', n || sk ? '.6' : '.35'); });
+      [].forEach.call(svg.querySelectorAll('.xbranch'), function (p) { p.setAttribute('stroke', L.sh); });
+      [].forEach.call(svg.querySelectorAll('.xneedle'), function (p) { p.setAttribute('stroke', L.rim); p.setAttribute('opacity', n === 3 && !sk ? '.16' : n ? '.26' : '.32'); });
       svg.setAttribute('class', 'xtree lv' + n + (sk ? ' sk' + sk : ''));
       // a soft light behind the tree in the level's colour (cheaper than a filter over the whole picture)
       var au = svg.querySelector('.xaura');
@@ -520,9 +636,7 @@
         au = el('ellipse', { class: 'xaura', cx: CX, cy: 290, rx: 205, ry: 270, fill: 'url(#auraG)' }, scene); scene.insertBefore(au, scene.firstChild);
       }
       if (au) { au.style.display = n ? '' : 'none'; if (n) { [].forEach.call(svg.querySelectorAll('#auraG stop'), function (st) { st.setAttribute('stop-color', AURA[n]); }); } }
-      var gl = svg.querySelector('.xglints');
-      if (n >= 2 && !gl) { gl = el('g', { class: 'xglints' }, scene); scene.insertBefore(gl, decoLayer); GLINTS.forEach(function (p, i) { glint(gl, p[0], p[1], i); }); }
-      if (gl) { gl.style.display = n >= 2 ? '' : 'none'; }
+      material(svg, scene, { leaves: leaves, tier: tiers[0][0].parentNode, balls: ballLayer }, n, sk);
     }
     /** Pinch, drag, double-tap and wheel zoom on the whole tree (viewBox, so names stay sharp). */
     api.zoom = (function () {

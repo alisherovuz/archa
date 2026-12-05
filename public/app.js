@@ -955,7 +955,7 @@
     var ig = story === 'ig'; friend = friend && d.you;
     var Wc = 1080, Hc = story ? 1920 : 1350, F = 'Nunito, system-ui, sans-serif';
     var svg = tree.svg.cloneNode(true);
-    svg.querySelectorAll('.xfx, .xname, .xball-ring').forEach(function (n) { n.remove(); });
+    svg.querySelectorAll('.xfx, .xname, .xball-ring, .xanim, .xrays').forEach(function (n) { n.remove(); }); // .xanim: only makes sense moving
     svg.setAttribute('viewBox', '0 0 ' + ArchaTree.W + ' ' + ArchaTree.H);
     var L = ig ? { pill: 300, title: 425, sub: 497, top: 540, th: 800, stat: 1398, cta: 0, link: 1476, foot: 1578 }
           : story ? { pill: 150, title: 290, sub: 370, top: 430, th: 1080, stat: 1610, cta: 1700, foot: 1872 }
