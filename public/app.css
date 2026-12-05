@@ -474,7 +474,20 @@ a.btn { text-decoration: none; text-align: center; box-sizing: border-box; }
 .lv3 .xglint { fill: #e9fdff; }
 .xaura { animation: xaura 3.2s ease-in-out infinite; }
 @keyframes xaura { 0%, 100% { opacity: .75; } 50% { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .xglint, .xaura { animation: none; } .xglint { opacity: .8; } }
+/* tree levels and styles in motion (public/tree.js material): only transform and opacity, a few dozen shapes */
+.xsheen-bar { transform-box: view-box; animation: xsheen 6s cubic-bezier(.45,0,.25,1) infinite; }
+@keyframes xsheen { 0% { transform: translate(-130px, 0) skewX(-22deg); } 32%, 100% { transform: translate(470px, 0) skewX(-22deg); } }
+.xrays-in { transform-box: view-box; animation: spin 70s linear infinite; }
+.xrays { animation: xaura 4s ease-in-out infinite; }
+.xmote { transform-box: fill-box; opacity: 0; animation: xmote 4.5s ease-out infinite; }
+@keyframes xmote { 0% { opacity: 0; transform: translateY(6px); } 25% { opacity: .95; } 100% { opacity: 0; transform: translateY(-44px); } }
+.xfall { transform-box: fill-box; transform-origin: center; animation: xfall 9s linear infinite; }
+@keyframes xfall { 0% { transform: translate(0, -24px); opacity: 0; } 8% { opacity: .95; } 88% { opacity: .9; } 100% { transform: translate(var(--dx, 10px), 540px); opacity: 0; } }
+.xpetal { animation-name: xpetal; }
+@keyframes xpetal { 0% { transform: translate(0, -24px) rotate(0deg); opacity: 0; } 8% { opacity: .95; } 50% { transform: translate(calc(var(--dx, 10px) * -1), 260px) rotate(200deg); } 88% { opacity: .9; } 100% { transform: translate(var(--dx, 10px), 540px) rotate(400deg); opacity: 0; } }
+.xshoot { opacity: 0; animation: xshoot 8s ease-in infinite; }
+@keyframes xshoot { 0%, 78% { opacity: 0; transform: translate(0, 0); } 81% { opacity: 1; } 92%, 100% { opacity: 0; transform: translate(-190px, 108px); } }
+@media (prefers-reduced-motion: reduce) { .xglint, .xaura, .xrays, .xrays-in { animation: none; } .xglint { opacity: .8; } .xanim { display: none; } }
 .lvcard { display: block; width: 100%; text-align: left; margin: 14px 0 6px; padding: 14px 16px 12px; border-radius: 18px; border: 2px solid #ecdcbc; background: #fff; box-shadow: 0 4px 0 #ecdcbc; color: var(--ink); font: inherit; cursor: pointer; }
 .lvcard:active { transform: translateY(2px); box-shadow: 0 2px 0 #ecdcbc; }
 .lvtop { display: flex; align-items: center; justify-content: space-between; font-weight: 900; font-size: 17px; }
