@@ -30,16 +30,33 @@
           return j;
         });
       }, function (netErr) { var e = new Error('network'); e.status = 0; e.network = true; throw e; })
-        .then(function (j) { if (timer) { clearTimeout(timer); } return j; }, function (e) {
+        .then(function (j) { if (timer) { clearTimeout(timer); } phApi(method, url, body, true); return j; }, function (e) {
           if (timer) { clearTimeout(timer); }
           if (e && e.name === 'AbortError') { e = new Error('network'); e.status = 0; e.network = true; }
           var again = (e.status === 503 || e.status === 502 || e.status === 504 || e.network || (e.status === 500 && method === 'GET')) && n < waits.length;
-          if (!again) { throw e; }
+          if (!again) { phApi(method, url, body, false, e.status); throw e; }
           if (!noted && typeof toast === 'function' && window.I18N) { noted = true; toast(I18N.t('reconnect')); }
           return new Promise(function (res) { setTimeout(res, waits[n]); }).then(function () { return attempt(n + 1); });
         });
     }
     return attempt(0);
+  }
+  // analytics for a small slice of users (public/ph.js): screens, what people do, and what fails
+  var PH = window.ArchaPH || null;
+  function phView(name, step) { if (PH) { PH.view(name); if (step) { PH.capture(name + '_step', step); } } }
+  var PH_ACT = { 'trees': 'tree_created', 'trees/start': 'quiz_start', 'trees/answer': 'quiz_answer', 'trees/reveal': 'reveal', 'trees/retry': 'retake',
+    'pay/receipt': 'receipt_sent', 'letters': 'letter_sent', 'share': 'share', 'image': 'picture_made', 'skin': 'style_set', 'region': 'region_set',
+    'channels/post': 'channel_post', 'channels/intent': 'channel_intent', 'notify-ok': 'notify_ok', 'lang': 'lang_set', 'wrap/notify': 'wrap_notify' };
+  function phPath(url) { return String(url).split('?')[0].replace(/^\/api\//, '').replace(/^trees\/[A-Za-z0-9]{4,12}(\/|$)/, 'trees$1').replace(/\/$/, '').replace(/\/[A-Za-z0-9_-]{6,}$/, '/:id'); }
+  function phApi(method, url, body, ok, status) {
+    if (!PH || !PH.isOn()) { return; }
+    var path = phPath(url);
+    if (!ok) { return PH.capture('api_error', { path: path, method: method, status: status || 0 }); }
+    if (method === 'GET' || path === 'me' || path === 'web/login-poll') { return; }
+    if (path === 'event') { return body && PH.capture(body.type, body.data); } // the app's own counters, mirrored
+    var name = PH_ACT[path] || ('act_' + path.replace(/[^a-z0-9]+/gi, '_'));
+    PH.capture(name, path === 'trees/answer' && body ? { i: body.i } : null);
+    if (name === 'tree_created') { PH.set({ has_tree: true }); }
   }
   var chFrom = null; // { code, cid }: opened from a tree posted in a channel
   var api = window.ARCHA_DEMO ? window.ArchaMock : {
@@ -133,6 +150,7 @@
   /** First open: one question, three big buttons, then on to where they were going. */
   function langPicker(next) {
     current = function () { langPicker(next); }; back(null);
+    phView('lang');
     var p = frame('home', { hero: "Tilni tanlang<br><b>Язык · Language</b>" });
     tree.lightAll(140); setTimeout(function () { tree.star(true); }, 1500);
     p.innerHTML = '<div style="height:6px"></div>' + langButtons();
@@ -173,6 +191,7 @@
   // ── home ──────────────────────────────────────────────────────────────────
   function home() {
     current = home; back(null);
+    phView('home');
     var p = frame('home', { hero: t('home.title') });
     tree.lightAll(140); setTimeout(function () { tree.star(true); }, 1500);
     var webHome = !tg && me.user && (me.user.id <= 0 || me.user.anon);
@@ -274,6 +293,7 @@
     if (!tg && !createName.igok) { return igGate(function () { createName.igok = true; createName(); }); }
     if (me && me.joinGate && !createName.ok) { return joinGate(function () { createName.ok = true; createName(); }); }
     current = createName; back(home);
+    phView('create_name');
     var p = frame('quiz');
     p.innerHTML = '<label class="lbl" for="nm">' + t('name.label') + '</label>' +
       '<input class="input" id="nm" maxlength="24" autocomplete="off" enterkeyhint="next" value="' + esc((draft && draft.name) || me.user.name) + '">' +
@@ -294,6 +314,7 @@
 
   function createAsk(i) {
     current = function () { createAsk(i); }; back(home);
+    phView('create_quiz', { i: i });
     var p = frame('quiz');
     for (var k = 0; k < i; k++) { tree.decorate(k, false); tree.light(k + 1, true); }
     var id = draft.ids[i], q = qText(id, draft.name);
@@ -331,6 +352,7 @@
 
   function createFinish() {
     current = null; back(null);
+    phView('create_done');
     var p = frame('full');
     tree.decorateAll();
     p.innerHTML = '<h2>' + t('create.done') + '</h2><p class="sub">' + t('create.done2') + '</p>';
@@ -371,6 +393,7 @@
 
   function notFound() {
     current = notFound; back(null);
+    phView('not_found');
     var p = frame('home', { hero: '🤷' });
     p.innerHTML = '<p class="sub">' + t('notfound') + '</p><button class="btn" id="go">' + (me.tree ? t('cta.mine') : t('cta.make')) + '</button>';
     $('#go').onclick = function () { if (me.tree) { ownerView(me.tree); } else { createName(); } };
@@ -497,6 +520,7 @@
     var prev = typeof from === 'function' ? from : function () { if (me.tree) { ownerView(me.tree); } else { home(); } };
     current = function () { regionsView(prev); }; back(function () { RG.open = false; prev(); });
     api.event('region_open');
+    phView('regions');
     var p = frame('full', { title: '🏆 ' + t('rg.title') });
     tree.lightAll(60); setTimeout(function () { tree.star(true); }, 900);
     zoomControls();
@@ -641,6 +665,7 @@
     var load = data ? Promise.resolve(data) : api.tree(code);
     return load.then(function (d) {
       current = function () { ownerView(code, d); };
+      phView('owner');
       var p = frame('full', { title: esc(t('owner.title', { n: d.tree.ownerName })) + lvBadge(d), crown: d.tree.crown });
       fullTree(d);
       var v2 = !!(tg && Pay && Mo);
@@ -697,6 +722,7 @@
   function editAnswers(d) {
     current = function () { editAnswers(d); }; back(function () { ownerView(d.tree.code); });
     var picked = d.tree.mine.slice();
+    phView('edit_answers');
     var p = frame('quiz');
     tree.lightAll(0); tree.star(true); tree.decorateAll();
     p.innerHTML = '<h2>' + t('edit.title') + '</h2><p class="sub">' + t('edit.note') + '</p>' +
@@ -1318,6 +1344,7 @@
   function friendInvite(d) {
     viewCode = d.tree.code;
     current = function () { friendInvite(d); }; back(null);
+    phView('friend_invite');
     var p = frame('full', { title: esc(t('owner.title', { n: d.tree.ownerName })), crown: d.tree.crown });
     fullTree(d, { stagger: 80 });
     var top = d.board[0];
@@ -1348,6 +1375,7 @@
   /** The friend's quiz: one tree for all 10 questions, their own bauble climbs a string per right answer. */
   function friendQuiz(d, qs, progress, score) {
     back(null);
+    phView('friend_quiz');
     var p = frame('quiz'), marks = [], climb = score || 0;
     tree.level(levelOf(d.board.length)); tree.skin(d.tree.skin || 0);
     tree.placeFriends(d.board, { dim: true });
@@ -1389,6 +1417,7 @@
     viewCode = d.tree.code;
     current = function () { friendResult(d, false); }; back(null);
     var you = d.you, n = esc(d.tree.ownerName);
+    phView('friend_result');
     var p = frame('full', { title: esc(t('owner.title', { n: d.tree.ownerName })) + lvBadge(d), crown: d.tree.crown });
     var mine = d.board.filter(function (r) { return r.you; })[0];
     var placed = fullTree(d, { skip: animate === true && mine ? mine.id : null });
@@ -1594,6 +1623,7 @@
     var prev = typeof from === 'function' ? from : function () { if (me.tree) { ownerView(me.tree); } else { home(); } };
     current = function () { topView(d, prev); }; back(prev);
     api.event('top_open');
+    phView('top');
     var p = frame('full', { title: '🏆 ' + t('top.title') });
     tree.lightAll(60); setTimeout(function () { tree.star(true); }, 900);
     zoomControls();
@@ -1939,7 +1969,10 @@
     }
     if (!tg) { loginWatch(); }
     function start(m) {
-      me = m; payOpen();
+      me = m;
+      // only people in the analytics slice get m.ph from the server; no names go along
+      if (PH && m.ph) { PH.init(m.ph, { lang: m.user.lang, web: !!m.user.web, has_tree: !!m.tree, region: m.user.region || null, platform: tg ? tg.platform : 'web', tg_version: tg ? tg.version : null }); }
+      payOpen();
       m2Start(m.m2);
       if (fromGame) { fromGame = false; api.event('qb_tree'); }
       // opened from the morning message: counted, so the report can say how many came back with it

@@ -296,6 +296,7 @@ const Letters = require('./letters').create({ q, tg, sendUser: (b) => sendUser(b
 const Shop = require('../public/catalog.js');
 // 🏆 the trees with the most friends
 const Top = require('./top').create({ q });
+const PH = require('./ph').create({ q, secret: process.env.BOT_TOKEN }); // the analytics slice (public/ph.js)
 const Pay = require('./pay').create({ q, tg, adminIds: ADMIN_IDS, appUrl: APP_URL, inviteLink: (id) => inviteLink(id), friends: (id) => cardFriends(id), log: (u, type, tree, data) => log(u, type, tree, data) });
 // one message to every group and channel the bot is in (src/groupmsg.js), sent by an admin with /groupmsg
 const GroupMsg = require('./groupmsg').create({ q, tg, stat: (type, n) => bump(type, n), deepLink: (p) => deepLink(p),
@@ -656,7 +657,7 @@ route('POST', '/api/me', async (req) => {
   const open = start && start !== 'qorbobo' ? await treeView(me, start).catch(() => null) : null; // 'qorbobo' is the game's link into the app, not a tree
   return { __cookie: me.web ? `archa_in=1; Path=/; Max-Age=${365 * 86400}; Secure; SameSite=Lax` : undefined,
     user: { id: me.id, name: me.name, lang: u.lang, langSet: u.lang_set, canNotify: u.can_notify, web: !!me.web, region: u.region || null }, tree: t ? t.code : null, bot: BOT_USERNAME, qb: QB.isOpen(me.id), link: me.web ? SHARE_URL : deepLink(), open, joinGate: gateOn() && !me.web,
-    m2: M2.forMe(me.id, u && u.created_at) };
+    m2: M2.forMe(me.id, u && u.created_at), ph: PH.forUser(me.id) || undefined };
 });
 
 route('POST', '/api/lang', async (req) => {
@@ -2652,6 +2653,7 @@ migrate().then(() => q("SELECT value FROM settings WHERE key='storage_chat'")).t
   Pay.start().catch((e) => console.warn('[pay]', e.message));
   Letters.start().catch((e) => console.warn('[letters]', e.message));
   setTimeout(() => Top.start(), Number(process.env.TOP_DELAY_MS) || 90000); // after the start-up rush
+  PH.start();
   setInterval(() => backfillShortCodes().catch((e) => console.warn('[codes]', e.message)), 15 * 60000);
   setInterval(() => {
     if (nudgeBusy) { return; } // the last sweep is still sending

@@ -312,6 +312,7 @@
   root.I18N = {
     set: function (l) { lang = S[l] ? l : 'uz'; document.documentElement.lang = lang; },
     get: function () { return lang; },
+    strings: function () { return S; }, // every language's texts: replays show only these (public/ph.js)
     t: function (k, v) {
       var s = (S[lang] && S[lang][k]) || S.uz[k] || k;
       if (v) { for (var x in v) { s = s.split('{' + x + '}').join(v[x]); } }
