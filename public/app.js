@@ -1053,6 +1053,8 @@
   // ── tabriknoma: a New Year greeting card for someone ───────────────────────
   // 6 designs (3 free, 3 open once 3 friends played your tree), a name, a wish, a font → a 1080×1920 picture.
   var CARD_DESIGNS = ArchaCard.DESIGNS;
+  /** Names of tree styles (by number) and card designs (by id) in the app's language (public/catalog.js). */
+  function shopName(kind, k) { var N = ArchaShop.NAMES[I18N.get()] || ArchaShop.NAMES.uz; return kind === 'tree' ? N.tree[k] || N.tree[0] : N.card[k] || k; }
   var CARD_FONTS = [
     { id: 'nunito', css: function (s) { return '900 ' + s + 'px Nunito, system-ui, sans-serif'; }, body: function (s) { return '700 ' + s + 'px Nunito, system-ui, sans-serif'; } },
     { id: 'classic', css: function (s) { return '800 ' + s + 'px "Playfair Display", Georgia, serif'; }, body: function (s) { return 'italic 400 ' + s + 'px Georgia, "Playfair Display", serif'; } },
@@ -1102,7 +1104,7 @@
       $('#cmd', v).innerHTML = CARD_DESIGNS.map(function (d) {
         var locked = !d.free; // premium designs live in the Telegram bot (5 invites there)
         return '<button class="cm-dz' + (st.design === d.id ? ' on' : '') + (locked ? ' locked' : '') + '" data-d="' + d.id + '"><canvas width="108" height="192"></canvas>' +
-          (locked ? '<i>🔒</i>' : d.free ? '' : '<i class="pr">★</i>') + '<span>' + t('card.d.' + d.id) + '</span></button>';
+          (locked ? '<i>🔒</i>' : d.free ? '' : '<i class="pr">★</i>') + '<span>' + esc(shopName('card', d.id)) + '</span></button>';
       }).join('');
       [].forEach.call(v.querySelectorAll('.cm-dz'), function (b) {
         var id = b.getAttribute('data-d');
@@ -1582,10 +1584,12 @@
       }).join('');
     }).catch(function () {});
   }
+  /** Six of the styles on the card: the owner's own, then the showiest (palace, aurora, fire...). */
+  function miniSkins(cur) { var show = [0, 11, 10, 9, 3, 1]; if (show.indexOf(cur) < 0) { show[5] = cur; } return show; }
   function skinMini(d) {
     var cur = d.tree.skin || 0;
-    return '<button class="cd" id="skcard"><h4><span>' + t('cd.style') + '</span><span>🎨</span></h4><div class="big" id="skbig">' + t('skin.n' + cur) + '</div><div class="swrow">' +
-      [0, 1, 2, 3, 4, 5].map(function (i) { return '<span data-sk="' + i + '" class="' + (i === cur ? 'on' : '') + '">' + Pay.swatch(i) + '</span>'; }).join('') + '</div></button>';
+    return '<button class="cd" id="skcard"><h4><span>' + t('cd.style') + '</span><span>🎨</span></h4><div class="big" id="skbig">' + esc(shopName('tree', cur)) + '</div><div class="swrow">' +
+      miniSkins(cur).map(function (i) { return '<span data-sk="' + i + '" class="' + (i === cur ? 'on' : '') + '">' + Pay.swatch(i) + '</span>'; }).join('') + '</div></button>';
   }
   function ownerV2Bind(p, d, code) {
     var stage = $('#stage');
@@ -1595,7 +1599,7 @@
     function styles() {
       S.tap(); haptic();
       Pay.styleSheet(d, function (n) {
-        $('#skbig') && ($('#skbig').textContent = t('skin.n' + n));
+        $('#skbig') && ($('#skbig').textContent = shopName('tree', n));
         [].forEach.call(p.querySelectorAll('#skcard .swrow span'), function (x) { x.classList.toggle('on', Number(x.getAttribute('data-sk')) === n); });
       });
     }
@@ -1853,7 +1857,7 @@
       report('promise: ' + (r.message || String(r)), { stack: r.stack ? String(r.stack).slice(0, 300) : undefined });
     });
     function boot2() { return api.me(startRaw).then(start); }
-    // ?pay=card|tree|pro: the checkout (from the bot's buttons), ?pay=skin: the owner's tree styles
+    // ?pay=card|tree|pro|tree:olov|card:salyut: the checkout (from the bot's buttons), ?pay=skin: the owner's tree styles
     var payParam = new URLSearchParams(location.search).get('pay');
     // ?go=regions · ?go=chan: from the broadcast's buttons, straight into the regions' race or "post my tree to a channel"
     var goParam = new URLSearchParams(location.search).get('go');
@@ -1865,7 +1869,7 @@
       }
       if ((new URLSearchParams(location.search).get('letters') || nlParam === 'nlbox') && Mo && tg) { setTimeout(function () { Mo.letterBox(); }, 900); }
       if (nlParam && nlParam !== 'nlbox' && Mo && tg) { var nlTo = nlParam.slice(2); setTimeout(function () { Mo.writeTo(nlTo); }, 900); }
-      if (!Pay || !tg || !/^(card|tree|pro|skin)$/.test(payParam || '')) { return; }
+      if (!Pay || !tg || !/^(card|tree|pro|skin|(tree|card):[a-z]+)$/.test(payParam || '')) { return; }
       var what = payParam; payParam = null;
       setTimeout(function () {
         if (what !== 'skin') { return Pay.open(what); }

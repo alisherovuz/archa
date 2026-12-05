@@ -407,13 +407,23 @@
     { id: 'qor', em: '❄️', leaf: ['#5aa688', '#347b64', '#1d5646'], sh: '#113a2f', rim: '#ffffff', snow: true, fall: 'snow' },
     { id: 'sakura', em: '🌸', leaf: ['#ffd6e7', '#f59ac2', '#cd6797'], sh: '#8a3a5e', rim: '#fff4fa', dots: 'flower', fall: 'petal' },
     { id: 'tun', em: '🌌', leaf: ['#3b74bf', '#1c3f7a', '#0b1d42'], sh: '#040d24', rim: '#bcd6ff', dots: 'star', shoot: true },
-    { id: 'konfet', em: '🍬', leaf: ['#ff7486', '#e93a52', '#b31c37'], sh: '#690d1e', rim: '#ffe8ec', pat: 'skCandy', op: '.5', sheen: '#ffffff' }
+    { id: 'konfet', em: '🍬', leaf: ['#ff7486', '#e93a52', '#b31c37'], sh: '#690d1e', rim: '#ffe8ec', pat: 'skCandy', op: '.5', sheen: '#ffffff' },
+    // 5 Dec: six more (public/catalog.js has their tiers and prices)
+    { id: 'paxta', em: '☁️', leaf: ['#a6d6b3', '#62a57c', '#3a7455'], sh: '#1d4733', rim: '#ffffff', dots: 'cotton' },
+    { id: 'shokolad', em: '🍫', leaf: ['#ad6f42', '#7c4726', '#4c2813'], sh: '#271307', rim: '#ffe6cc', icing: true, dots: 'sprinkle' },
+    { id: 'anor', em: '🍎', leaf: ['#e8505f', '#ae2036', '#68101f'], sh: '#360510', rim: '#ffd6dc', dots: 'seeds', sheen: '#ffe0b0' },
+    { id: 'olov', em: '🔥', leaf: ['#ffc45c', '#f2632b', '#9c1f18'], sh: '#420b06', rim: '#ffe9b0', motes: '#ffb347', sheen: '#fff3c8' },
+    { id: 'shimol', em: '🌌', leaf: ['#33a59b', '#145a62', '#072b36'], sh: '#02161c', rim: '#b8fff0', dots: 'star', aurora: true },
+    { id: 'saroy', em: '👑', leaf: ['#4a4a55', '#202028', '#0a0a0e'], sh: '#000000', rim: '#f6dc8a', pat: 'skSaroy', op: '.9', sheen: '#ffe7a3', motes: '#ffd36b' }
   ];
   var SKIN_DEFS =
     // atlas: the ikat diamonds of Uzbek atlas silk over teal branches
     '<pattern id="skAtlas" width="26" height="34" patternUnits="userSpaceOnUse"><path d="M13 0 L23 17 L13 34 L3 17 Z" fill="#e0313b"/><path d="M13 6 L19 17 L13 28 L7 17 Z" fill="#ffc93c"/><path d="M13 12 L16 17 L13 22 L10 17 Z" fill="#fff6e5"/><path d="M0 0 L3 5 L0 10 Z M26 24 L23 29 L26 34 Z" fill="#fff6e5" opacity=".7"/></pattern>' +
     // konfet: candy-cane stripes
-    '<pattern id="skCandy" width="20" height="20" patternUnits="userSpaceOnUse" patternTransform="rotate(38)"><rect width="8" height="20" fill="#fff"/></pattern>';
+    '<pattern id="skCandy" width="20" height="20" patternUnits="userSpaceOnUse" patternTransform="rotate(38)"><rect width="8" height="20" fill="#fff"/></pattern>' +
+    // saroy: a gold lattice with small four-petal flowers, like palace woodwork, over near-black branches
+    '<pattern id="skSaroy" width="28" height="28" patternUnits="userSpaceOnUse"><path d="M14 0 L28 14 L14 28 L0 14 Z" fill="none" stroke="#d9b45a" stroke-width="1.1"/><path d="M14 9 Q16.5 14 14 19 Q11.5 14 14 9 Z M9 14 Q14 11.5 19 14 Q14 16.5 9 14 Z" fill="#f2d27e"/><circle cx="14" cy="14" r="1.6" fill="#fff3c4"/></pattern>' +
+    '<linearGradient id="aurG" x1="0" x2="1"><stop offset="0" stop-color="#5cffc4" stop-opacity="0"/><stop offset=".5" stop-color="#5cffc4" stop-opacity=".7"/><stop offset="1" stop-color="#6fd8ff" stop-opacity="0"/></linearGradient>';
   function seeded(n) { return function () { n = (n * 16807) % 2147483647; return (n - 1) / 2147483646; }; }
   /** Points inside the tree's outline (the same ones every time, so a tree looks the same on every phone). */
   function insidePoints(k, seed) {
@@ -439,6 +449,37 @@
         var f = el('g', { transform: 'translate(' + p[0].toFixed(1) + ' ' + p[1].toFixed(1) + ') rotate(' + (i * 37 % 72) + ')' }, g);
         for (var k = 0; k < 5; k++) { var a = k * Math.PI * 2 / 5; el('circle', { cx: (Math.cos(a) * 3).toFixed(2), cy: (Math.sin(a) * 3).toFixed(2), r: 2.4, fill: i % 3 ? '#fff' : '#ffe1ee' }, f); }
         el('circle', { r: 1.3, fill: '#ffc93c' }, f);
+      });
+    }
+    if (S.dots === 'cotton') {
+      // cotton bolls: three soft white puffs on a brown star
+      insidePoints(20, 61).forEach(function (p, i) {
+        var c = el('g', { transform: 'translate(' + p[0].toFixed(1) + ' ' + p[1].toFixed(1) + ') rotate(' + (i * 41 % 60 - 30) + ')' }, g);
+        el('path', { d: 'M0 5 L-4 2 L-3 7 Z M0 5 L4 2 L3 7 Z', fill: '#7a4a24' }, c);
+        el('circle', { cx: -4, cy: 0, r: 4.4, fill: '#fff' }, c); el('circle', { cx: 4, cy: 0, r: 4.4, fill: '#fff' }, c); el('circle', { cx: 0, cy: -4.2, r: 4.8, fill: '#ffffff' }, c);
+        el('circle', { cx: -1.2, cy: -4.4, r: 1.3, fill: '#eef4f0' }, c);
+      });
+    }
+    if (S.icing) {
+      // white icing along every hem with drips at the tips, and a line on top of each layer
+      LAYERS.forEach(function (L) {
+        var xs = tips(L), p = 'M' + xs[0].toFixed(1) + ' ' + (L[1] - 3), dr = '';
+        for (var i = 0; i < xs.length - 1; i++) { p += ' Q' + ((xs[i] + xs[i + 1]) / 2).toFixed(1) + ' ' + (L[1] + 9) + ' ' + xs[i + 1].toFixed(1) + ' ' + (L[1] - 3); }
+        xs.forEach(function (x, i) { if (i % 2) { dr += 'M' + x.toFixed(1) + ' ' + (L[1] - 2) + ' l0 ' + (6 + (i * 7) % 7); } });
+        el('path', { d: p, stroke: '#fffaf2', 'stroke-width': 4.5, 'stroke-linecap': 'round', fill: 'none' }, g);
+        el('path', { d: dr, stroke: '#fffaf2', 'stroke-width': 3.6, 'stroke-linecap': 'round', fill: 'none' }, g);
+      });
+    }
+    if (S.dots === 'sprinkle') {
+      var SPR = ['#ff5a5a', '#ffd23f', '#4dd4ac', '#ffffff', '#4db3ff'];
+      insidePoints(46, 67).forEach(function (p, i) { el('rect', { x: (p[0] - 2.4).toFixed(1), y: (p[1] - .9).toFixed(1), width: 4.8, height: 1.8, rx: .9, fill: SPR[i % SPR.length], transform: 'rotate(' + (i * 53 % 180) + ' ' + p[0].toFixed(1) + ' ' + p[1].toFixed(1) + ')' }, g); });
+    }
+    if (S.dots === 'seeds') {
+      // pomegranate seeds: little ruby clusters with a gold leaf
+      insidePoints(18, 71).forEach(function (p, i) {
+        var c = el('g', { transform: 'translate(' + p[0].toFixed(1) + ' ' + p[1].toFixed(1) + ')' }, g);
+        [[0, 0], [3.4, 1.2], [-3.4, 1.2], [1.7, -2.8], [-1.7, -2.8], [0, 3.6]].forEach(function (q) { el('circle', { cx: q[0] * 1.2, cy: q[1] * 1.2, r: 2.4, fill: '#ff5a73', stroke: '#fff0f2', 'stroke-width': .6 }, c); el('circle', { cx: q[0] * 1.2 - .7, cy: q[1] * 1.2 - .7, r: .7, fill: '#fff', opacity: '.85' }, c); });
+        if (i % 2) { el('path', { d: 'M3 -4 Q8 -8 9 -3 Q6 -2 3 -4 Z', fill: '#f2c14e' }, c); }
       });
     }
     if (S.dots === 'star') {
@@ -482,9 +523,18 @@
       // glitter: tiny points of light all over the stones
       insidePoints(40, 53).forEach(function (p, i) { el('circle', { class: 'xtw2', cx: p[0].toFixed(1), cy: p[1].toFixed(1), r: i % 4 ? 1 : 1.8, fill: '#fff', style: 'animation-delay:' + (i * 0.23 % 2.4).toFixed(2) + 's' }, sp); });
     }
-    if (LV.motes) {
+    var motes = (S && S.motes) || LV.motes;
+    if (motes) {
       var mo = el('g', { class: 'xanim' }, sp);
-      insidePoints(16, 31).forEach(function (p, i) { el('circle', { class: 'xmote', cx: p[0].toFixed(1), cy: p[1].toFixed(1), r: i % 3 ? 1.3 : 2, fill: LV.motes, style: 'animation-delay:-' + (i * 0.57 % 4.5).toFixed(2) + 's' }, mo); });
+      insidePoints(S && S.id === 'olov' ? 26 : 16, 31).forEach(function (p, i) { el('circle', { class: 'xmote', cx: p[0].toFixed(1), cy: p[1].toFixed(1), r: i % 3 ? 1.3 : 2, fill: motes, style: 'animation-delay:-' + (i * 0.57 % 4.5).toFixed(2) + 's' }, mo); });
+    }
+    if (S && S.aurora) {
+      // northern lights drifting across the branches: three soft green and cyan ribbons, clipped to the tree
+      var au = el('g', { 'clip-path': 'url(#treeClip)' }, mat);
+      [[150, 0], [270, 1], [390, 2]].forEach(function (a) {
+        var y = a[0], d = 'M-120 ' + (y + 30) + ' C0 ' + (y - 40) + ' 120 ' + (y + 60) + ' 240 ' + y + ' S420 ' + (y - 30) + ' 520 ' + (y + 20) + ' L520 ' + (y + 70) + ' C400 ' + (y + 40) + ' 260 ' + (y + 100) + ' 120 ' + (y + 60) + ' S-60 ' + (y + 80) + ' -120 ' + (y + 70) + ' Z';
+        el('path', { class: 'xaurora', d: d, fill: 'url(#aurG)', style: 'animation-delay:-' + (a[1] * 2.7) + 's' }, au);
+      });
     }
     if (S && S.fall) {
       var fa = el('g', { class: 'xanim' }, sp), rnd = seeded(sk * 97);

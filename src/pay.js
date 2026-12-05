@@ -2,24 +2,21 @@
 // screenshot in the app, and the admin taps ✅ or ❌ under it in the bot. Nothing is charged by us and no card details
 // of the payer ever reach us: only the picture they choose to send.
 //
-// What can be bought: premium greeting-card designs ("card"), the tree styles ("tree"), or both together ("pro").
-// Each has a free way too: invite friends (the same invite link as the greeting cards). The card number, the name on it
-// and the prices live in the settings table and are set from the bot with /pay, so nothing here needs a deploy.
+// What can be bought (public/catalog.js): one tree style ("tree:olov") or one premium card design ("card:salyut") at its
+// tier's price, or a bundle: all tree styles ("tree"), all card designs ("card"), everything ("pro"). Bundles always
+// cover what is added later. Inviting 5 friends opens tier 1 for free (the same invite link as the greeting cards).
+// The card number, the name on it and the prices live in the settings table and are set from the bot with /pay, so
+// nothing here needs a deploy.
 'use strict';
 const crypto = require('crypto');
+const Shop = require('../public/catalog.js');
 
-const ITEMS = ['card', 'tree', 'pro'];
-const DEFAULT_PRICES = { card: 5000, tree: 5000, pro: 7000 };
-const FRIENDS = { card: 5, tree: 5 };     // friends who opened your invite link: the free way (cards: Art.UNLOCK)
-const SKINS = 6;                          // 0 = the classic green (follows the tree's level), 1-5 = styles
+const DEFAULT_PRICES = Shop.PRICES;
+const FRIENDS = { card: Shop.FRIENDS, tree: Shop.FRIENDS }; // friends who opened your invite link: tier 1 opens free
+const SKINS = Shop.TREES.length;          // 0 = the classic green (follows the tree's level), then the styles
 const MAX_IMG = 1.6e6;                    // bytes of the receipt picture
 const PER_HOUR = 6;                       // receipts one person can send in an hour
 
-const NAMES = {
-  uz: { card: 'Premium tabriknomalar', tree: 'Archa turlari', pro: 'Hammasi birga' },
-  ru: { card: 'Премиум-открытки', tree: 'Виды ёлок', pro: 'Всё вместе' },
-  en: { card: 'Premium cards', tree: 'Tree styles', pro: 'Everything' }
-};
 const TX = {
   uz: { got: '🧾 Chek keldi, rahmat! Tekshirib, shu yerda xabar beramiz. Odatda 1 soat ichida.',
     ok: (n) => `✅ To'lov tasdiqlandi, rahmat! 🎉\n<b>${n}</b> ochildi.`,
@@ -35,7 +32,7 @@ const TX = {
     cardBtn: '🎁 Make a greeting card', treeBtn: '🎄 Pick a tree style', again: '🧾 Send the receipt again' }
 };
 const tx = (l) => TX[l] || TX.uz;
-const nameOf = (item, l) => (NAMES[l] || NAMES.uz)[item] || item;
+const nameOf = (item, l) => Shop.name(item, l);
 const som = (n) => Number(n).toLocaleString('en-US').replace(/,/g, ' ') + " so'm";
 const escH = (s) => String(s == null ? '' : s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 
@@ -57,6 +54,9 @@ function create({ q, tg, adminIds = new Set(), appUrl = '', inviteLink = () => '
   async function load() {
     const r = (await q("SELECT value FROM settings WHERE key='pay'")).rows[0];
     if (r) { try { const v = JSON.parse(r.value); cfg = Object.assign(cfg, v, { prices: Object.assign({}, DEFAULT_PRICES, v.prices || {}) }); } catch (e) { /* keep defaults */ } }
+    // 5 Dec: from three cheap bundles to one price per style and design. The bundles now cover 11 styles and 9 designs,
+    // so their old prices (7 000-10 000) would undercut every single item: start from the new list once.
+    if (!cfg.shop2) { cfg.prices = Object.assign({}, DEFAULT_PRICES); cfg.shop2 = true; if (r) { await save(); console.log('[pay] prices moved to the per-item list'); } }
     await readSkins();
   }
   async function save() {
@@ -87,23 +87,28 @@ function create({ q, tg, adminIds = new Set(), appUrl = '', inviteLink = () => '
                        UNION ALL SELECT 'card' FROM card_premium WHERE user_id=$1`, [userId]);
     return new Set(r.rows.map((x) => x.item));
   }
-  /** Bought, or opened free with enough friends. */
+  /** A bundle: bought. One style or design ('tree:olov', 'card:gold'): bought, in a bundle bought, or tier 1 with 5 friends. */
   async function has(userId, item, known) {
-    const p = known || await paid(userId);
-    if (p.has(item) || p.has('pro')) { return true; }
-    return FRIENDS[item] ? (await friends(userId)) >= FRIENDS[item] : false;
+    const p = known || await paid(userId), it = Shop.parse(item);
+    if (!it || p.has('pro') || p.has(item)) { return !!it; }
+    if (it.kind === 'bundle') { return false; }
+    if (p.has(it.kind)) { return true; }
+    return it.tier <= Shop.FREE_TIER && (await friends(userId)) >= Shop.FRIENDS;
   }
+  const priceOf = (item) => Shop.price(item, cfg.prices);
 
   /** Everything the checkout needs, for one person. */
   async function state(userId) {
     const [p, n, w] = await Promise.all([paid(userId), friends(userId),
       q("SELECT id, item, created_at FROM pay_orders WHERE user_id=$1 AND status='wait' ORDER BY id DESC LIMIT 1", [userId])]);
-    const open = (item) => p.has(item) || p.has('pro') || (FRIENDS[item] ? n >= FRIENDS[item] : false);
+    const owned = { pro: p.has('pro'), tree: p.has('pro') || p.has('tree'), card: p.has('pro') || p.has('card'), trees: [], cards: [] };
+    Shop.TREES.forEach((x, i) => { if (i && Shop.opens('tree:' + x.id, p, n)) { owned.trees.push(x.id); } });
+    Shop.CARDS.forEach((x) => { if (x.tier && Shop.opens('card:' + x.id, p, n)) { owned.cards.push(x.id); } });
     return {
       on: on(),
       card: on() ? { number: cfg.card, name: cfg.name, bank: cfg.bank } : null,
-      prices: cfg.prices, need: FRIENDS, friends: n,
-      owned: { card: open('card'), tree: open('tree') },
+      prices: cfg.prices, need: FRIENDS, friends: n, freeTier: Shop.FREE_TIER,
+      owned,
       wait: w.rows[0] ? { id: w.rows[0].id, item: w.rows[0].item, at: w.rows[0].created_at } : null,
       skin: skinOf(userId), link: inviteLink(userId)
     };
@@ -113,7 +118,7 @@ function create({ q, tg, adminIds = new Set(), appUrl = '', inviteLink = () => '
   async function setSkin(userId, skin) {
     skin = Number(skin);
     if (!Number.isInteger(skin) || skin < 0 || skin >= SKINS) { const e = new Error('bad style'); e.status = 400; throw e; }
-    if (skin && !(await has(userId, 'tree'))) { const e = new Error('locked'); e.status = 402; throw e; }
+    if (skin && !(await has(userId, 'tree:' + Shop.TREES[skin].id))) { const e = new Error('locked'); e.status = 402; throw e; }
     await q(`INSERT INTO tree_skins (user_id, skin) VALUES ($1,$2) ON CONFLICT (user_id) DO UPDATE SET skin=EXCLUDED.skin, at=now()`, [userId, skin]);
     if (skin) { skins.set(Number(userId), skin); } else { skins.delete(Number(userId)); }
     log({ id: userId }, 'skin_pick', null, { skin });
@@ -140,7 +145,7 @@ function create({ q, tg, adminIds = new Set(), appUrl = '', inviteLink = () => '
   async function receipt(user, body) {
     if (!on()) { const e = new Error('payments are off'); e.status = 503; throw e; }
     const item = String(body.item || '');
-    if (!ITEMS.includes(item)) { const e = new Error('bad item'); e.status = 400; throw e; }
+    if (!Shop.parse(item)) { const e = new Error('bad item'); e.status = 400; throw e; }
     const m = /^data:image\/(jpeg|png|webp);base64,(.+)$/.exec(String(body.img || ''));
     const buf = m ? Buffer.from(m[2], 'base64') : null;
     if (!buf || buf.length < 2000 || buf.length > MAX_IMG) { const e = new Error('bad picture'); e.status = 400; throw e; }
@@ -155,7 +160,7 @@ function create({ q, tg, adminIds = new Set(), appUrl = '', inviteLink = () => '
     // a new receipt replaces one still waiting (a wrong picture, or a different choice)
     const old = (await q("UPDATE pay_orders SET status='old', decided_at=now() WHERE user_id=$1 AND status='wait' RETURNING id, msgs", [user.id])).rows;
     const o = (await q('INSERT INTO pay_orders (user_id, item, amount, hash) VALUES ($1,$2,$3,$4) RETURNING id, item, amount, hash',
-      [user.id, item, cfg.prices[item], hash])).rows[0];
+      [user.id, item, priceOf(item), hash])).rows[0];
     const cap = await caption(o, user);
     const msgs = [];
     let photo = null;
@@ -213,12 +218,12 @@ function create({ q, tg, adminIds = new Set(), appUrl = '', inviteLink = () => '
     const lang = u.lang || 'uz', t = tx(lang);
     if (yes) {
       await grant(o.user_id, o.item, 'card#' + id);
-      const rows = [];
-      if (o.item !== 'tree') { rows.push([{ text: t.cardBtn, callback_data: 'cpay' }]); }
-      if (o.item !== 'card') { rows.push([{ text: t.treeBtn, web_app: { url: `${appUrl}/?pay=skin` } }]); }
+      const rows = [], it = Shop.parse(o.item) || {}, kind = it.kind === 'bundle' ? o.item : it.kind;
+      if (kind !== 'tree') { rows.push([{ text: t.cardBtn, callback_data: 'cpay' }]); }
+      if (kind !== 'card') { rows.push([{ text: t.treeBtn, web_app: { url: `${appUrl}/?pay=skin` } }]); }
       await tg.call('sendMessage', { chat_id: o.user_id, text: t.ok(escH(nameOf(o.item, lang))), parse_mode: 'HTML', reply_markup: { inline_keyboard: rows } });
     } else {
-      await tg.call('sendMessage', { chat_id: o.user_id, text: t.no, reply_markup: { inline_keyboard: [[{ text: t.again, web_app: { url: `${appUrl}/?pay=${o.item}` } }]] } });
+      await tg.call('sendMessage', { chat_id: o.user_id, text: t.no, reply_markup: { inline_keyboard: [[{ text: t.again, web_app: { url: `${appUrl}/?pay=${encodeURIComponent(o.item)}` } }]] } });
     }
     const when = new Date(Date.now() + 5 * 3600000).toISOString().slice(11, 16);
     closeMsgs(o.msgs, `${yes ? '✅ Approved' : '❌ Rejected'} by ${cb.from.first_name || who} · ${when}`);
@@ -238,8 +243,13 @@ function create({ q, tg, adminIds = new Set(), appUrl = '', inviteLink = () => '
       await save();
       return say(`✅ Card payments are on.\n\n💳 ${num.replace(/(\d{4})(?=\d)/g, '$1 ')} · ${escH(cfg.name)}${cfg.bank ? ' · ' + cfg.bank : ''}\nReceipts come to you, here.`);
     }
-    const pm = /^(?:price|narx)\s+(card|tree|pro)\s+(\d{3,7})$/i.exec(arg);
-    if (pm) { cfg.prices[pm[1].toLowerCase()] = Number(pm[2]); await save(); return say(`✅ ${nameOf(pm[1].toLowerCase(), 'en')}: ${som(pm[2])}`); }
+    const pm = /^(?:price|narx)\s+(pro|tree|card|tree[123]|card[12]|(?:tree|card):[a-z]+)\s+(\d{3,7})$/i.exec(arg);
+    if (pm) {
+      const k = pm[1].toLowerCase();
+      if (/:/.test(k) && !Shop.parse(k)) { return say('No such style or design. Try /pay to see the list.'); }
+      cfg.prices[k] = Number(pm[2]); await save();
+      return say(`✅ ${/^(tree|card)\d$/.test(k) ? `${k.startsWith('tree') ? 'Tree styles' : 'Card designs'}, tier ${k.slice(-1)}` : nameOf(k, 'en')}: ${som(pm[2])}`);
+    }
     if (/^off$/i.test(arg)) { cfg.card = ''; await save(); return say('Card payments are off. People only see the invite-friends way now.'); }
     if (/^(waiting|kutish)$/i.test(arg)) {
       const r = (await q("SELECT o.id, o.item, o.amount, o.hash, o.photo, o.user_id, u.first_name AS name, u.username, u.lang FROM pay_orders o LEFT JOIN users u ON u.id=o.user_id WHERE o.status='wait' ORDER BY o.id LIMIT 20")).rows;
@@ -257,25 +267,32 @@ function create({ q, tg, adminIds = new Set(), appUrl = '', inviteLink = () => '
         count(*) FILTER (WHERE status='no' AND decided_at > date_trunc('day', now() AT TIME ZONE 'Asia/Tashkent') AT TIME ZONE 'Asia/Tashkent')::int AS no_day,
         count(*) FILTER (WHERE status='ok')::int AS ok_all, coalesce(sum(amount) FILTER (WHERE status='ok'), 0)::bigint AS sum_all
       FROM pay_orders`)).rows[0];
-    const P = cfg.prices;
+    const pr = (k) => som(Shop.price(k, cfg.prices));
+    const list = (kind, items) => [1, 2, 3].filter((tr) => items.some((x) => x.tier === tr)).map((tr) => `  ${pr(kind + ':' + items.find((x) => x.tier === tr).id).replace(" so'm", '')} · ` +
+      items.filter((x) => x.tier === tr).map((x) => x.id + (cfg.prices[kind + ':' + x.id] != null ? ` (${pr(kind + ':' + x.id).replace(" so'm", '')})` : '')).join(', ')).join('\n');
     return say([
       '💳 <b>Card payments</b>',
       on() ? `Card: <code>${cfg.card.replace(/(\d{4})(?=\d)/g, '$1 ')}</code> · ${escH(cfg.name)}${cfg.bank ? ' · ' + cfg.bank : ''}` : 'Card: not set, so people only see the invite-friends way.',
-      `Prices: tabriknoma ${som(P.card)} · tree styles ${som(P.tree)} · everything ${som(P.pro)}`,
-      `Free with friends: tabriknoma ${FRIENDS.card} · tree styles ${FRIENDS.tree}`,
+      '',
+      `🎄 <b>Tree styles</b>\n${list('tree', Shop.TREES)}`,
+      `🎁 <b>Card designs</b>\n${list('card', Shop.CARDS)}`,
+      `📦 All styles ${pr('tree')} · all designs ${pr('card')} · everything ${pr('pro')}`,
+      `👥 ${Shop.FRIENDS} friends open the cheapest tier for free`,
       '',
       `⏳ Waiting: <b>${s.wait}</b>${s.wait ? ' → /pay waiting' : ''}`,
       `Today: ${s.ok_day} approved · ${som(s.sum_day)}${s.no_day ? ' · ' + s.no_day + ' rejected' : ''}`,
       `All time: ${s.ok_all} approved · ${som(s.sum_all)}`,
       '',
       '/pay card 8600 1234 5678 9012 FULL NAME · set the card (receipts then come to you)',
-      '/pay price tree 5000 · card, tree or pro',
+      '/pay price tree2 15000 · a tier: tree1-3, card1-2',
+      '/pay price tree:olov 12000 · one style or design',
+      '/pay price tree 39000 · bundles: tree, card, pro',
       '/pay waiting · the waiting receipts again',
       '/pay off · hide card payments'
     ].join('\n'));
   }
 
-  return { start, load, on, state, receipt, onCallback, command, setSkin, skinOf, has, grant, ITEMS, FRIENDS, _cfg: () => cfg };
+  return { start, load, on, state, receipt, onCallback, command, setSkin, skinOf, has, grant, priceOf, FRIENDS, _cfg: () => cfg };
 }
 
 module.exports = { create, bankOf, DEFAULT_PRICES, FRIENDS, SKINS };

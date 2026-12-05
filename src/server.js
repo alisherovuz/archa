@@ -293,6 +293,7 @@ const Regions = require('./regions').create({ q, stat: (type, n) => bump(type, n
 // Paying by card: a receipt screenshot from the app, ✅ / ❌ from the admin in the bot (src/pay.js)
 // Yangi yil maktublari: letters sealed until New Year's midnight, all in the bot (src/letters.js)
 const Letters = require('./letters').create({ q, tg, sendUser: (b) => sendUser(b), botName: () => BOT_USERNAME, appUrl: APP_URL, adminIds: ADMIN_IDS, log: (u, type, tree, data) => log(u, type, tree, data), ready: () => process.uptime() > 45, inline: () => INLINE });
+const Shop = require('../public/catalog.js');
 const Pay = require('./pay').create({ q, tg, adminIds: ADMIN_IDS, appUrl: APP_URL, inviteLink: (id) => inviteLink(id), friends: (id) => cardFriends(id), log: (u, type, tree, data) => log(u, type, tree, data) });
 // one message to every group and channel the bot is in (src/groupmsg.js), sent by an admin with /groupmsg
 const GroupMsg = require('./groupmsg').create({ q, tg, stat: (type, n) => bump(type, n), deepLink: (p) => deepLink(p),
@@ -1768,24 +1769,24 @@ const pickerIds = {}; // locked/open → Telegram file_id of the designs sheet (
 const CT = {
   uz: { ask: '✍️ Tabriknoma kimga? Tabriklamoqchi bo\'lgan odamning ismini yozing, masalan: <i>Madina</i>', design: (n) => `<b>${n}</b> uchun dizaynni tanlang 👇`,
     font: 'Yozuv shriftini tanlang 👇', fonts: ['1 · Klassik', '2 · Qo\'lyozma', '3 · Oddiy'],
-    locked: (k, u, l) => `⭐ <b>Premium dizaynlar</b> (4, 5, 6)\n\nOchish uchun ${u} ta do'stingizni taklif qiling: har bir do'stingiz havolangizni ochsa, hisoblanadi.\n\n👥 Taklif qilinganlar: <b>${k}/${u}</b>\n🔗 ${l}`, invite: '📤 Do\'stlarni taklif qilish', inviteText: 'Yaqinlaringizga chiroyli Yangi yil tabriknomasi yasang 🎁', lockBack: '⬅️ Bepul dizayn tanlash', buy: (n) => `⭐ ${n} Stars bilan hoziroq ochish`, payTitle: 'Premium tabriknomalar', payDesc: 'Oltin, Atlas va Kristall archa dizaynlari, cheksiz tabriknoma uchun.', support: 'To\'lov bo\'yicha savolingizni shu yerga yozing, albatta javob beramiz.',
-    joined: (n, k, u) => `🎉 <b>${n}</b> havolangizni ochdi! Taklif: <b>${k}/${u}</b>`, unlocked: '⭐ Premium ochildi! Mana tabriknomangiz:', unlockedBtn: '🎁 Premium tabriknoma yasash',
+    locked: (n, p, free, k, u, l) => `⭐ <b>${n}</b> · ${p}\n\nBir marta ochasiz, xohlagancha tabriknoma yasaysiz.` + (free ? `\n\nYoki bepul: <b>${u} ta do'st</b> taklif qiling, havolangizni ochgan har bir do'st hisoblanadi.\n👥 Taklif: <b>${k}/${u}</b>\n🔗 ${l}` : ''), invite: '📤 Do\'stlarni taklif qilish', inviteText: 'Yaqinlaringizga chiroyli Yangi yil tabriknomasi yasang 🎁', lockBack: '⬅️ Bepul dizayn tanlash', buy: (n) => `⭐ ${n} Stars bilan hoziroq ochish`, payTitle: 'Premium tabriknomalar', payDesc: 'Oltin, Atlas va Kristall archa dizaynlari, cheksiz tabriknoma uchun.', support: 'To\'lov bo\'yicha savolingizni shu yerga yozing, albatta javob beramiz.',
+    joined: (n, k, u) => `🎉 <b>${n}</b> havolangizni ochdi! Taklif: <b>${k}/${u}</b>`, unlocked: '⭐ Yangi dizaynlar ochildi! Mana tabriknomangiz:', unlockedBtn: '🎁 Premium tabriknoma yasash',
     caption: (bot, id) => `🎄 Yangi yil tabrigi\n\nSiz ham yaqinlaringizga tabrik yasang 👉 https://t.me/${bot}?start=c${id}`,
     done: '✅ Tayyor! «📤 Yuborish» tugmasini bosing va kimga yuborishni tanlang.', send: '📤 Yuborish', inlineTitle: '🎁 Tabriknomani yuborish', inlineMake: '🎁 Tabriknoma yasash',
     b: { wish: '🔄 Boshqa tilak', edit: '✏️ O\'zgartirish', again: '🎁 Yangi tabrik', design: '🎨 Dizayn', font: '🔤 Shrift', sign: '✍️ Imzo', own: '📝 O\'z tilagim', back: '⬅️ Orqaga' }, title: 'Yangi yil tabrigi', makeYours: 'Siz ham tabriknoma yasang',
     askSign: '✍️ Imzo uchun ismingizni yozing, masalan: <i>Nurbek</i>', askOwn: '✨ Tilagingizni yozing (250 belgigacha):', busy: '⏳ Bir soniya, tayyorlayapman...', start: '🎁 Tabriknoma yasash', tooLong: 'Juda uzun. Qisqaroq yozing 🙂' },
   ru: { ask: '✍️ Кому открытка? Напишите имя того, кого поздравляете, например: <i>Мадина</i>', design: (n) => `Выберите дизайн для <b>${n}</b> 👇`,
     font: 'Выберите шрифт 👇', fonts: ['1 · Классика', '2 · Рукописный', '3 · Простой'],
-    locked: (k, u, l) => `⭐ <b>Премиум-дизайны</b> (4, 5, 6)\n\nЧтобы открыть, пригласите ${u} друзей: засчитывается каждый друг, открывший вашу ссылку.\n\n👥 Приглашено: <b>${k}/${u}</b>\n🔗 ${l}`, invite: '📤 Пригласить друзей', inviteText: 'Сделайте красивую новогоднюю открытку близким 🎁', lockBack: '⬅️ Выбрать бесплатный', buy: (n) => `⭐ Открыть сейчас за ${n} Stars`, payTitle: 'Премиум-открытки', payDesc: 'Дизайны Золото, Атлас и Хрустальная ёлка для неограниченных открыток.', support: 'Напишите вопрос об оплате сюда, мы обязательно ответим.',
-    joined: (n, k, u) => `🎉 <b>${n}</b> открыл(а) вашу ссылку! Приглашено: <b>${k}/${u}</b>`, unlocked: '⭐ Премиум открыт! Вот ваша открытка:', unlockedBtn: '🎁 Сделать премиум-открытку',
+    locked: (n, p, free, k, u, l) => `⭐ <b>${n}</b> · ${p}\n\nОткрываете один раз, открыток сколько угодно.` + (free ? `\n\nИли бесплатно: пригласите <b>${u} друзей</b>, засчитывается каждый, кто открыл вашу ссылку.\n👥 Приглашено: <b>${k}/${u}</b>\n🔗 ${l}` : ''), invite: '📤 Пригласить друзей', inviteText: 'Сделайте красивую новогоднюю открытку близким 🎁', lockBack: '⬅️ Выбрать бесплатный', buy: (n) => `⭐ Открыть сейчас за ${n} Stars`, payTitle: 'Премиум-открытки', payDesc: 'Дизайны Золото, Атлас и Хрустальная ёлка для неограниченных открыток.', support: 'Напишите вопрос об оплате сюда, мы обязательно ответим.',
+    joined: (n, k, u) => `🎉 <b>${n}</b> открыл(а) вашу ссылку! Приглашено: <b>${k}/${u}</b>`, unlocked: '⭐ Новые дизайны открыты! Вот ваша открытка:', unlockedBtn: '🎁 Сделать премиум-открытку',
     caption: (bot, id) => `🎄 Новогодняя открытка\n\nСделайте открытку своим близким 👉 https://t.me/${bot}?start=c${id}`,
     done: '✅ Готово! Нажмите «📤 Отправить» и выберите, кому.', send: '📤 Отправить', inlineTitle: '🎁 Отправить открытку', inlineMake: '🎁 Сделать открытку',
     b: { wish: '🔄 Другое пожелание', edit: '✏️ Изменить', again: '🎁 Новая открытка', design: '🎨 Дизайн', font: '🔤 Шрифт', sign: '✍️ Подпись', own: '📝 Свой текст', back: '⬅️ Назад' }, title: 'Новогодняя открытка', makeYours: 'Сделайте свою открытку',
     askSign: '✍️ Напишите имя для подписи, например: <i>Нурбек</i>', askOwn: '✨ Напишите своё пожелание (до 250 символов):', busy: '⏳ Секунду, готовлю...', start: '🎁 Сделать открытку', tooLong: 'Слишком длинно. Напишите короче 🙂' },
   en: { ask: '✍️ Who is the card for? Type the name of the person you\'re congratulating, e.g. <i>Madina</i>', design: (n) => `Pick a design for <b>${n}</b> 👇`,
     font: 'Pick the lettering 👇', fonts: ['1 · Classic', '2 · Handwritten', '3 · Simple'],
-    locked: (k, u, l) => `⭐ <b>Premium designs</b> (4, 5, 6)\n\nTo open them, invite ${u} friends: every friend who opens your link counts.\n\n👥 Invited: <b>${k}/${u}</b>\n🔗 ${l}`, invite: '📤 Invite friends', inviteText: 'Make a beautiful New Year card for your people 🎁', lockBack: '⬅️ Pick a free design', buy: (n) => `⭐ Unlock now for ${n} Stars`, payTitle: 'Premium cards', payDesc: 'Gold, Atlas and Crystal tree designs for unlimited cards.', support: 'Write your payment question here and we will answer.',
-    joined: (n, k, u) => `🎉 <b>${n}</b> opened your link! Invited: <b>${k}/${u}</b>`, unlocked: '⭐ Premium is open! Here is your card:', unlockedBtn: '🎁 Make a premium card',
+    locked: (n, p, free, k, u, l) => `⭐ <b>${n}</b> · ${p}\n\nUnlock it once, make as many cards as you like.` + (free ? `\n\nOr free: invite <b>${u} friends</b>, everyone who opens your link counts.\n👥 Invited: <b>${k}/${u}</b>\n🔗 ${l}` : ''), invite: '📤 Invite friends', inviteText: 'Make a beautiful New Year card for your people 🎁', lockBack: '⬅️ Pick a free design', buy: (n) => `⭐ Unlock now for ${n} Stars`, payTitle: 'Premium cards', payDesc: 'Gold, Atlas and Crystal tree designs for unlimited cards.', support: 'Write your payment question here and we will answer.',
+    joined: (n, k, u) => `🎉 <b>${n}</b> opened your link! Invited: <b>${k}/${u}</b>`, unlocked: '⭐ New designs unlocked! Here is your card:', unlockedBtn: '🎁 Make a premium card',
     caption: (bot, id) => `🎄 A New Year card\n\nMake one for your people too 👉 https://t.me/${bot}?start=c${id}`,
     done: '✅ Done! Tap «📤 Send» and pick who gets it.', send: '📤 Send', inlineTitle: '🎁 Send the card', inlineMake: '🎁 Make a card',
     b: { wish: '🔄 Other wish', edit: '✏️ Edit', again: '🎁 New card', design: '🎨 Design', font: '🔤 Font', sign: '✍️ Signature', own: '📝 My own wish', back: '⬅️ Back' }, title: 'A New Year card', makeYours: 'Make your own card',
@@ -1803,13 +1804,22 @@ async function cardFriends(userId) {
   const r = await q(`SELECT count(*)::int AS n FROM card_invites WHERE inviter=$1`, [userId]).catch(() => ({ rows: [{ n: 0 }] }));
   return r.rows[0].n;
 }
-/** Premium designs: open after Art.UNLOCK friends, or bought (by card now, Telegram Stars before). */
-async function cardPremium(userId) {
-  return Pay.has(userId, 'card').catch(() => false);
+/** A card design: free ones always; premium ones bought one by one or in a bundle (Telegram Stars before counts as all),
+ *  or the cheapest tier after Shop.FRIENDS friends (public/catalog.js). */
+async function cardOpen(userId, designId, known) {
+  const c = Shop.cardOf(designId);
+  if (!c || !c.tier) { return !!c; }
+  return Pay.has(userId, 'card:' + designId, known).catch(() => false);
 }
+/** Which premium designs this person has open, as a Set of ids. */
+async function cardsOpen(userId) {
+  const s = await Pay.state(userId).catch(() => null);
+  return new Set(s ? s.owned.cards : []);
+}
+const somTxt = (n) => Number(n).toLocaleString('en-US').replace(/,/g, ' ');
 // the button under a locked design: the checkout in the app (card number, receipt), when card payments are on
 const PAYBTN = { uz: (p) => `💳 Hoziroq ochish · ${p} so'm`, ru: (p) => `💳 Открыть сейчас · ${p} сум`, en: (p) => `💳 Unlock now · ${p} so'm` };
-const payBtn = (lang) => ({ text: (PAYBTN[lang] || PAYBTN.uz)(Number(Pay._cfg().prices.card).toLocaleString('en-US').replace(/,/g, ' ')), web_app: { url: `${APP_URL}/?pay=card` } });
+const payBtn = (lang, id) => ({ text: (PAYBTN[lang] || PAYBTN.uz)(somTxt(Pay.priceOf('card:' + id))), web_app: { url: `${APP_URL}/?pay=${encodeURIComponent('card:' + id)}` } });
 const STAR_PRICE = Number(process.env.CARD_STARS || 30);
 const inviteLink = (userId) => `https://t.me/${BOT_USERNAME}?start=c${userId}`; // friends land straight in the card maker
 function cardAsk(chatId, userId, lang) {
@@ -1852,12 +1862,16 @@ const cardCaption = (tx, userId) => `🎄 ${tx.title}\n\n🎁 <a href="https://t
 /** The 6 designs to pick from. msgId: turn that message (the card) back into the picker instead of sending a new one. */
 async function cardPickDesign(chatId, userId, f, msgId) {
   f.step = 'design'; f.at = Date.now();
-  const locked = !(await cardPremium(userId));
-  const key = locked ? 'locked' : 'open';
-  const rows = [[1, 2, 3].map((i) => ({ text: String(i), callback_data: 'cd:' + i })), [4, 5, 6].map((i) => ({ text: i + (locked ? ' 🔒' : ' ⭐'), callback_data: 'cd:' + i }))];
+  // one picture for everyone (the designs with their prices), the buttons say what is open for this person
+  const mine = await cardsOpen(userId), D = Cards.Art.DESIGNS, rows = [];
+  const tags = { 1: somTxt(Pay.priceOf('card:' + D.find((d) => Shop.cardOf(d.id).tier === 1).id)), 2: somTxt(Pay.priceOf('card:' + D.find((d) => Shop.cardOf(d.id).tier === 2).id)) };
+  for (let i = 0; i < D.length; i += 4) {
+    rows.push(D.slice(i, i + 4).map((d, j) => ({ text: (i + j + 1) + (d.free ? '' : mine.has(d.id) ? ' ⭐' : ' 🔒'), callback_data: 'cd:' + (i + j + 1) })));
+  }
   if (msgId && f.cardMsg) { rows.push([{ text: ct(f.lang).b.back, callback_data: 'cx' }]); }
   const opts = { caption: ct(f.lang).design(escH(f.to)), parse_mode: 'HTML', reply_markup: { inline_keyboard: rows } };
-  const pic = pickerIds[key] || await Cards.pickerJpeg(locked);
+  const key = tags[1] + '|' + tags[2];
+  const pic = pickerIds[key] || await Cards.pickerJpeg(tags);
   const r = msgId ? await tg.editPhoto(chatId, msgId, pic, opts) : await tg.sendPhotoTo(chatId, pic, opts);
   if (r.ok && !pickerIds[key] && r.result && r.result.photo) { const ph = r.result.photo; pickerIds[key] = ph[ph.length - 1].file_id; }
   if (!r.ok && msgId) { return cardPickDesign(chatId, userId, f, null); }
@@ -1917,8 +1931,8 @@ async function inviteJoined(inviterId, name) {
 /** Buttons under the card messages. Returns true when handled. */
 async function cardCallback(cb) {
   const d = cb.data || '';
-  if (/^(card|cd:\d|cf:\d|cw|cb|cs|cg|co|cn|ce|cx)$/.test(d) && !cardReady && d !== 'card' && d !== 'cn' && d !== 'cg' && d !== 'co') { cardWorker(); }
-  if (!/^(card|cd:\d|cf:\d|cw|cb|cs|cg|co|cn|ce|cx|cpay)$/.test(d)) { return false; }
+  if (/^(card|cd:\d\d?|cf:\d|cw|cb|cs|cg|co|cn|ce|cx)$/.test(d) && !cardReady && d !== 'card' && d !== 'cn' && d !== 'cg' && d !== 'co') { cardWorker(); }
+  if (!/^(card|cd:\d\d?|cf:\d|cw|cb|cs|cg|co|cn|ce|cx|cpay)$/.test(d)) { return false; }
   await tg.call('answerCallbackQuery', { callback_query_id: cb.id });
   const uid = cb.from.id, chat = cb.message ? cb.message.chat.id : uid, mid = cb.message ? cb.message.message_id : null;
   Letters.cancel(uid); // a card button: whatever they type next belongs to the card
@@ -1926,9 +1940,9 @@ async function cardCallback(cb) {
   const lg = lang ? lang.lang : 'uz';
   // paying needs no card in progress
   if (d === 'cpay') {
-    const pf = await flowOf(uid), ptx = ct(pf ? pf.lang : lg);
-    if (await cardPremium(uid)) { if (pf && pf.to) { await cardPickDesign(chat, uid, pf, null); } else { await cardAsk(chat, uid, lg); } return true; }
-    if (Pay.on()) { const pl = pf ? pf.lang : lg; await tg.call('sendMessage', { chat_id: chat, text: ({ uz: '⭐ Premium dizaynlarni ochish uchun bosing 👇', ru: '⭐ Нажмите, чтобы открыть премиум-дизайны 👇', en: '⭐ Tap to unlock the premium designs 👇' })[pl] || '⭐ 👇', reply_markup: { inline_keyboard: [[payBtn(pl)]] } }); }
+    // "make a card" after paying, or "unlock": the designs, each with its price and what is open for this person
+    const pf = await flowOf(uid);
+    if (pf && pf.to) { await cardPickDesign(chat, uid, pf, null); } else { await cardAsk(chat, uid, pf ? pf.lang : lg); }
     log({ id: uid }, 'card_pay_open', null, null);
     return true;
   }
@@ -1938,17 +1952,16 @@ async function cardCallback(cb) {
   if (d.startsWith('cd:')) {
     const i = Number(d.slice(3)) - 1, dz = Cards.Art.DESIGNS[i];
     if (!dz) { return true; }
-    if (!dz.free && !(await cardPremium(uid))) {
-      const k = await cardFriends(uid);
+    if (!dz.free && !(await cardOpen(uid, dz.id))) {
+      const k = await cardFriends(uid), tier = Shop.cardOf(dz.id).tier, free = tier <= Shop.FREE_TIER;
       f.want = dz.id; f.at = Date.now(); // after paying or unlocking, the card comes straight in this design
-      {
-        const link = inviteLink(uid);
-        const share = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(tx.inviteText)}`;
-        await tg.call('sendMessage', { chat_id: chat, text: tx.locked(k, Cards.Art.UNLOCK, link), parse_mode: 'HTML', disable_web_page_preview: true, reply_markup: { inline_keyboard: [
-          [{ text: tx.invite, url: share }]].concat(Pay.on() ? [[payBtn(f.lang)]] : [], [
-          [{ text: tx.lockBack, callback_data: 'cb' }]]) } });
-        return true;
-      }
+      const link = inviteLink(uid);
+      const share = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(tx.inviteText)}`;
+      const nm = escH(Shop.NAMES[f.lang] ? Shop.NAMES[f.lang].card[dz.id] : Shop.NAMES.uz.card[dz.id]);
+      log({ id: uid }, 'card_locked', null, { design: dz.id });
+      await tg.call('sendMessage', { chat_id: chat, text: tx.locked(nm, somTxt(Pay.priceOf('card:' + dz.id)) + (f.lang === 'ru' ? ' сум' : " so'm"), free, k, Shop.FRIENDS, link), parse_mode: 'HTML', disable_web_page_preview: true,
+        reply_markup: { inline_keyboard: (Pay.on() ? [[payBtn(f.lang, dz.id)]] : []).concat(free ? [[{ text: tx.invite, url: share }]] : [], [[{ text: tx.lockBack, callback_data: 'cb' }]]) } });
+      return true;
     }
     f.design = dz.id; await cardPickFont(chat, f, mid); return true;
   }
@@ -2054,7 +2067,7 @@ async function premiumOpened(chatId, userId, lang) {
   const tx = ct(lang), f = await flowOf(userId);
   await tg.call('sendMessage', { chat_id: chatId, text: f && f.to ? tx.unlocked : tx.unlocked.split('!')[0] + '!' });
   if (f && f.to) {
-    f.design = f.want || 'gold'; delete f.want;
+    f.design = f.want && await cardOpen(userId, f.want) ? f.want : 'archa'; delete f.want;
     return cardSend(chatId, userId, f, null);
   }
   return cardAsk(chatId, userId, lang);
