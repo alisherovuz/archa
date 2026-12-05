@@ -2054,8 +2054,11 @@
       }
       if ((new URLSearchParams(location.search).get('letters') || nlParam === 'nlbox') && Mo && tg) { setTimeout(function () { Mo.letterBox(); }, 900); }
       if (nlParam && nlParam !== 'nlbox' && Mo && tg) { var nlTo = nlParam.slice(2); setTimeout(function () { Mo.writeTo(nlTo); }, 900); }
-      if (!Pay || !tg || !/^(card|tree|pro|skin|(tree|card):[a-z]+)$/.test(payParam || '')) { return; }
-      var what = payParam; payParam = null;
+      // the URL's own ?pay= wins; otherwise a pending item from the website's "pay in Telegram" link (src/server.js, /api/me's payOpen)
+      var want = /^(card|tree|pro|skin|(tree|card):[a-z]+)$/.test(payParam || '') ? payParam
+        : /^(card|tree|pro|(tree|card):[a-z]+)$/.test((me.payOpen || '')) ? me.payOpen : null;
+      if (!Pay || !tg || !want) { return; }
+      var what = want; payParam = null;
       setTimeout(function () {
         if (what !== 'skin') { return Pay.open(what); }
         var sc = $('#skcard');
