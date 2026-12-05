@@ -283,6 +283,7 @@ function log(user, type, tree, data) {
 // vw* the same on weak phones. Counted only, never a row per person.
 const VITALS = ['vl1', 'vl2', 'vl3', 'vl4', 'vl5', 'vi1', 'vi2', 'vi3', 'vwl1', 'vwl2', 'vwl3', 'vwl4', 'vwl5', 'vwi1', 'vwi2', 'vwi3'];
 for (const v of VITALS) { COUNT_ONLY.add(v); }
+COUNT_ONLY.add('rg_ask'); // the one-time "Qayerdansan?" sheet was shown (public/app.js rgAsk)
 // Qorbobo, the group game: its own module, given only what it needs, so it can move to its own bot later
 const QB = require('./qorbobo').create({ tg, q, admins: ADMIN_IDS, langOf, botName: () => BOT_USERNAME, appLink: () => deepLink('qorbobo'), // the game's own way into the app, so arrivals from the game can be counted onMode: () => privateCommands(),
   stat: (type, n) => bump(type, n) });
@@ -630,6 +631,10 @@ async function adoptWeb(me, webId) {
   const plays = (await q(`UPDATE plays SET user_id=$1 WHERE user_id=$2 AND tree_id NOT IN (SELECT tree_id FROM plays WHERE user_id=$1) RETURNING tree_id`, [me.id, webId])).rows;
   for (const t of moved) { treeCache.delete(t.code); dropBoard(t.id); }
   for (const p of plays) { dropBoard(p.tree_id); }
+  // what they bought on the website comes along too (and a receipt still waiting: its answer then comes in the bot)
+  await q('INSERT INTO pay_owned (user_id, item, via) SELECT $1, item, via FROM pay_owned WHERE user_id=$2 ON CONFLICT DO NOTHING', [me.id, webId]).catch(() => {});
+  await q("UPDATE pay_orders SET user_id=$1 WHERE user_id=$2 AND status='wait'", [me.id, webId]).catch(() => {});
+  if (moved.length) { await q('INSERT INTO tree_skins (user_id, skin) SELECT $1, skin FROM tree_skins WHERE user_id=$2 ON CONFLICT (user_id) DO NOTHING', [me.id, webId]).catch(() => {}); }
   log(me, 'web_to_tg', moved[0] ? moved[0].code : null, { trees: moved.length, games: plays.length });
   return moved[0] ? moved[0].code : null;
 }
@@ -690,14 +695,14 @@ route('POST', '/api/region', async (req) => {
 });
 
 // ── paying by card (src/pay.js): the checkout's numbers, a receipt picture, and the tree style ──
+// website visitors pay the same way (Dec 2026): the admin approves in the bot as usual, and the website shows the answer
+// the next time it opens (src/pay.js state().last), since the bot can't write to someone without Telegram
 route('GET', '/api/pay', async (req) => {
   const me = await auth(req);
-  if (me.web) { throw new HttpError(403, 'telegram only'); } // the answer comes from the bot
   return Pay.state(me.id);
 });
 route('POST', '/api/pay/receipt', async (req) => {
   const me = await auth(req);
-  if (me.web) { throw new HttpError(403, 'telegram only'); }
   const b = await readBody(req, 2.4e6);
   try { return await Pay.receipt(me, b); } catch (e) { throw new HttpError(e.status || 500, e.message); }
 });
@@ -718,6 +723,15 @@ route('POST', '/api/letters', async (req) => {
   const b = await readBody(req);
   const to = b.to === 'me' ? me.id : /^u\d{3,15}$/.test(String(b.to)) ? Number(String(b.to).slice(1)) : Number((await getTree(String(b.to || ''))).owner_id);
   try { return await Letters.write({ id: me.id, first_name: me.name }, to, b.text, { peek: b.peek !== false }); } catch (e) { throw new HttpError(e.status || 500, e.code || e.message); }
+});
+// the box owner: take a letter out of the box, or report it (out of the box, and the admins are told)
+route('POST', '/api/letters/:id/hide', async (req, m) => {
+  const me = await auth(req);
+  try { return await Letters.hide(me.id, Number(m.id)); } catch (e) { throw new HttpError(e.status || 500, e.code || e.message); }
+});
+route('POST', '/api/letters/:id/report', async (req, m) => {
+  const me = await auth(req);
+  try { return await Letters.report(me.id, Number(m.id)); } catch (e) { throw new HttpError(e.status || 500, e.code || e.message); }
 });
 // Archa 2026: "tell me when it opens"
 route('POST', '/api/wrap/notify', async (req) => {
@@ -911,7 +925,9 @@ route('POST', '/api/trees/:code/retry', async (req, m) => {
   if (!me.web) {
     const [friends, pro] = await Promise.all([cardFriends(me.id), Pay.has(me.id, 'pro').catch(() => false)]);
     if (friends < RETRY_FRIENDS && !pro) { return { locked: true, need: RETRY_FRIENDS, have: friends, link: inviteLink(me.id) }; }
-  } else { return { locked: true, need: RETRY_FRIENDS, have: 0, web: true }; }
+  } else if (!(await Pay.has(me.id, 'pro').catch(() => false))) {
+    return { locked: true, need: RETRY_FRIENDS, have: 0, web: true }; // on the website: Pro (friends count only in Telegram)
+  }
   const order = shuffle([...Array(t.questions.length).keys()]);
   const p = (await q(`UPDATE plays SET answers='[]', score=0, finished_at=NULL, retried=TRUE, qorder=$3
                       WHERE tree_id=$1 AND user_id=$2 AND finished_at IS NOT NULL AND NOT retried AND NOT revealed RETURNING score`, [t.id, me.id, JSON.stringify(order)])).rows[0];
@@ -1271,6 +1287,7 @@ route('POST', '/api/event', async (req) => {
   return { ok: true };
 });
 for (const v of VITALS) { CLIENT_EVENTS.add(v); }
+CLIENT_EVENTS.add('rg_ask');
 
 // Share cards live in memory for 30 minutes: they're only needed while being shared, and writing
 // hundreds of 130 KB pictures an hour into Postgres is what kept knocking the database over.

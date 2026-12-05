@@ -110,14 +110,15 @@
           (state.on ? '<button class="btn paygo" id="pgo"><span class="pay-cardico"></span>' + t('pay.go', { n: som(priceOf(pick)) }) + '</button>'
             : '<p class="pay-note">' + t('pay.off') + '</p>') +
           '<div class="pay-or"><span>' + t('pay.or') + '</span></div>' +
-          '<div class="pay-fr"><div class="pay-frt">👥 ' + t(rt ? 'pay.retryFriends' : 'pay.friends', { k: k }) + '</div>' +
-          '<div class="pay-dots">' + Array.apply(null, Array(k)).map(function (_, i) { return '<i class="' + (i < have ? 'on' : '') + '">' + (i < have ? '✓' : i + 1) + '</i>'; }).join('') + '</div>' +
-          '<button class="btn green" id="pinv">' + t('pay.invite') + '</button></div>';
+          (x.tg ? '<div class="pay-fr"><div class="pay-frt">👥 ' + t(rt ? 'pay.retryFriends' : 'pay.friends', { k: k }) + '</div>' +
+            '<div class="pay-dots">' + Array.apply(null, Array(k)).map(function (_, i) { return '<i class="' + (i < have ? 'on' : '') + '">' + (i < have ? '✓' : i + 1) + '</i>'; }).join('') + '</div>' +
+            '<button class="btn green" id="pinv">' + t('pay.invite') + '</button></div>'
+          : '<div class="pay-fr"><div class="pay-frt">👥 ' + t('pay.webFree', { k: k }) + '</div><button class="btn tg" id="pinv">' + t('card.lockTg') + '</button></div>');
         [].forEach.call(sheet.querySelectorAll('.pay-opt'), function (b) {
           b.onclick = function () { x.S.tap(); x.haptic(); pick = b.getAttribute('data-it'); offer(); };
         });
         if (sheet.querySelector('#pgo')) { sheet.querySelector('#pgo').onclick = function () { x.S.tap(); x.haptic(); card(); }; }
-        sheet.querySelector('#pinv').onclick = function () { x.S.tap(); x.haptic(); invite(rt && rt.link); };
+        sheet.querySelector('#pinv').onclick = function () { x.S.tap(); x.haptic(); if (x.tg) { invite(rt && rt.link); } else { x.openOut('https://t.me/' + (x.bot() || 'archa_ai')); } };
       }
 
       // ── 2 · the card: copy the number, pay, come back ──
@@ -166,6 +167,7 @@
             return x.http('POST', '/api/pay/receipt', { item: pick, img: img.data, hash: img.hash }, 1);
           }).then(function (r) {
             state.wait = r.wait; x.haptic('ok'); x.S.star && x.S.star(); waiting(true);
+            if (!x.tg) { try { localStorage.setItem('archa_paywait', String(r.id)); } catch (e) {} } // the website shows the answer next time
           }).catch(function (e) {
             send.disabled = false; send.classList.remove('busy'); send.textContent = t('pay.upload');
             x.haptic('error'); x.toast(e && e.status === 429 ? t('pay.many') : t('pay.err'));
@@ -180,7 +182,7 @@
           '<div class="pay-wait' + (fresh ? ' fresh' : '') + '"><div class="pay-receipt"><i></i><i></i><i></i><b>✓</b></div>' +
           '<h2 class="pay-h">' + t('pay.waitTitle') + '</h2>' +
           '<p class="sub pay-sub">' + t('pay.waitFor', { n: esc(label(w.item)) }) + '</p>' +
-          '<p class="pay-hint">' + t('pay.waitSub') + '</p></div>' +
+          '<p class="pay-hint">' + t(x.tg ? 'pay.waitSub' : 'pay.waitSubWeb') + '</p></div>' +
           '<button class="btn green" data-x>OK</button>' +
           '<button class="link" id="pagain">' + t('pay.waitAgain') + '</button>';
         sheet.querySelector('#pagain').onclick = function () { x.S.tap(); pick = w.item; state.wait = null; if (state.on) { card(); } else { offer(); } };

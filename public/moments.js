@@ -52,8 +52,9 @@
     // ── 1 · your box ──
     /** One sealed letter. With clues (src/letters.js peekOf): the writer's first letter, emojis and the words open so far,
      *  every other word a smudge of ink as long as the word, so it is almost readable and never quite. */
+    function more(l) { return l.self || !l.id ? '' : '<span class="env-more" role="button" tabindex="0" data-lid="' + l.id + '" aria-label="' + esc(t('nl.actions')) + '">⋯</span>'; }
     function envelope(l, i) {
-      if (!l.peek) { return '<div class="env"><span class="seal">🔒</span><b>' + (l.self ? t('nl.self') : t('nl.sealed')) + '</b><small>' + ago(l.at) + '</small></div>'; }
+      if (!l.peek) { return '<div class="env"><span class="seal">🔒</span><b>' + (l.self ? t('nl.self') : t('nl.sealed')) + '</b><small>' + ago(l.at) + '</small>' + more(l) + '</div>'; }
       var p = l.peek, k = i % 4;
       var ink = p.t.map(function (w) {
         if (typeof w === 'number') { return '<i style="width:' + (0.5 + w * 0.5).toFixed(1) + 'em"></i>'; }
@@ -61,7 +62,22 @@
       }).join(' ') + (p.more ? ' …' : '');
       return '<button class="env peek c' + k + (p.t.length > 30 ? ' long' : '') + '" style="--r:' + [-1.2, 0.8, -0.5, 1.1][k] + 'deg"><span class="seal">💌</span><span class="pk">' +
         '<span class="pk-top"><b>' + esc(l.who) + '</b><small>' + ago(l.at) + '</small></span><span class="ink">' + ink + '</span>' +
-        '<span class="pk-foot">' + (p.next > 1 ? t('nl.peekIn', { d: p.next }) : t(p.next === 1 || (p.next === undefined && p.open < p.max) ? 'nl.peekNext' : 'nl.peekMax')) + '</span></span></button>';
+        '<span class="pk-foot">' + (p.next > 1 ? t('nl.peekIn', { d: p.next }) : t(p.next === 1 || (p.next === undefined && p.open < p.max) ? 'nl.peekNext' : 'nl.peekMax')) + '</span></span>' + more(l) + '</button>';
+    }
+    /** ⋯ on a letter: take it out of the box, or report it (out of the box too, and we look at it). */
+    function letterActions(id, done) {
+      var a = sheet('<div class="lbox"><h2>' + t('nl.actions') + '</h2><p class="sub">' + t('nl.actSub') + '</p>' +
+        '<button class="btn ghost-card" id="lhide">🙈 ' + t('nl.hide') + '</button><div style="height:10px"></div>' +
+        '<button class="btn" id="lrep" style="background:#e0313b;box-shadow:0 4px 0 #9e1d27">🚩 ' + t('nl.report') + '</button>' +
+        '<button class="link" data-x>' + t('fresh.later') + '</button></div>', 'lmodal lact');
+      function go(kind, btn) {
+        btn.disabled = true; x.S.tap();
+        x.http('POST', '/api/letters/' + id + '/' + kind, {}, 1).then(function () {
+          x.haptic('ok'); x.toast(t(kind === 'report' ? 'nl.reported' : 'nl.hidden')); a.close(); if (done) { done(); }
+        }).catch(function () { btn.disabled = false; x.toast(t('error')); });
+      }
+      a.querySelector('#lhide').onclick = function () { go('hide', this); };
+      a.querySelector('#lrep').onclick = function () { go('report', this); };
     }
     function letterBox(opts) {
       opts = opts || {};
@@ -80,6 +96,9 @@
           '<button class="btn ghost-card" id="lself" style="margin-top:0">' + t('nl.writeSelf') + '</button></div>';
         if (!b.open) { countdown(Date.parse(b.at), s.querySelector('#lcd')); }
         [].forEach.call(s.querySelectorAll('.env.peek.long'), function (e) { e.onclick = function () { x.S.tap(); e.classList.toggle('big'); }; });
+        [].forEach.call(s.querySelectorAll('.env-more'), function (e) {
+          e.onclick = function (ev) { ev.stopPropagation(); x.S.tap(); letterActions(e.getAttribute('data-lid'), function () { m.close(); letterBox(opts); }); };
+        });
         s.querySelector('#lshare').onclick = function () { x.S.tap(); x.haptic(); shareBox(b, this); };
         s.querySelector('#lself').onclick = function () { x.S.tap(); m.close(); compose('me', null, function () { letterBox(opts); }); };
       }).catch(function () { x.toast(t('error')); m.close(); });
@@ -130,7 +149,8 @@
         }).catch(function (e) {
           btn.disabled = false; x.haptic('error');
           var c = e && e.message;
-          x.toast(c === 'long' ? t('nl.long') : c === 'enough' ? t('nl.enough') : c === 'daily' ? t('nl.daily') : t('error'));
+          x.toast(c === 'long' ? t('nl.long') : c === 'enough' ? t('nl.enough') : c === 'daily' ? t('nl.daily') : c === 'rude' ? t('nl.rude') : c === 'blocked' ? t('nl.blocked') : t('error'));
+          if (c === 'rude') { ta.focus(); }
         });
       };
     }
@@ -155,7 +175,10 @@
       n.querySelector('.ny-x').onclick = function () { n.remove(); };
       function show() {
         var l = list[i], slot = n.querySelector('.ny-slot');
-        slot.innerHTML = '<div class="lcard in"><div class="hd"><span>💌 ' + (i + 1) + ' / ' + list.length + '</span><span class="seal2">✓</span></div><p>' + esc(l.text) + '</p><div class="sig">' + (l.self ? t('nl.fromSelf') : esc(l.name)) + '</div></div>';
+        slot.innerHTML = '<div class="lcard in"><div class="hd"><span>💌 ' + (i + 1) + ' / ' + list.length + '</span><span class="seal2">✓</span></div><p>' + esc(l.text) + '</p><div class="sig">' + (l.self ? t('nl.fromSelf') : esc(l.name)) + '</div></div>' +
+          (l.self || !l.id ? '' : '<button class="link ny-rep" id="nyrep">🚩 ' + t('nl.report') + '</button>');
+        var rb = slot.querySelector('#nyrep');
+        if (rb) { rb.onclick = function () { x.S.tap(); letterActions(l.id, function () { list.splice(i, 1); if (!list.length) { n.remove(); return; } if (i >= list.length) { i = list.length - 1; } show(); }); }; };
         [].forEach.call(n.querySelectorAll('.nyprog i'), function (b, k) { b.classList.toggle('on', k <= i); });
         n.querySelector('#nynext').textContent = i + 1 < list.length ? t('nl.next') : t('nl.done');
       }
