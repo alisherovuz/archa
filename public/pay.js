@@ -118,7 +118,7 @@
           b.onclick = function () { x.S.tap(); x.haptic(); pick = b.getAttribute('data-it'); offer(); };
         });
         if (sheet.querySelector('#pgo')) { sheet.querySelector('#pgo').onclick = function () { x.S.tap(); x.haptic(); card(); }; }
-        sheet.querySelector('#pinv').onclick = function () { x.S.tap(); x.haptic(); if (x.tg) { invite(rt && rt.link); } else { x.openOut('https://t.me/' + (x.bot() || 'archa_ai')); } };
+        sheet.querySelector('#pinv').onclick = function () { x.S.tap(); x.haptic(); if (x.tg) { invite(rt && rt.link); } else { x.openOut('/go?pay=' + encodeURIComponent(pick)); } };
       }
 
       // ── 2 · the card: copy the number, pay, come back ──

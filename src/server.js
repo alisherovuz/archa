@@ -177,6 +177,12 @@ const webCookie = (id) => [`${WEB_COOKIE}=${id}.${webSig(id)}; Path=/; Max-Age=$
   `archa_in=1; Path=/; Max-Age=${365 * 86400}; Secure; SameSite=Lax`]; // the page can read this one: skip the account check for new visitors
 // short-lived signed tokens for moving between Telegram and the web
 const hopSig = (s) => crypto.createHmac('sha256', WEB_KEY).update('hop|' + s).digest('hex').slice(0, 12);
+/** card/tree/pro, or 'tree:<style>' / 'card:<design>' with the colon swapped for '_' (Telegram's startapp param allows no colon) */
+function webItemEnc(item) { return String(item || '').replace(':', '_'); }
+function webItemDec(enc) {
+  const item = /^(tree|card)_([a-z]+)$/.exec(String(enc || '')) ? enc.replace('_', ':') : enc;
+  return Shop.parse(item) ? item : null;
+}
 function hopToken(id) { const ts = Math.floor(Date.now() / 1000).toString(36); return `${Math.abs(id)}_${ts}_${hopSig(id + '|' + ts)}`; }
 function hopCheck(tok, negative) {
   const m = /^(\d{3,18})_([0-9a-z]{4,8})_([0-9a-f]{12})$/.exec(String(tok || ''));
@@ -646,8 +652,14 @@ route('POST', '/api/me', async (req) => {
   const me = await auth(req);
   const body = await readBody(req);
   const raw = String(body.start || me.start || '');
-  // "w<token>": a web visitor came over to Telegram; their tree and games move with them
-  if (raw[0] === 'w') { await adoptWeb(me, hopCheck(raw.slice(1), true)).catch((e) => console.warn('[adopt]', e.message)); }
+  // "w<token>" (an optional "-<item>" after it, from the website's "pay in Telegram" link): a web visitor came
+  // over to Telegram; their tree and games move with them, and a pending item reopens the Pay sheet right here
+  let payOpen = null;
+  if (raw[0] === 'w') {
+    const dash = raw.indexOf('-');
+    await adoptWeb(me, hopCheck(dash >= 0 ? raw.slice(1, dash) : raw.slice(1), true)).catch((e) => console.warn('[adopt]', e.message));
+    if (dash >= 0) { payOpen = webItemDec(raw.slice(dash + 1)); }
+  }
   // "<code>_k<n>" / "ch_<n>": the buttons under a tree posted in a channel (src/channels.js)
   const chp = Channels.parse(raw);
   const start = chp ? chp.code : /^(ny\d+|nlbox)$/.test(raw) ? null : /^[A-Za-z0-9]{4,12}$/.test(raw) ? raw : null;
@@ -668,7 +680,7 @@ route('POST', '/api/me', async (req) => {
   const open = start && start !== 'qorbobo' ? await treeView(me, start).catch(() => null) : null; // 'qorbobo' is the game's link into the app, not a tree
   return { __cookie: me.web ? `archa_in=1; Path=/; Max-Age=${365 * 86400}; Secure; SameSite=Lax` : undefined,
     user: { id: me.id, name: me.name, lang: u.lang, langSet: u.lang_set, canNotify: u.can_notify, web: !!me.web, region: u.region || null }, tree: t ? t.code : null, bot: BOT_USERNAME, qb: QB.isOpen(me.id), link: me.web ? SHARE_URL : deepLink(), open, joinGate: gateOn() && !me.web,
-    m2: M2.forMe(me.id, u && u.created_at), wads: WebAds.forWeb(me.web) };
+    m2: M2.forMe(me.id, u && u.created_at), wads: WebAds.forWeb(me.web), payOpen: payOpen || undefined };
 });
 
 route('POST', '/api/lang', async (req) => {
@@ -2456,7 +2468,10 @@ location.href='instagram://story-camera';
       const t = url.searchParams.get('t');
       let target = deepLink(t && /^[A-Za-z0-9]{4,12}$/.test(t) ? t : '');
       const w = await webUser(req).catch(() => null);
-      if (w && w.id < 0) { target = deepLink('w' + hopToken(w.id)); }
+      if (w && w.id < 0) {
+        const pay = webItemDec(url.searchParams.get('pay'));
+        target = deepLink('w' + hopToken(w.id) + (pay ? '-' + webItemEnc(pay) : ''));
+      }
       res.writeHead(302, { location: target, 'cache-control': 'no-store' }); return res.end();
     }
     const wl = req.method === 'GET' && /^\/w\/([0-9a-z_]{10,40})$/.exec(url.pathname);
