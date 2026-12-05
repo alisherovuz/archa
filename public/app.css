@@ -486,8 +486,10 @@ a.btn { text-decoration: none; text-align: center; box-sizing: border-box; }
 .xpetal { animation-name: xpetal; }
 @keyframes xpetal { 0% { transform: translate(0, -24px) rotate(0deg); opacity: 0; } 8% { opacity: .95; } 50% { transform: translate(calc(var(--dx, 10px) * -1), 260px) rotate(200deg); } 88% { opacity: .9; } 100% { transform: translate(var(--dx, 10px), 540px) rotate(400deg); opacity: 0; } }
 .xshoot { opacity: 0; animation: xshoot 8s ease-in infinite; }
+.xaurora { transform-box: view-box; animation: xaurora 9s ease-in-out infinite alternate; }
+@keyframes xaurora { 0% { transform: translate(-50px, 0); opacity: .6; } 50% { opacity: 1; } 100% { transform: translate(40px, -14px); opacity: .7; } }
 @keyframes xshoot { 0%, 78% { opacity: 0; transform: translate(0, 0); } 81% { opacity: 1; } 92%, 100% { opacity: 0; transform: translate(-190px, 108px); } }
-@media (prefers-reduced-motion: reduce) { .xglint, .xaura, .xrays, .xrays-in { animation: none; } .xglint { opacity: .8; } .xanim { display: none; } }
+@media (prefers-reduced-motion: reduce) { .xglint, .xaura, .xrays, .xrays-in, .xaurora { animation: none; } .xglint { opacity: .8; } .xanim { display: none; } }
 .lvcard { display: block; width: 100%; text-align: left; margin: 14px 0 6px; padding: 14px 16px 12px; border-radius: 18px; border: 2px solid #ecdcbc; background: #fff; box-shadow: 0 4px 0 #ecdcbc; color: var(--ink); font: inherit; cursor: pointer; }
 .lvcard:active { transform: translateY(2px); box-shadow: 0 2px 0 #ecdcbc; }
 .lvtop { display: flex; align-items: center; justify-content: space-between; font-weight: 900; font-size: 17px; }
@@ -519,11 +521,11 @@ a.btn { text-decoration: none; text-align: center; box-sizing: border-box; }
 .pay-round:active { transform: scale(.94); }
 .pay-round[data-b] { font-size: 32px; line-height: 1; padding-bottom: 4px; }
 .pay-pill { display: table; margin: -30px auto 14px; padding: 7px 20px; border-radius: 14px; font-weight: 900; letter-spacing: .14em; color: #fff; font-size: 17px;
-  background: linear-gradient(110deg, #4b4ff0 0%, #7d4bf2 55%, #f5a623 100%); box-shadow: 0 8px 24px rgba(91,79,240,.35); }
+  background: linear-gradient(110deg, #e0951a 0%, #f5b82e 55%, #ffd76a 100%); box-shadow: 0 8px 24px rgba(224,149,26,.35); }
 .pay-note { text-align: center; font-weight: 800; color: var(--green2); margin: 0 0 12px; font-size: 14px; }
 .pay-opts { display: grid; gap: 10px; margin-bottom: 16px; }
 .pay-opt { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 14px 14px; border-radius: 18px; background: #fff; border: 2px solid #ecdcbc; box-shadow: 0 4px 0 #ecdcbc; color: var(--ink); font: inherit; transition: transform .12s, border-color .15s, box-shadow .15s; }
-.pay-opt.on { border-color: #5b5ff2; box-shadow: 0 4px 0 #b9bbfa, 0 0 0 4px rgba(91,95,242,.14); }
+.pay-opt.on { border-color: #e0a400; box-shadow: 0 4px 0 #f0d58a, 0 0 0 4px rgba(255,201,60,.22); }
 .pay-opt:active { transform: translateY(2px); }
 .pay-em { font-size: 30px; flex: 0 0 auto; }
 .pay-txt { flex: 1 1 auto; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -534,8 +536,8 @@ a.btn { text-decoration: none; text-align: center; box-sizing: border-box; }
 .pay-price s { font-size: 12px; color: #b9a585; font-weight: 800; }
 .pay-price em { font-style: normal; font-size: 11.5px; font-weight: 900; color: var(--green2); }
 .pay-best { position: absolute; top: -10px; right: 14px; background: linear-gradient(180deg, #f04a52, var(--red)); color: #fff; font-size: 11px; font-weight: 900; padding: 3px 10px; border-radius: 999px; letter-spacing: .04em; box-shadow: 0 3px 0 var(--red2); }
-.btn.paygo { color: #fff; background: linear-gradient(180deg, #6a6ef7, #4b4ff0); box-shadow: 0 5px 0 #3236b8, 0 12px 24px rgba(75,79,240,.3); display: flex; align-items: center; justify-content: center; gap: 10px; }
-.btn.paygo:active { box-shadow: 0 1px 0 #3236b8; }
+.btn.paygo { color: #fff; background: linear-gradient(180deg, #3b8cf0, #1f6fd6); box-shadow: 0 5px 0 #15509e, 0 12px 24px rgba(31,111,214,.3); display: flex; align-items: center; justify-content: center; gap: 10px; }
+.btn.paygo:active { box-shadow: 0 1px 0 #15509e; }
 .btn.paygo.busy { animation: xaura 1s ease-in-out infinite; }
 .pay-cardico { width: 26px; height: 18px; border-radius: 4px; background: linear-gradient(135deg, #fff, #cfd2ff); position: relative; flex: 0 0 auto; }
 .pay-cardico::after { content: ''; position: absolute; left: 0; right: 0; top: 4px; height: 4px; background: #3236b8; opacity: .6; }
@@ -608,10 +610,14 @@ a.btn { text-decoration: none; text-align: center; box-sizing: border-box; }
 .sk { position: relative; flex: 0 0 64px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 2px 6px; border-radius: 14px; background: #fbf4e6; border: 2px solid transparent; color: var(--ink); font: inherit; transition: transform .12s, border-color .15s; }
 .sk svg { width: 38px; height: 44px; display: block; }
 .sk span { font-size: 11.5px; font-weight: 900; }
-.sk.on { border-color: #5b5ff2; background: #eef0ff; }
+.sk.on { border-color: #ffc93c; background: #fff6d9; }
 .sk:active { transform: scale(.95); }
 .sk-lock { position: absolute; top: 3px; right: 4px; font-style: normal; font-size: 11px; }
 .skincard.owned .sk-lock { display: none; }
+.sk-p { font-style: normal; font-size: 9.5px; font-weight: 900; color: #a8741c; margin-top: -2px; }
+.sk.open .sk-lock, .sk.open .sk-p, .st.open .lk, .st.open .st-p { display: none; }
+.st-p { display: block; font-style: normal; font-size: 10.5px; font-weight: 900; color: #a8741c; margin-top: 1px; }
+.pay-sw svg { width: 30px; height: 35px; display: block; }
 .xtw2 { animation: xtw2 2.4s ease-in-out infinite; }
 @keyframes xtw2 { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .pcard, .pcard-shine, .xtw2, .pay-up::after { animation: none !important; } }
@@ -649,7 +655,7 @@ a.btn { text-decoration: none; text-align: center; box-sizing: border-box; }
 .rgmini div.me i { background: var(--green); } .rgmini div.me { color: var(--green2); }
 .swrow { display: flex; gap: 6px; margin-top: 8px; }
 .swrow span { width: 34px; height: 40px; border-radius: 10px; display: grid; place-items: center; background: #fbf4e6; }
-.swrow span.on { outline: 2.5px solid #5b5ff2; background: #eef0ff; }
+.swrow span.on { outline: 2.5px solid #ffc93c; background: #fff6d9; }
 .swrow svg { width: 24px; height: 30px; }
 .links { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px 16px; margin: 16px 0 0; }
 .links button { background: none; color: var(--muted); font: inherit; font-size: 13px; font-weight: 800; text-decoration: underline; text-underline-offset: 3px; }
@@ -726,9 +732,9 @@ a.btn { text-decoration: none; text-align: center; box-sizing: border-box; }
 .st { flex: 0 0 76px; border-radius: 18px; background: #fbf4e6; padding: 10px 4px 8px; text-align: center; border: 2.5px solid transparent; position: relative; font: inherit; color: var(--ink); transition: transform .15s cubic-bezier(.3,0,.2,1.4); }
 .st:active { transform: scale(.94); }
 .st svg { width: 46px; height: 54px; } .st > span:last-child { display: block; font-size: 12.5px; font-weight: 900; margin-top: 2px; }
-.st.on { border-color: #5b5ff2; background: #eef0ff; } .st .lk { position: absolute; top: 5px; right: 7px; font-size: 12px; }
+.st.on { border-color: #ffc93c; background: #fff6d9; } .st .lk { position: absolute; top: 5px; right: 7px; font-size: 12px; }
 .stylemodal.owned .st .lk { display: none; }
-.st.on::after { content: '✓'; position: absolute; top: -8px; right: -6px; width: 22px; height: 22px; border-radius: 50%; background: #5b5ff2; color: #fff; font-size: 13px; font-weight: 900; display: grid; place-items: center; }
+.st.on::after { content: '✓'; position: absolute; top: -8px; right: -6px; width: 22px; height: 22px; border-radius: 50%; background: #2fbf8f; color: #fff; font-size: 13px; font-weight: 900; display: grid; place-items: center; }
 .st-cta { display: flex; align-items: center; gap: 10px; margin-top: 6px; animation: fadeIn .25s ease both; }
 .st-cta .btn { flex: 1; font-size: 16px; padding: 14px 12px; }
 .st-cta small { flex: 0 0 auto; font-weight: 800; color: var(--muted); font-size: 12.5px; text-align: center; line-height: 1.3; }

@@ -19,11 +19,12 @@ async function cardJpeg(st) {
   Art.draw(c.getContext('2d'), Art.W, Art.H, st, st.design === 'archa' ? await mark() : null);
   return c.encode('jpeg', 88);
 }
-/** The 6 designs side by side with numbers (premium ones marked when locked). */
-async function pickerJpeg(locked) {
-  const w = 1080, tw = (w - 16 * 4) / 3, h = Math.round(16 * 3 + tw * 16 / 9 * 2);
+/** All designs side by side with numbers, premium ones with their price (tags: { 1: '5 000', 2: '7 000' }). */
+async function pickerJpeg(tags) {
+  const cols = Art.PICK_COLS, rows = Math.ceil(Art.DESIGNS.length / cols), w = 1080, tw = (w - 16 * (cols + 1)) / cols;
+  const h = Math.round(16 * (rows + 1) + tw * 16 / 9 * rows);
   const c = createCanvas(w, h);
-  Art.drawPicker(c.getContext('2d'), w, h, locked, await mark());
+  Art.drawPicker(c.getContext('2d'), w, h, tags, await mark());
   return c.encode('jpeg', 85);
 }
 /** The same card in the 3 fonts, side by side, for choosing the lettering. */
