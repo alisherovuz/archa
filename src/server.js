@@ -95,7 +95,10 @@ const T = {
 const L = (lang) => T[lang] || T.uz;
 const langOf = (code) => (code && /^ru|^be|^kk|^ky|^tg/.test(code) ? 'ru' : code && /^uz/.test(code) ? 'uz' : code ? 'en' : 'uz');
 const deepLink = (code) => `https://t.me/${BOT_USERNAME}/${APP_SHORT_NAME}` + (code ? `?startapp=${code}` : '');
-const clean = (s, max) => String(s || '').replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, max);
+// cut by characters, not UTF-16 halves: slicing through an emoji left half of it, and Telegram refuses the whole message
+// ("text must be encoded in UTF-8": 331 letter-box shares a day failed on a name like that, 5 Dec)
+const utf8 = (s) => String(s || '').replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '');
+const clean = (s, max) => Array.from(utf8(s).replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim()).slice(0, max).join('');
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 /** Keeps a memory cache under `max` by dropping its oldest tenth. Wiping a full cache at once (as before) made every
@@ -1265,7 +1268,29 @@ function putImage(id, buf) {
   IMAGES.set(id, { buf, at: Date.now(), fileId: null }); imgBytes += buf.length;
   while (imgBytes > IMG_MAX_BYTES && IMAGES.size > 1) { dropImage(IMAGES.keys().next().value); }
 }
+// Pictures handed to Telegram as a link (photo_url) wait in a room of their own: Telegram downloads one from us when the
+// share is sent, and in the main room the flood of Instagram and card pictures (400 MB in about 5 minutes at peak)
+// pushed them out first; the send then failed with a red "!". Here they stay 20 minutes, or 10 more after Telegram took them.
+const LINKED = new Map(); // id → the same row, plus linkedAt, fetchedAt
+const LINK_TTL = 20 * 60 * 1000, LINK_MAX_BYTES = Number(process.env.LINK_MAX_MB || 250) * 1048576;
+let linkBytes = 0;
+const linkStat = { linked: 0, fetched: 0, gone: 0, oldest: 0, pushed: 0 }; // per minute, in the [health] line
+function dropLinked(id) { const x = LINKED.get(id); if (x) { linkBytes -= x.buf.length; LINKED.delete(id); } }
+function linkImage(id) {
+  if (LINKED.has(id)) { return true; }
+  const x = IMAGES.get(id); if (!x) { return false; }
+  IMAGES.delete(id); imgBytes -= x.buf.length;
+  x.linkedAt = Date.now(); LINKED.set(id, x); linkBytes += x.buf.length; linkStat.linked++;
+  if (linkBytes > LINK_MAX_BYTES) {
+    // make room with pictures Telegram already has first, then the oldest ones (counted: they would fail if still sent)
+    for (const [k, v] of LINKED) { if (linkBytes <= LINK_MAX_BYTES) { break; } if (v.fetchedAt) { dropLinked(k); } }
+    while (linkBytes > LINK_MAX_BYTES && LINKED.size > 1) { dropLinked(LINKED.keys().next().value); linkStat.pushed++; }
+  }
+  return true;
+}
 function getImage(id) {
+  const l = LINKED.get(id);
+  if (l) { if (Date.now() - l.linkedAt > LINK_TTL) { dropLinked(id); return null; } return l; }
   const x = IMAGES.get(id);
   if (!x) { return null; }
   if (Date.now() - x.at > IMG_TTL) { dropImage(id); return null; }
@@ -1298,7 +1323,7 @@ route('POST', '/api/share', async (req) => {
     const result = await boxResult({ id: me.id, name: me.name }, lg);
     const r = await tg.call('savePreparedInlineMessage', { user_id: me.id, result, allow_user_chats: true, allow_group_chats: true, allow_channel_chats: true });
     if (!r.ok) { log(me, 'share_fail', null, { kind: 'box', error: r.description }); throw new HttpError(502, 'share failed'); }
-    log(me, 'share', null, { kind: 'box' });
+    log(me, 'share', null, { kind: 'box', photo: result.photo_file_id ? 'telegram' : result.photo_url ? 'url' : 'none' });
     return { id: r.result.id, link: deepLink('ny' + me.id), text: String(result.caption || (result.input_message_content || {}).message_text || '').replace(/<[^>]+>/g, '') };
   }
   if (body.card && !body.code) {
@@ -1321,6 +1346,7 @@ route('POST', '/api/share', async (req) => {
     url = deepLink(t.code); btn = tx.shareBtn;
   } else if (kind === 'app') { caption = tx.shareApp; url = deepLink(); btn = tx.shareAppBtn; }
   const imageId = /^[a-f0-9]{24}$/.test(String(body.imageId || '')) ? body.imageId : null;
+  caption = utf8(caption); // names stored before clean() was emoji-safe can still hold half an emoji
   const reply_markup = { inline_keyboard: [[{ text: btn, url }]] };
   // Telegram's own copy of the picture: shared from Telegram's servers, never half-downloaded from ours
   const fileId = imageId ? await telegramPhoto(imageId, `${note}\nshared by ${me.name || ''}${me.username ? ' @' + me.username : ''}${kind === 'challenge' ? ' (challenge)' : ''}`).catch((e) => { console.warn('[share]', e.message); return null; }) : null;
@@ -1329,6 +1355,7 @@ route('POST', '/api/share', async (req) => {
     : imageId
     ? { type: 'photo', id: crypto.randomBytes(6).toString('hex'), photo_url: `${APP_URL}/img/${imageId}.jpg`, thumbnail_url: `${APP_URL}/img/${imageId}.jpg`, caption, reply_markup }
     : { type: 'article', id: crypto.randomBytes(6).toString('hex'), title: caption.split('\n')[0], description: caption.split('\n')[1] || '', thumbnail_url: `${APP_URL}/share.jpg`, input_message_content: { message_text: caption }, reply_markup };
+  if (!fileId && imageId) { linkImage(imageId); }
   const r = await tg.call('savePreparedInlineMessage', { user_id: me.id, result, allow_user_chats: true, allow_group_chats: true, allow_channel_chats: true });
   if (!r.ok) { log(me, 'share_fail', body.code || null, { error: r.description }); throw new HttpError(502, 'share failed'); }
   log(me, 'share', body.code || null, { kind, photo: fileId ? 'telegram' : imageId ? 'url' : 'none' });
@@ -1369,14 +1396,14 @@ async function boxResult(user, lang) {
       // Telegram's own copy is best, but at the peak the storage channel is slowed down: wait a little, never long
       // (an inline answer has 10 s), and otherwise send the picture from our address, as tree shares do
       const up = telegramPhoto(pic.img, `💌 box of ${first} (${n})`).then((f) => { if (f) { pic.file = f; } return f; }).catch(() => null);
-      await Promise.race([up, sleep(2500)]);
+      await Promise.race([up, sleep(4000)]);
     }
   }
   const caption = tx.cap(escH(first), n);
   const reply_markup = { inline_keyboard: [[{ text: tx.write(uzDat(first)), url: deepLink('ny' + user.id) }], [{ text: tx.mine, url: deepLink('nlbox') }]] };
   const id = crypto.randomBytes(6).toString('hex');
   if (pic && pic.file) { return { type: 'photo', id, photo_file_id: pic.file, caption, parse_mode: 'HTML', reply_markup }; }
-  if (pic) { const url = `${APP_URL}/img/${pic.img}.jpg`; return { type: 'photo', id, photo_url: url, thumbnail_url: url, photo_width: 1080, photo_height: 1350, caption, parse_mode: 'HTML', reply_markup }; }
+  if (pic) { linkImage(pic.img); const url = `${APP_URL}/img/${pic.img}.jpg`; return { type: 'photo', id, photo_url: url, thumbnail_url: url, photo_width: 1080, photo_height: 1350, caption, parse_mode: 'HTML', reply_markup }; }
   return { type: 'article', id, title: caption.replace(/<[^>]+>/g, '').split('\n')[0], input_message_content: { message_text: caption, parse_mode: 'HTML' }, reply_markup };
 }
 
@@ -1391,8 +1418,8 @@ async function telegramPhoto(imageId, note) {
   for (let k = 0; k < pool.length && k < 3; k++) {
     const c = pool[(storageTurn++) % pool.length];
     if ((storageBusy.get(c) || 0) > Date.now()) { continue; }
-    // at most 2 uploads at a time: bursts of shares all hit Telegram's limit before its first "slow down" came back
-    if (storageInFlight >= 2) { return null; }
+    // a few uploads at a time per channel: bursts of shares all hit Telegram's limit before its first "slow down" came back
+    if (storageInFlight >= Math.min(12, Math.max(2, pool.length * 2))) { return null; } // two per storage channel
     storageInFlight++;
     try { r = await tg.uploadPhoto(c, row.buf, note); } finally { storageInFlight--; }
     chat = c;
@@ -1418,6 +1445,7 @@ let nudgeBusy = false;
 function imageSweep() {
   const now = Date.now();
   for (const [id, x] of IMAGES) { if (now - x.at > IMG_TTL) { dropImage(id); } }
+  for (const [id, x] of LINKED) { if (now - x.linkedAt > LINK_TTL || (x.fetchedAt && now - x.fetchedAt > 600000)) { dropLinked(id); } }
 }
 
 async function nudgeSweep() {
@@ -2252,6 +2280,9 @@ setInterval(() => {
     const d = dbStats();
     console.log(`[db] ${d.n} queries/min · avg ${d.avg}ms · ${d.slow} over 1s · slowest ${d.max}ms · up to ${d.waiting} waiting for a free connection (${d.busy} of ${d.size} in use)`);
     console.log(`[health] ${health.reqs} req/min · max wait ${health.lag}ms · ${health.slow} slower than 2s${top ? ' (' + top + ')' : ''} · slowest ${health.worst}ms ${health.worstPath} · ${health.gone} dropped by the phone mid-request · ${IMAGES.size} pictures ${Math.round(imgBytes / 1048576)} MB`);
+    // shares sent as a link to our picture: how many Telegram came for, and how many were already gone (a red "!")
+    console.log(`[share] ${linkStat.linked} sent as a picture link · Telegram took ${linkStat.fetched} (oldest ${Math.round(linkStat.oldest / 1000)} s) · ${linkStat.gone} gone · ${linkStat.pushed} pushed out unsent · ${LINKED.size} waiting, ${Math.round(linkBytes / 1048576)} MB`);
+    linkStat.linked = 0; linkStat.fetched = 0; linkStat.gone = 0; linkStat.oldest = 0; linkStat.pushed = 0;
   }
   console.log(Prof.line());
   // bot buttons feel dead when Telegram's queue of updates for us grows: show it next to the numbers
@@ -2368,6 +2399,8 @@ location.href='instagram://story-camera';
     const img = /^\/img\/([a-f0-9]{24})\.jpg$/.exec(url.pathname);
     if (req.method === 'GET' && img) {
       const x = getImage(img[1]);
+      const fromTg = /TelegramBot/i.test(req.headers['user-agent'] || '');
+      if (fromTg) { if (x) { linkStat.fetched++; x.fetchedAt = Date.now(); linkStat.oldest = Math.max(linkStat.oldest, Date.now() - (x.linkedAt || x.at)); } else { linkStat.gone++; } }
       if (!x) { return send(res, 404, { error: 'not found' }); }
       const buf = x.buf;
       res.writeHead(200, { 'content-type': 'image/jpeg', 'content-length': buf.length, 'cache-control': 'public, max-age=86400' });
