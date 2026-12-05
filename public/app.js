@@ -126,8 +126,8 @@
     opts = opts || {};
     document.body.className = 'mode-' + mode;
     app.innerHTML =
-      '<div class="top"><div class="chips">' + (!tg && back._web ? '<button class="chip round" id="wback">‹</button>' : '') + '<button class="chip" id="lang">🌐 ' + I18N.get().toUpperCase() + '</button></div>' +
-      '<div class="chips">' + '' + '<button class="chip round" id="snd">' + (S.isMuted() ? '🔇' : '🔊') + '</button></div></div>' +
+      '<div class="top"><div class="chips">' + (!tg && back._web ? '<button class="chip round" id="wback" aria-label="' + t('a11y.back') + '">‹</button>' : '') + '<button class="chip" id="lang">🌐 ' + I18N.get().toUpperCase() + '</button></div>' +
+      '<div class="chips">' + '' + '<button class="chip round" id="snd" aria-label="' + t('a11y.sound') + '">' + (S.isMuted() ? '🔇' : '🔊') + '</button></div></div>' +
       '<div class="stage" id="stage">' + (opts.title ? '<div class="tree-title">' + opts.title + '</div>' : '') + (opts.crown ? '<div class="tree-crown">👑 ' + t('m2.crown') + '</div>' : '') + (opts.hero ? '<div class="hero-title">' + opts.hero + '</div>' : '') + '<div class="verdict" id="verdict"></div></div>' +
       '<div class="panel"><div class="inner fade-in" id="panel"></div></div>';
     $('#lang').onclick = function () { haptic(); langSheet(); };
@@ -140,6 +140,10 @@
   var LANGS = [['uz', "O'zbekcha"], ['ru', 'Русский'], ['en', 'English']];
   function chooseLang(l) {
     I18N.set(l); me.user.lang = l; me.user.langSet = true;
+    try {
+      var u = new URL(location.href);
+      if (u.searchParams.has('lang')) { u.searchParams.set('lang', l); history.replaceState(history.state, '', u.pathname + u.search + u.hash); }
+    } catch (e) { /* an old browser: the address stays */ }
     if (me.user.id) { api.lang(l).catch(function () {}); } // a web visitor before saying their name has no account yet
   }
   function langButtons() {
@@ -976,7 +980,7 @@
 
   // ── sharing: a picture card → Telegram's share sheet / Stories ─────────────
   function cardFor(d, story) {
-    var key = 'v5' + (story === 'ig' ? 'i' : story ? 's' : 'p') + d.tree.code + ':' + d.board.length;
+    var key = 'v5' + (story === 'ig' ? 'i' : story ? 's' : 'p') + d.tree.code + ':' + d.board.length + ':' + I18N.get();
     if (cardCache[key]) { return Promise.resolve(cardCache[key]); }
     return renderCard(d, story).then(function (data) { return api.image(data); }).then(function (img) { cardCache[key] = img; return img; });
   }
@@ -1112,7 +1116,7 @@
     var st = cardState;
     var v = document.createElement('div'); v.className = 'cardmk';
     v.innerHTML =
-      '<div class="cm-top"><button class="chip round" id="cmb">‹</button><b>' + t('card.title') + '</b><span></span></div>' +
+      '<div class="cm-top"><button class="chip round" id="cmb" aria-label="' + t('a11y.back') + '">‹</button><b>' + t('card.title') + '</b><span></span></div>' +
       '<div class="cm-prev"><canvas id="cmc" width="540" height="960"></canvas></div>' +
       '<div class="cm-body">' +
         '<label class="cm-l">' + t('card.to') + '</label><input class="cm-in" id="cmto" maxlength="28" placeholder="' + esc(t('card.toPh')) + '" value="' + esc(st.to) + '">' +
@@ -1184,17 +1188,25 @@
     cardFriends().then(function (n) { st.friends = n; renderDesigns(); });
   }
   function clean(s) { return String(s || '').replace(/\s+/g, ' ').trim(); }
+  /** On the website a link to Telegram opens in a new tab (where a browser won't, in the same one). */
+  function openOut(url, w) {
+    w = w || null;
+    if (!w) { try { w = window.open(url, '_blank'); } catch (e) { w = null; } } // null when the browser blocks it
+    else { try { w.location.href = url; } catch (e) { w = null; } }
+    if (!w) { location.href = url; }
+  }
 
   // premium designs are made in the bot only: there they open after 5 friends join through your link
   function cardLocked() {
+    if (document.querySelector('.modal.over-cm')) { return; } // already up: a second tap doesn't stack another
     api.event('card_lock_tg');
-    var m = document.createElement('div'); m.className = 'modal';
+    var m = document.createElement('div'); m.className = 'modal over-cm'; // above the card maker (it covers ordinary sheets)
     m.innerHTML = '<div class="sheet"><div class="big-ball">⭐</div><h2>' + t('card.lockTitle') + '</h2><p class="sub">' + t('card.lockSub', { n: 5 }) + '</p>' +
       '<button class="btn tg" id="cl1">' + t('card.lockTg') + '</button><button class="link" id="cl2">' + t('fresh.later') + '</button></div>';
     document.body.appendChild(m);
     $('#cl2', m).onclick = function () { m.remove(); };
     m.onclick = function (e) { if (e.target === m) { m.remove(); } };
-    $('#cl1', m).onclick = function () { S.tap(); location.href = 'https://t.me/' + ((me && me.bot) || 'archa_ai') + '?start=tabrik'; };
+    $('#cl1', m).onclick = function () { S.tap(); m.remove(); openOut('https://t.me/' + ((me && me.bot) || 'archa_ai') + '?start=tabrik'); };
   }
 
 
@@ -1318,11 +1330,13 @@
   function store(k, v) { try { if (v === null) { localStorage.removeItem(k); } else { localStorage.setItem(k, v); } } catch (e) {} }
   function stored(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function tgLogin() {
+    // the tab is opened right on the tap (a browser blocks one opened later, after the server answers)
+    var w = null; try { w = window.open('about:blank', '_blank'); } catch (e) { w = null; }
     http('POST', '/api/web/login-start').then(function (r) {
       store(LOGIN_KEY, r.nonce + '|' + Date.now());
       loginWatch();
-      location.href = r.url; // Telegram opens; pressing Start there logs this browser in
-    }).catch(fail);
+      openOut(r.url, w); // Telegram opens; pressing Start there logs this browser in
+    }).catch(function (e) { try { if (w) { w.close(); } } catch (x) {} fail(e); });
   }
   /** Checks whether Start was pressed in the bot; on success the page reloads as the Telegram account. */
   function loginWatch() {
