@@ -6,8 +6,9 @@
 // only for posting, editing and deleting) → the bot is added → the tree is posted at once → the bot says "done".
 // Added some other way (by hand, for the Qorbobo game): the bot asks the person in its chat, with a "post" button.
 //
-// Every player who comes in through a post is counted for that channel (opens, new players, games, new trees), and
-// only those players appear in that channel's top 10: someone who played from a private link is never shown in public.
+// Every player who comes in through a post is counted for that channel (opens, new players, games, new trees). The top
+// under the post is the tree's own top, the same one anyone who taps "play" sees (5 Dec: showing only the players who came
+// through the post left a 5/10 friend off it and the owner took it for a bug). A second try shows with 🔁.
 //
 // Admin: /channels lists them, biggest and best first. Admins are only pinged for big channels (partner material).
 'use strict';
@@ -134,9 +135,8 @@ function create(opts) {
 
   // ── the post ──
   async function board(p) {
-    const r = await q(`SELECT p.name, p.score, count(*) OVER () AS n FROM channel_plays c
-        JOIN plays p ON p.tree_id = c.tree_id AND p.user_id = c.user_id AND p.finished_at IS NOT NULL
-        WHERE c.tree_id = $1 AND c.channel_id = $2 ORDER BY p.score DESC, p.finished_at ASC LIMIT 10`, [p.tree, p.cid]);
+    const r = await q(`SELECT name, score, retried, count(*) OVER () AS n FROM plays
+        WHERE tree_id = $1 AND finished_at IS NOT NULL ORDER BY score DESC, finished_at ASC LIMIT 10`, [p.tree]);
     return { rows: r.rows, n: r.rows.length ? Number(r.rows[0].n) : 0 };
   }
   function caption(p, b, withName) {
@@ -146,7 +146,7 @@ function create(opts) {
     lines.push(t.head, '', t.sub, '');
     if (b.n) {
       lines.push(t.top);
-      b.rows.forEach((r, i) => lines.push(`${MEDALS[i] || (i + 1) + '.'} ${esc(short(r.name, 20))} · ${r.score}/10`));
+      b.rows.forEach((r, i) => lines.push(`${MEDALS[i] || (i + 1) + '.'} ${esc(short(r.name, 20))} · ${r.score}/10${r.retried ? ' 🔁' : ''}`));
       lines.push('', t.played(fmt(b.n)));
     } else { lines.push(t.empty); }
     return lines.join('\n');

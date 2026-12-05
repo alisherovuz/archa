@@ -283,8 +283,9 @@
       if (!name) { $('#nm').focus(); return; }
       // a new web visitor: the tree's name is their name too, so there's no extra step
       if (me.user.anon) { var b = $('#next'); b.disabled = true; return webJoin(name).then(go).catch(function (e) { b.disabled = false; fail(e); }); }
-      var ids = shuffle(QUESTIONS.active.map(function (q) { return q.id; }));
-      draft = { name: name, ids: ids.slice(0, 10), pool: ids.slice(10), answers: [] };
+      // 10 questions from the sections (questions.js pick): 2 New Year + 8 everyday, never the same quiz twice
+      var pk = QUESTIONS.pick(10);
+      draft = { name: name, ids: pk.ids, left: pk.left, skipped: pk.skipped, answers: [] };
       S.tap(); haptic(); createAsk(0);
     };
     $('#next').onclick = go;
@@ -296,10 +297,12 @@
     var p = frame('quiz');
     for (var k = 0; k < i; k++) { tree.decorate(k, false); tree.light(k + 1, true); }
     var id = draft.ids[i], q = qText(id, draft.name);
+    var sec = QUESTIONS.secOf(id);
     p.innerHTML = '<div class="ribbon">' + t('create.badge', { i: i + 1 }) + '</div>' +
+      (sec ? '<div class="sec-chip">' + t('sec.' + sec) + '</div>' : '') +
       '<div class="qtext">' + q.q + '</div>' + optsHtml(q.o) +
       '<p class="small">' + t('create.hint') + '</p>' +
-      (draft.pool.length ? '<button class="link" id="swap">' + t('create.swap') + '</button>' : '');
+      (draft.left ? '<button class="link" id="swap">' + t('create.swap') + '</button>' : '');
     bindOpts(p, function (o, btn) {
       $('.opts', p).classList.add('locked'); btn.classList.add('is-picked');
       draft.answers[i] = { q: id, a: o };
@@ -309,7 +312,8 @@
       setTimeout(function () { if (i < 9) { createAsk(i + 1); } else { createFinish(); } }, 1250);
     });
     if ($('#swap')) {
-      $('#swap').onclick = function () { draft.pool.push(draft.ids[i]); draft.ids[i] = draft.pool.shift(); S.tap(); createAsk(i); };
+      // the next one from the same section; a skipped question doesn't come back (questions.js swap)
+      $('#swap').onclick = function () { QUESTIONS.swap(draft, i); S.tap(); createAsk(i); };
     }
   }
 
@@ -402,7 +406,7 @@
     return '<div class="board">' + d.board.map(function (r) {
       var medal = r.rank === 1 ? '👑' : r.rank === 2 ? '🥈' : r.rank === 3 ? '🥉' : r.rank;
       return '<div class="prow' + (r.you ? ' you' : '') + '" data-id="' + r.id + '"><span class="rk">' + medal + '</span><span class="nm">' + esc(r.name) + (r.you ? ' (' + t('you') + ')' : '') + '</span>' +
-        (r.hasWish ? '<span class="wi">' + (r.reply ? '💬' : '💌') + '</span>' : '') + '<span class="sc">' + r.score + '/10</span></div>';
+        (r.hasWish ? '<span class="wi">' + (r.reply ? '💬' : '💌') + '</span>' : '') + '<span class="sc">' + (r.re ? '<i class="re" title="' + esc(t('retry.mark')) + '">🔁</i>' : '') + r.score + '/10</span></div>';
     }).join('') + '</div>';
   }
   function bindBoard(p, d) {
@@ -415,7 +419,7 @@
     S.pop(); haptic();
     var m = document.createElement('div'); m.className = 'modal';
     m.innerHTML = '<div class="sheet"><h2>' + t(n >= 10 ? 'group.star' : 'group.title', { n: n }) + '</h2><div class="board" style="max-height:50vh;overflow:auto">' +
-      list.map(function (r) { return '<div class="prow' + (r.you ? ' you' : '') + '" data-id="' + r.id + '"><span class="rk">' + r.rank + '</span><span class="nm">' + esc(r.name) + '</span>' + (r.hasWish ? '<span class="wi">💌</span>' : '') + '<span class="sc">' + r.score + '/10</span></div>'; }).join('') +
+      list.map(function (r) { return '<div class="prow' + (r.you ? ' you' : '') + '" data-id="' + r.id + '"><span class="rk">' + r.rank + '</span><span class="nm">' + esc(r.name) + '</span>' + (r.hasWish ? '<span class="wi">💌</span>' : '') + '<span class="sc">' + (r.re ? '<i class="re">🔁</i>' : '') + r.score + '/10</span></div>'; }).join('') +
       '</div><div style="height:14px"></div><button class="btn green" id="ok">OK</button></div>';
     m.onclick = function (e) {
       var row = e.target.closest && e.target.closest('.prow');
@@ -1434,6 +1438,7 @@
         S.unlock(); S.tap(); haptic(); this.disabled = true;
         var rb = this;
         api.retry(d.tree.code).then(function (s) {
+          if (s.locked) { rb.disabled = false; return retryLocked(s); }
           d.board = d.board.filter(function (r) { return !r.you; });
           friendQuiz(d, s.questions, 0, 0);
         }).catch(function (e) { rb.disabled = false; if (needJoin(e, function () { rb.onclick(); })) { return; } fail(e); });
@@ -1455,6 +1460,32 @@
     var b = d.board || []; if (b.length < 3) { return ''; }
     var a = b.reduce(function (s, r) { return s + r.score; }, 0) / b.length;
     return '<p class="small" style="margin:-8px 0 14px">' + t('r.avg', { a: (Math.round(a * 10) / 10).toString(), c: b.length }) + '</p>';
+  }
+
+  /** The second try is not free: 3 friends through your invite link (dots fill as they come), or Pro. */
+  function retryLocked(s) {
+    S.pop(); haptic();
+    var m = document.createElement('div'); m.className = 'modal';
+    var dots = Array.apply(null, Array(s.need)).map(function (_, i) { return '<i class="' + (i < s.have ? 'on' : '') + '">' + (i < s.have ? '✓' : '') + '</i>'; }).join('');
+    m.innerHTML = '<div class="sheet"><h2>' + t('retry.lockT') + '</h2>' +
+      '<p class="small" style="margin:0 0 14px">' + t(s.web ? 'retry.lockWeb' : 'retry.lockS', { n: s.need }) + '</p>' +
+      (s.web ? '' : '<div class="pay-dots">' + dots + '</div>' +
+        '<button class="btn green" id="rinv">' + t('retry.invite') + '</button><div style="height:10px"></div>' +
+        (Pay ? '<button class="btn" id="rpro">' + t('retry.pro') + '</button>' : '')) +
+      '<button class="link" id="rx">' + t('retry.later') + '</button></div>';
+    document.body.appendChild(m);
+    var close = function () { m.remove(); };
+    m.onclick = function (e) { if (e.target === m) { close(); } };
+    $('#rx', m).onclick = function () { S.tap(); close(); };
+    if ($('#rinv', m)) {
+      $('#rinv', m).onclick = function () {
+        S.tap(); haptic();
+        var url = 'https://t.me/share/url?url=' + encodeURIComponent(s.link) + '&text=' + encodeURIComponent(t('pay.inviteText'));
+        try { tg.openTelegramLink(url); } catch (e) { window.open(url, '_blank'); }
+      };
+    }
+    if ($('#rpro', m)) { $('#rpro', m).onclick = function () { S.tap(); close(); Pay.open('pro'); }; }
+    api.event('retry_lock');
   }
 
   /** After the game: the owner's answer to every question, next to the friend's. */
