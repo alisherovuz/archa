@@ -270,6 +270,7 @@ setInterval(() => { flushStats(); }, 30000).unref();
 // Counted every day in stat_days, but not kept as rows: these four were about two thirds of the activity log
 // (3 million rows a day) and every one of them can be read from the plays table. The log is for the rarer things.
 const COUNT_ONLY = new Set(['tree_view', 'play_start', 'play_resume', 'play_finish', 'qb_tree', 'morning_open', 'recap_open', 'm2_show', 'm2_live', 'm2_story', 'm2_share', 'm2_make', 'region_open', 'top_open', 'top_share', 'region_share', 'region_pick', 'region_change', 'region_light']);
+for (const v of require('./webads').COUNTERS) { COUNT_ONLY.add(v); }
 function log(user, type, tree, data) {
   if (COUNT_ONLY.has(type)) { bump(type); return; }
   // Postgres refuses half an emoji (a lone surrogate, e.g. a name cut mid-emoji) and \u0000 inside json:
@@ -301,6 +302,8 @@ const Letters = require('./letters').create({ q, tg, sendUser: (b) => sendUser(b
 const Shop = require('../public/catalog.js');
 // 🏆 the trees with the most friends
 const Top = require('./top').create({ q });
+// 💵 Monetag on the website (src/webads.js, /webads in the bot); its counters are counted, not logged
+const WebAds = require('./webads').create({ q, onMeta: () => { try { buildLanding(pubStats || {}); } catch (e) { /* the next count rebuilds it */ } } });
 const Pay = require('./pay').create({ q, tg, adminIds: ADMIN_IDS, appUrl: APP_URL, inviteLink: (id) => inviteLink(id), friends: (id) => cardFriends(id), log: (u, type, tree, data) => log(u, type, tree, data) });
 // one message to every group and channel the bot is in (src/groupmsg.js), sent by an admin with /groupmsg
 const GroupMsg = require('./groupmsg').create({ q, tg, stat: (type, n) => bump(type, n), deepLink: (p) => deepLink(p),
@@ -510,7 +513,7 @@ const BJS = assets.entry(fs.readFileSync(path.join(PUBLIC, 'big.js')), 'text/jav
 const BJS_PATH = '/m/' + BJS.etag.replace(/"/g, '') + '.js';
 function buildLanding(st) {
   const f = (n) => (n ? Number(n).toLocaleString('en-US') : '—');
-  const html = LANDING_SRC.replace('__USERS__', f(st.users)).replace('__INSTA__', f(st.insta))
+  const html = LANDING_SRC.replace('<head>', '<head>' + WebAds.meta()).replace('__USERS__', f(st.users)).replace('__INSTA__', f(st.insta))
     .replace('__RATE__', pubPace ? pubPace.join(',') : '').replace('__M__', millionOn() ? 'on' : '').replace('__MAT__', millionAt() || '').replace('__MN__', String(MILLION_N)).replace('__MJS__', MJS_PATH).replace('__BJS__', BJS_PATH);
   // rebuilt every minute: brotli at its top setting took ~35 ms of the core each time, a lighter one is a few ms
   landingLive = assets.entry(Buffer.from(html), 'text/html; charset=utf-8', 'no-cache', 5);
@@ -665,7 +668,7 @@ route('POST', '/api/me', async (req) => {
   const open = start && start !== 'qorbobo' ? await treeView(me, start).catch(() => null) : null; // 'qorbobo' is the game's link into the app, not a tree
   return { __cookie: me.web ? `archa_in=1; Path=/; Max-Age=${365 * 86400}; Secure; SameSite=Lax` : undefined,
     user: { id: me.id, name: me.name, lang: u.lang, langSet: u.lang_set, canNotify: u.can_notify, web: !!me.web, region: u.region || null }, tree: t ? t.code : null, bot: BOT_USERNAME, qb: QB.isOpen(me.id), link: me.web ? SHARE_URL : deepLink(), open, joinGate: gateOn() && !me.web,
-    m2: M2.forMe(me.id, u && u.created_at) };
+    m2: M2.forMe(me.id, u && u.created_at), wads: WebAds.forWeb(me.web) };
 });
 
 route('POST', '/api/lang', async (req) => {
@@ -1279,6 +1282,7 @@ route('GET', '/api/admin/tree/:code', async (req, m) => {
 // a card picture (JPEG drawn by the app) for the share message and Stories
 // actions only the app sees (Stories, copy link, language sheet …)
 const CLIENT_EVENTS = new Set(['retry_lock', 'pay_open', 'pay_card', 'nl_open_box', 'wrap_open', 'style_open', 'card_open_bot', 'card_make', 'card_share', 'card_lock_tg', 'tgp_show', 'tgc_tap_sheet', 'insta_friend', 'igf_show', 'igf_tap', 'igf_done', 'tgc_tap_owner', 'tgc_tap_friend', 'insta_shot', 'insta_save', 'insta_open', 'insta', 'story', 'copy_link', 'share_sheet', 'error', 'qb_tree', 'morning_open', 'recap_open', 'm2_show', 'm2_live', 'm2_story', 'm2_share', 'm2_make', 'region_open', 'region_share']);
+for (const v of require('./webads').COUNTERS) { CLIENT_EVENTS.add(v); }
 route('POST', '/api/event', async (req) => {
   const me = await auth(req);
   const body = await readBody(req);
@@ -2194,6 +2198,11 @@ async function onUpdate(u) {
   }
   if (isAdmin && msg.chat.type === 'private' && /^\/(today|morning|recap)\b/.test(msg.text) && await Daily.command(msg)) { return; }
   if (isAdmin && msg.chat.type === 'private' && /^\/partner\b/.test(msg.text) && await Partners.command(msg)) { return; }
+  if (isAdmin && msg.chat.type === 'private' && /^\/webads\b/.test(msg.text)) {
+    const say = (text) => tg.call('sendMessage', { chat_id: msg.chat.id, text, parse_mode: 'HTML', disable_web_page_preview: true });
+    const today = async () => Object.fromEntries((await q("SELECT type, n FROM stat_days WHERE day = (now() AT TIME ZONE 'Asia/Tashkent')::date AND type LIKE 'wa\\_%'").catch(() => ({ rows: [] }))).rows.map((r) => [r.type, r.n]));
+    if (await WebAds.command(msg, say, today).catch((e) => { console.warn('[webads] cmd', e.message); return true; })) { return; }
+  }
   const gm = isAdmin && msg.chat.type === 'private' && /^\/groupmsg(?:@\w+)?(?:\s+([\s\S]*))?$/.exec(msg.text);
   if (gm) { await GroupMsg.command(msg, gm[1] || '').catch((e) => console.warn('[groupmsg] cmd', e.message)); return; }
   if (isAdmin && msg.chat.type === 'private' && /^\/letters(@\w+)?(\s|$)/.test(msg.text)) { await Letters.command(msg).catch((e) => console.warn('[letters] cmd', e.message)); return; }
@@ -2729,6 +2738,7 @@ migrate().then(() => q("SELECT value FROM settings WHERE key='storage_chat'")).t
   Pay.start().catch((e) => console.warn('[pay]', e.message));
   Letters.start().catch((e) => console.warn('[letters]', e.message));
   setTimeout(() => Top.start(), Number(process.env.TOP_DELAY_MS) || 90000); // after the start-up rush
+  WebAds.start();
   setInterval(() => backfillShortCodes().catch((e) => console.warn('[codes]', e.message)), 15 * 60000);
   setInterval(() => {
     if (nudgeBusy) { return; } // the last sweep is still sending

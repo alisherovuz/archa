@@ -94,6 +94,8 @@
   };
 
   // paying by card and the tree styles (public/pay.js)
+  // 💵 Monetag on the website only (public/webads.js); null inside Telegram
+  var WA = !tg && window.ArchaWebAds && !window.ARCHA_DEMO ? window.ArchaWebAds : null, madeNow = false;
   var Pay = window.ArchaPay && !window.ARCHA_DEMO ? window.ArchaPay({ http: http, t: t, esc: esc, haptic: haptic, toast: toast, tg: tg, S: S, tree: function () { return tree; },
     openOut: function (u) { openOut(u); }, bot: function () { return me && me.bot; } }) : null;
   // New Year letters in the app and the Archa 2026 teaser (public/moments.js)
@@ -368,6 +370,7 @@
     var saved = api.create({ name: draft.name, lang: I18N.get(), answers: draft.answers });
     Promise.all([saved, wait(2600)]).then(function (r) {
       me.tree = r[0].code; draft = null; rememberTree(me.tree);
+      madeNow = true; if (WA) { WA.done('m'); }
       askNotify();
       ownerView(me.tree, null, true);
     }).catch(function (e) {
@@ -672,6 +675,8 @@
       current = function () { ownerView(code, d); };
       var p = frame('full', { title: esc(t('owner.title', { n: d.tree.ownerName })) + lvBadge(d), crown: d.tree.crown });
       fullTree(d);
+      // 💵 website ads (public/webads.js) for an owner who came back, never in the visit they made the tree (they share it then)
+      if (WA && !fresh && !madeNow) { WA.place('tree'); }
       var v2 = !!(tg && Pay && Mo);
       if (v2) {
         document.body.classList.add('v2');
@@ -1409,8 +1414,10 @@
   function webJoin(name) {
     return http('POST', '/api/web/hello', { name: name, lang: I18N.get(), langSet: true }).then(function () {
       return api.me(null);
-    }).then(function (m) { me = m; I18N.set(me.user.lang); });
+    }).then(function (m) { me = m; I18N.set(me.user.lang); waInit(m); });
   }
+  // a website visitor with an account (also one who just typed their name): Monetag zones, when ads are on
+  function waInit(m) { if (WA && m) { WA.init(m.wads, function (type) { api.event(type); }); } }
 
   function friendInvite(d) {
     viewCode = d.tree.code;
@@ -1531,6 +1538,7 @@
     if (tg && Mo) { Mo.friendBind(p, d); }
     rgCardBind(function () { friendResult(d, false); }, animate === 'climbed' && !you.retried);
     if (animate && webAccount()) { setTimeout(function () { tgPushSheet(d.tree.code); }, 3200); }
+    if (WA) { if (animate) { WA.done('f'); } setTimeout(function () { WA.place('result'); }, 1800); }
     if ($('#seeAns')) {
       $('#seeAns').onclick = function () {
         S.tap(); haptic(); this.disabled = true;
@@ -2058,6 +2066,7 @@
     if (!tg) { loginWatch(); }
     function start(m) {
       me = m; payOpen();
+      waInit(m);
       if (!tg && Pay && webAccount()) { payAnswer(); }
       m2Start(m.m2);
       if (fromGame) { fromGame = false; api.event('qb_tree'); }
