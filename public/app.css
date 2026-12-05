@@ -618,6 +618,35 @@ a.btn { text-decoration: none; text-align: center; box-sizing: border-box; }
 .sk.open .sk-lock, .sk.open .sk-p, .st.open .lk, .st.open .st-p { display: none; }
 .st-p { display: block; font-style: normal; font-size: 10.5px; font-weight: 900; color: #a8741c; margin-top: 1px; }
 .pay-sw svg { width: 30px; height: 35px; display: block; }
+/* the one-screen checkout (public/pay.js checkout): one or two choices, then 1 · the card, 2 · the receipt */
+.co-opts { display: grid; gap: 10px; margin: 2px 0 14px; }
+.co-opt { position: relative; display: flex; align-items: center; gap: 11px; width: 100%; padding: 12px 13px; border-radius: 16px; background: #fff; border: 2px solid #ecdcbc; text-align: left; font: inherit; color: var(--ink); }
+.co-opt.on { border-color: #e0a400; box-shadow: 0 0 0 4px rgba(255,201,60,.22); }
+.co-opt.only { border-color: #f0d58a; }
+.co-dot { flex: 0 0 20px; height: 20px; border-radius: 50%; border: 2px solid #d9c49a; }
+.co-opt.on .co-dot { border-color: #e0a400; background: radial-gradient(circle, #e0a400 42%, transparent 46%); }
+.co-ico { flex: 0 0 34px; display: grid; place-items: center; font-size: 26px; }
+.co-ico svg { width: 30px; height: 35px; display: block; }
+.co-t { flex: 1; min-width: 0; }
+.co-t b { display: block; font-size: 15.5px; font-weight: 900; line-height: 1.2; }
+.co-t small { display: block; margin-top: 2px; font-size: 12px; font-weight: 700; color: #8a6a3a; line-height: 1.25; }
+.co-p { text-align: right; font-weight: 900; font-size: 16px; white-space: nowrap; }
+.co-p s { display: block; font-size: 11px; font-weight: 800; color: #b9a27a; }
+.co-p em { display: block; font-style: normal; font-size: 11px; font-weight: 900; color: #1f9b6e; }
+.co-steps { display: grid; gap: 14px; padding: 14px; border-radius: 18px; background: #fff7e6; border: 2px solid #f1e2c2; }
+.co-step { display: flex; gap: 11px; align-items: flex-start; }
+.co-step > i { flex: 0 0 26px; height: 26px; border-radius: 50%; background: #1f6fd6; color: #fff; font-style: normal; font-weight: 900; font-size: 14px; display: grid; place-items: center; margin-top: 1px; }
+.co-step > div { flex: 1; min-width: 0; }
+.co-step b { display: block; font-size: 15.5px; font-weight: 900; }
+.co-step small { display: block; font-size: 12px; font-weight: 700; color: #8a6a3a; }
+.co-amt { border: 0; background: none; padding: 0; font: inherit; color: #1f6fd6; text-decoration: underline dotted; text-underline-offset: 3px; }
+.co-num { margin-top: 8px; width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 12px 12px 12px 14px; border-radius: 14px; border: 2px dashed #c9b48a; background: #fff; font: 900 17px Nunito, sans-serif; letter-spacing: .02em; color: var(--ink); white-space: nowrap; }
+.co-num em { font-style: normal; font-size: 11.5px; letter-spacing: 0; font-weight: 900; color: #1f6fd6; white-space: nowrap; }
+.co-name { margin-top: 5px; letter-spacing: .03em; }
+.co-up { margin-top: 9px; position: relative; overflow: hidden; cursor: pointer; }
+.co-up input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.co-up.busy { animation: xaura 1s ease-in-out infinite; pointer-events: none; }
+.co-free { display: block; margin: 14px auto 2px; border: 0; background: none; font: 800 14px Nunito, sans-serif; color: #1f9b6e; text-decoration: underline; text-underline-offset: 3px; }
 .xtw2 { animation: xtw2 2.4s ease-in-out infinite; }
 @keyframes xtw2 { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .pcard, .pcard-shine, .xtw2, .pay-up::after { animation: none !important; } }
