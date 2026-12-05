@@ -1,10 +1,10 @@
 // What Archa sells, in one place for the server (src/pay.js, the bot) and the app (public/pay.js, the pickers).
 //
-// Tree styles (archa turlari) and premium greeting-card designs (tabriknoma) are sold one by one, each at its tier's
-// price, or all together: "all tree styles", "all card designs", "everything". The bundles always mean everything,
-// new styles and designs included (people who bought one before keep getting what is added).
-// Inviting 5 friends opens tier 1 for free (trees and cards); tiers 2 and 3 are paid only.
-// Prices live in the settings table and are changed from the bot with /pay price, so nothing here needs a deploy.
+// One payment opens a whole kind: all tree styles ("tree"), all premium card designs ("card"), or both ("everything",
+// "pro"). Selling each style and design on its own (5 Dec, 17:37-19:xx) cut buyers from 27 to 8 per 1.5 hours, so it
+// is back to one payment; asking for one style or design ('tree:olov') sells its whole kind. Bundles always cover what
+// is added later. Inviting 5 friends opens all styles and all designs for free.
+// The tiers below only order the styles and designs; prices live in the settings table (/pay price), no deploy.
 (function (root) {
   // index = the style's number on the tree (public/tree.js SKINS, tree_skins.skin); 0 is the free classic green
   var TREES = [
@@ -18,9 +18,9 @@
     { id: 'archa', tier: 1 }, { id: 'salyut', tier: 1 }, { id: 'ayoz', tier: 1 }, { id: 'pryanik', tier: 1 },
     { id: 'gold', tier: 2 }, { id: 'atlas', tier: 2 }, { id: 'samarqand', tier: 2 }, { id: 'zumrad', tier: 2 }, { id: 'olmos', tier: 2 }
   ];
-  var PRICES = { tree1: 8000, tree2: 15000, tree3: 20000, card1: 5000, card2: 7000, tree: 39000, card: 19000, pro: 49000 };
-  var FRIENDS = 5;        // friends who opened your invite link: tier 1 of trees and cards opens free
-  var FREE_TIER = 1;
+  var PRICES = { tree: 7000, card: 7000, pro: 10000 };
+  var FRIENDS = 5;        // friends who opened your invite link: all styles and all designs open free
+  var FREE_TIER = 3;      // every tier
 
   var NAMES = {
     uz: { tree: ['Klassik', 'Atlas', 'Qorli', 'Sakura', 'Tungi', 'Konfet', 'Paxta', 'Shokolad', 'Anor', 'Olov', 'Shimol', 'Saroy'],
@@ -47,14 +47,12 @@
     var c = cardOf(m[2]);
     return c && c.tier > 0 ? { kind: 'card', item: item, id: c.id, tier: c.tier } : null;
   }
-  /** The price of an item: its own if one is set (/pay price tree:olov 12000), otherwise its tier's. */
+  /** What is actually sold for an item: one style or design sells its whole kind. */
+  function sellAs(item) { var p = parse(item); return !p ? 'pro' : p.kind === 'bundle' ? p.item : p.kind; }
+  /** The price of what an item sells as. */
   function price(item, prices) {
-    var P = prices || PRICES, p = parse(item);
-    if (!p) { return null; }
-    if (P[item] != null) { return Number(P[item]); }
-    if (p.kind === 'bundle') { return Number(PRICES[item]); }
-    var k = p.kind + p.tier;
-    return Number(P[k] != null ? P[k] : PRICES[k]);
+    var P = prices || PRICES, b = sellAs(item);
+    return Number(P[b] != null ? P[b] : PRICES[b]);
   }
   function name(item, lang) {
     var L = NAMES[lang] || NAMES.uz, p = parse(item);
@@ -74,6 +72,6 @@
   }
 
   var api = { TREES: TREES, CARDS: CARDS, PRICES: PRICES, FRIENDS: FRIENDS, FREE_TIER: FREE_TIER, NAMES: NAMES,
-    parse: parse, price: price, name: name, opens: opens, treeIndex: treeIndex, cardOf: cardOf };
+    parse: parse, sellAs: sellAs, price: price, name: name, opens: opens, treeIndex: treeIndex, cardOf: cardOf };
   if (typeof module === 'object' && module.exports) { module.exports = api; } else { root.ArchaShop = api; }
 })(typeof window !== 'undefined' ? window : this);
