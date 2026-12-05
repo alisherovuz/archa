@@ -354,7 +354,7 @@ async function board(treeId) {
   return rows;
 }
 async function boardFresh(treeId) {
-  const r = await q(`SELECT p.id, p.user_id, p.name, p.score, p.wish, p.reply, p.finished_at FROM plays p
+  const r = await q(`SELECT p.id, p.user_id, p.name, p.score, p.wish, p.reply, p.finished_at, p.retried FROM plays p
                      WHERE p.tree_id=$1 AND p.finished_at IS NOT NULL ORDER BY p.score DESC, p.finished_at ASC`, [treeId]);
   return r.rows.map((p, i) => ({ ...p, rank: i + 1 }));
 }
@@ -821,7 +821,7 @@ async function treeView(me, code) {
       retried: mine.retried, canRetry: !!mine.finished_at && !mine.retried && !mine.revealed,
       reveal: mine.finished_at && mine.revealed ? revealOf(t, mine) : undefined } : null,
     board: rows.map((r) => ({
-      id: r.id, name: r.name, score: r.score, rank: r.rank, you: Number(r.user_id) === me.id,
+      id: r.id, name: r.name, score: r.score, rank: r.rank, you: Number(r.user_id) === me.id, re: r.retried || undefined, // 🔁 second try
       hasWish: !!r.wish, wish: isOwner || Number(r.user_id) === me.id ? r.wish : undefined,
       reply: isOwner || Number(r.user_id) === me.id ? r.reply : undefined
     }))
@@ -888,11 +888,19 @@ route('POST', '/api/trees/:code/reveal', async (req, m) => {
   return { reveal: revealOf(t, p) };
 });
 
-/** One more go: same questions in a new order, score starts from zero, the wish stays. */
+/** One more go: same questions in a new order, score starts from zero, the wish stays.
+ *  Not free (feedback, 5 Dec: a second try after seeing which answers were wrong scored 6.5 on average against 4.9,
+ *  three times as often 8+): it opens after RETRY_FRIENDS friends came in through your invite link, or with Pro.
+ *  The new score shows with 🔁 on the tree and in channel posts, so everyone sees it was a second try. */
+const RETRY_FRIENDS = 3;
 route('POST', '/api/trees/:code/retry', async (req, m) => {
   const me = await auth(req);
   if (gateOn() && !(await joinCheck(me)).ok) { throw new HttpError(428, 'join the channel first'); }
   const t = await getTree(m.code);
+  if (!me.web) {
+    const [friends, pro] = await Promise.all([cardFriends(me.id), Pay.has(me.id, 'pro').catch(() => false)]);
+    if (friends < RETRY_FRIENDS && !pro) { return { locked: true, need: RETRY_FRIENDS, have: friends, link: inviteLink(me.id) }; }
+  } else { return { locked: true, need: RETRY_FRIENDS, have: 0, web: true }; }
   const order = shuffle([...Array(t.questions.length).keys()]);
   const p = (await q(`UPDATE plays SET answers='[]', score=0, finished_at=NULL, retried=TRUE, qorder=$3
                       WHERE tree_id=$1 AND user_id=$2 AND finished_at IS NOT NULL AND NOT retried AND NOT revealed RETURNING score`, [t.id, me.id, JSON.stringify(order)])).rows[0];
@@ -1235,7 +1243,7 @@ route('GET', '/api/admin/tree/:code', async (req, m) => {
 
 // a card picture (JPEG drawn by the app) for the share message and Stories
 // actions only the app sees (Stories, copy link, language sheet …)
-const CLIENT_EVENTS = new Set(['pay_open', 'pay_card', 'nl_open_box', 'wrap_open', 'style_open', 'card_open_bot', 'card_make', 'card_share', 'card_lock_tg', 'tgp_show', 'tgc_tap_sheet', 'insta_friend', 'igf_show', 'igf_tap', 'igf_done', 'tgc_tap_owner', 'tgc_tap_friend', 'insta_shot', 'insta_save', 'insta_open', 'insta', 'story', 'copy_link', 'share_sheet', 'error', 'qb_tree', 'morning_open', 'recap_open', 'm2_show', 'm2_live', 'm2_story', 'm2_share', 'm2_make', 'region_open', 'region_share']);
+const CLIENT_EVENTS = new Set(['retry_lock', 'pay_open', 'pay_card', 'nl_open_box', 'wrap_open', 'style_open', 'card_open_bot', 'card_make', 'card_share', 'card_lock_tg', 'tgp_show', 'tgc_tap_sheet', 'insta_friend', 'igf_show', 'igf_tap', 'igf_done', 'tgc_tap_owner', 'tgc_tap_friend', 'insta_shot', 'insta_save', 'insta_open', 'insta', 'story', 'copy_link', 'share_sheet', 'error', 'qb_tree', 'morning_open', 'recap_open', 'm2_show', 'm2_live', 'm2_story', 'm2_share', 'm2_make', 'region_open', 'region_share']);
 route('POST', '/api/event', async (req) => {
   const me = await auth(req);
   const body = await readBody(req);
