@@ -94,7 +94,8 @@
   };
 
   // paying by card and the tree styles (public/pay.js)
-  var Pay = window.ArchaPay && !window.ARCHA_DEMO ? window.ArchaPay({ http: http, t: t, esc: esc, haptic: haptic, toast: toast, tg: tg, S: S, tree: function () { return tree; } }) : null;
+  var Pay = window.ArchaPay && !window.ARCHA_DEMO ? window.ArchaPay({ http: http, t: t, esc: esc, haptic: haptic, toast: toast, tg: tg, S: S, tree: function () { return tree; },
+    openOut: function (u) { openOut(u); }, bot: function () { return me && me.bot; } }) : null;
   // New Year letters in the app and the Archa 2026 teaser (public/moments.js)
   var Mo = window.ArchaMoments && !window.ARCHA_DEMO ? window.ArchaMoments({ http: http, t: t, esc: esc, haptic: haptic, toast: toast, tg: tg, S: S, tree: function () { return tree; }, me: function () { return me; } }) : null;
 
@@ -626,9 +627,9 @@
       };
     });
   }
-  function rgPickSheet() {
+  function rgPickSheet(title) {
     var m = document.createElement('div'); m.className = 'modal';
-    m.innerHTML = '<div class="sheet"><h2>' + t('rg.pick') + '</h2><p class="sub">' + t(me.user.region ? 'rg.changeNote' : 'rg.pickSub') + '</p>' + rgPickGrid() + '<button class="link" id="rgx">' + t('fresh.later') + '</button></div>';
+    m.innerHTML = '<div class="sheet"><h2>' + (title || t('rg.pick')) + '</h2><p class="sub">' + t(me.user.region ? 'rg.changeNote' : 'rg.pickSub') + '</p>' + rgPickGrid() + '<button class="link" id="rgx">' + t('fresh.later') + '</button></div>';
     document.body.appendChild(m);
     rgPickBind(m, function () { m.remove(); });
     $('#rgx', m).onclick = function () { m.remove(); };
@@ -689,7 +690,7 @@
             '<div class="minor"><button id="story">' + t('owner.story') + '</button><span>·</span><button id="copy">' + t('owner.copy') + '</button><span>·</span><button id="onweb">' + t('owner.web') + '</button></div>'
           : instaBtn + '<div class="row2"><button class="btn half" id="share">📤 ' + t('web.sendShort') + '</button><button class="btn ghost-card half" id="copy">🔗 ' + t('web.copyShort') + '</button></div>') +
           rgCardHtml() +
-          levelCard(d) + (tg && Pay ? Pay.skinCard(d) : '') +
+          levelCard(d) + (Pay && (tg || webAccount()) ? Pay.skinCard(d) : '') +
           '<div class="board-title">' + t('owner.board') + '</div>' + boardHtml(d) +
           tgConnectHtml('owner', d.board.length) +
           '<button class="btn ghost-card" id="mkcard">' + t('home.card') + '</button>' + qbButton() +
@@ -718,7 +719,22 @@
       if (Pay) { Pay.skinBind(p, d); }
       levelUpCheck(d);
       if (fresh) { setTimeout(function () { freshShare(d); }, 900); }
+      else if (firstScreen) { rgAsk(); }
+      firstScreen = false;
     }).catch(fail);
+  }
+  // "Qayerdansan?": once, when someone comes back to their tree (never right after making it, when sending matters
+  // most), if they haven't picked a region. "Later" closes it for good; the regions card stays for later.
+  var firstScreen = true;
+  function rgAsk() {
+    if (!rgCanPick() || me.user.region || !me.tree) { return; }
+    var asked = false; try { asked = !!localStorage.getItem('archa_rgask'); localStorage.setItem('archa_rgask', '1'); } catch (e) { asked = true; }
+    if (asked) { return; }
+    setTimeout(function () {
+      if (document.querySelector('.modal, .cardmk') || viewCode !== me.tree) { return; } // something else is open: not now
+      api.event('rg_ask');
+      rgPickSheet(t('rg.ask'));
+    }, 2500);
   }
 
   /** The owner fixes their answers: same 10 questions, friends are re-scored and keep their wishes. */
@@ -1138,7 +1154,7 @@
     function draw() { drawCard(canvas, st, .5); }
     function renderDesigns() {
       $('#cmd', v).innerHTML = CARD_DESIGNS.map(function (d) {
-        var locked = !d.free; // premium designs live in the Telegram bot (5 invites there)
+        var locked = !d.free && cardOwned.indexOf(d.id) < 0; // premium: bought (on the website), or in the Telegram bot
         return '<button class="cm-dz' + (st.design === d.id ? ' on' : '') + (locked ? ' locked' : '') + '" data-d="' + d.id + '"><canvas width="108" height="192"></canvas>' +
           (locked ? '<i>🔒</i>' : d.free ? '' : '<i class="pr">★</i>') + '<span>' + esc(shopName('card', d.id)) + '</span></button>';
       }).join('');
@@ -1147,7 +1163,7 @@
         drawCard(b.querySelector('canvas'), { design: id, to: '', wish: -2, font: st.font, from: '' }, .1);
         b.onclick = function () {
           S.tap(); haptic();
-          if (b.classList.contains('locked')) { return cardLocked(); }
+          if (b.classList.contains('locked')) { return cardLocked(id, st); }
           st.design = id; renderDesigns(); draw();
         };
       });
@@ -1182,10 +1198,12 @@
         cardResult(big.toDataURL('image/jpeg', .88), st);
       }).catch(function (e) { b.disabled = false; fail(e); });
     };
+    v.rerender = function () { renderDesigns(); };
     renderDesigns(); renderWishes(); renderFonts();
     cardFonts().then(function () { draw(); renderDesigns(); });
     draw();
     cardFriends().then(function (n) { st.friends = n; renderDesigns(); });
+    if (Pay && webAccount()) { Pay.load().then(function (s) { cardOwned = (s.owned && s.owned.cards) || []; renderDesigns(); }).catch(function () {}); }
   }
   function clean(s) { return String(s || '').replace(/\s+/g, ' ').trim(); }
   /** On the website a link to Telegram opens in a new tab (where a browser won't, in the same one). */
@@ -1197,7 +1215,13 @@
   }
 
   // premium designs are made in the bot only: there they open after 5 friends join through your link
-  function cardLocked() {
+  var cardOwned = []; // premium designs this website visitor bought (Pay state)
+  function cardLocked(id, st) {
+    // the website: the same card checkout as in Telegram (an account first, if they haven't given a name yet)
+    if (Pay && !tg) {
+      if (document.querySelector('.modal')) { return; }
+      return needAccount(st && st.from, function () { Pay.open('card:' + id, { onClose: function () { Pay.load().then(function (s) { cardOwned = (s.owned && s.owned.cards) || []; var v = document.querySelector('.cardmk'); if (v && v.rerender) { v.rerender(); } }).catch(function () {}); } }); });
+    }
     if (document.querySelector('.modal.over-cm')) { return; } // already up: a second tap doesn't stack another
     api.event('card_lock_tg');
     var m = document.createElement('div'); m.className = 'modal over-cm'; // above the card maker (it covers ordinary sheets)
@@ -1354,6 +1378,34 @@
   document.addEventListener('visibilitychange', function () { if (!document.hidden && !tg) { loginWatch(); } });
 
   /** Web visitor's first real action: the name they typed becomes their account (cookie), then carry on. */
+  /** A website visitor sent a receipt earlier: when it has been decided, say so once (the bot can't tell them). */
+  function payAnswer() {
+    var id = null; try { id = localStorage.getItem('archa_paywait'); } catch (e) {}
+    if (!id) { return; }
+    Pay.load().then(function (s) {
+      if (s.wait && String(s.wait.id) === id) { return; } // still being checked
+      if (s.last && String(s.last.id) === id) { setTimeout(function () { toast(t(s.last.ok ? 'pay.okWeb' : 'pay.noWeb')); }, 1200); }
+      try { localStorage.removeItem('archa_paywait'); } catch (e) {}
+    }).catch(function () {});
+  }
+  function needAccount(name0, then) {
+    if (webAccount()) { return then(); }
+    var m = document.createElement('div'); m.className = 'modal';
+    m.innerHTML = '<div class="sheet"><h2>' + t('acc.title') + '</h2><p class="sub">' + t('acc.sub') + '</p>' +
+      '<input class="cm-in" id="accn" maxlength="24" placeholder="' + esc(t('web.name')) + '" value="' + esc(clean(name0 || '')) + '">' +
+      '<div style="height:12px"></div><button class="btn" id="accgo">' + t('acc.go') + '</button><button class="link" id="accx">' + t('fresh.later') + '</button></div>';
+    document.body.appendChild(m);
+    var inp = $('#accn', m), go = $('#accgo', m);
+    m.onclick = function (e) { if (e.target === m) { m.remove(); } };
+    $('#accx', m).onclick = function () { m.remove(); };
+    go.onclick = function () {
+      var nm = clean(inp.value);
+      if (nm.length < 2) { inp.focus(); return toast(t('acc.need')); }
+      S.tap(); go.disabled = true;
+      webJoin(nm).then(function () { m.remove(); then(); }).catch(function (e) { go.disabled = false; fail(e); });
+    };
+    setTimeout(function () { if (!inp.value) { inp.focus(); } }, 200);
+  }
   function webJoin(name) {
     return http('POST', '/api/web/hello', { name: name, lang: I18N.get(), langSet: true }).then(function () {
       return api.me(null);
@@ -1526,8 +1578,8 @@
     var m = document.createElement('div'); m.className = 'modal';
     var dots = Array.apply(null, Array(s.need)).map(function (_, i) { return '<i class="' + (i < s.have ? 'on' : '') + '">' + (i < s.have ? '✓' : '') + '</i>'; }).join('');
     m.innerHTML = '<div class="sheet"><h2>' + t('retry.lockT') + '</h2>' +
-      '<p class="small" style="margin:0 0 14px">' + t(s.web ? 'retry.lockWeb' : 'retry.lockS', { n: s.need }) + '</p>' +
-      (s.web ? '' : '<div class="pay-dots">' + dots + '</div>' +
+      '<p class="small" style="margin:0 0 14px">' + t(s.web ? (Pay ? 'retry.lockWebPro' : 'retry.lockWeb') : 'retry.lockS', { n: s.need }) + '</p>' +
+      (s.web ? (Pay ? '<button class="btn" id="rpro">' + t('retry.pro') + '</button>' : '') : '<div class="pay-dots">' + dots + '</div>' +
         '<button class="btn green" id="rinv">' + t('retry.invite') + '</button><div style="height:10px"></div>' +
         (Pay ? '<button class="btn" id="rpro">' + t('retry.pro') + '</button>' : '')) +
       '<button class="link" id="rx">' + t('retry.later') + '</button></div>';
@@ -2006,6 +2058,7 @@
     if (!tg) { loginWatch(); }
     function start(m) {
       me = m; payOpen();
+      if (!tg && Pay && webAccount()) { payAnswer(); }
       m2Start(m.m2);
       if (fromGame) { fromGame = false; api.event('qb_tree'); }
       // opened from the morning message: counted, so the report can say how many came back with it

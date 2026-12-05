@@ -136,6 +136,7 @@ textarea.input { font-size: 16px; font-weight: 700; resize: none; height: 92px; 
 /* ── modal + toast ─────────────────────────────────── */
 .modal { position: fixed; inset: 0; background: rgba(5,12,26,.6); display: flex; align-items: flex-end; justify-content: center; z-index: 20; animation: fadeIn .2s ease both; }
 .modal.over-cm { z-index: 70; } /* over the card maker (z 60) */
+.cm-open .modal { z-index: 70; } /* the checkout and the name sheet, opened from the card maker */
 .sheet { background: var(--cream); width: 100%; max-width: 480px; border-radius: 26px 26px 0 0; padding: 22px 18px calc(22px + var(--safe-b)); animation: up .3s cubic-bezier(.3,0,.2,1) both; }
 @keyframes up { from { transform: translateY(100%); } to { transform: none; } }
 .sheet .big-ball { font-size: 44px; text-align: center; }
@@ -699,6 +700,12 @@ a.btn { text-decoration: none; text-align: center; box-sizing: border-box; }
 .cdown b { display: block; font-size: 24px; font-weight: 900; line-height: 1.1; } .cdown small { font-size: 11px; font-weight: 800; opacity: .75; }
 .envs { display: grid; gap: 8px; margin: 4px 0 16px; text-align: left; }
 .env { display: flex; align-items: center; gap: 12px; background: #fff; border: 2px solid #f0dcb5; border-radius: 16px; padding: 10px 14px; animation: fadeIn .3s ease both; }
+/* a letter's ⋯: hide or report it (public/moments.js letterActions) */
+.env { position: relative; }
+.env-more { position: absolute; top: 4px; right: 6px; width: 30px; height: 26px; display: grid; place-items: center; border-radius: 13px; font-size: 18px; font-weight: 900; line-height: 1; color: #8a6d3b; background: rgba(240,220,181,.55); cursor: pointer; }
+.env.peek { padding-right: 40px; }
+.ny-rep { position: relative; z-index: 2; color: rgba(255,255,255,.75); font-size: 13px; margin: 10px 0 0; }
+.lmodal.lact { z-index: 1100; } /* above the New Year screen */
 .env .seal { width: 34px; height: 34px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #ff6b74, #b81d28); color: #ffd9a0; display: grid; place-items: center; font-size: 15px; box-shadow: inset 0 -2px 0 rgba(0,0,0,.2); flex: 0 0 auto; }
 .env b { flex: 1; font-size: 15px; } .env b em { font-style: normal; color: var(--muted); filter: blur(3.5px); }
 .env small { color: var(--muted); font-weight: 800; font-size: 12px; }

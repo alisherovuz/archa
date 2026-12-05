@@ -19,6 +19,41 @@ const TELL_AT = new Set([1, 2, 3, 5, 10, 15, 20, 30, 50, 75, 100, 150, 200, 300,
 // within 4 days and then nothing changed for 3 weeks); each letter has its own rhythm, so a box with several letters
 // has news most days. Never more than a quarter of the letter. The rest stays a scribble of the same length. Only the
 // box owner sees clues, and the words that are not open never leave the server.
+// ── safety (Dec 2026): many writers and readers are children ──
+// A letter with swearing (Uzbek, Russian, English; Latin and Cyrillic) is not sent: the writer is asked to rewrite it.
+// Words are matched from their start ("сука", "сучка") so ordinary words that merely contain the letters
+// ("корабля", "страхует") pass. Look-alike tricks are undone first: 0→o, @→a, 3→e, repeated letters, ʻ/’ → '.
+// The box owner can hide a letter or report it (hidden too, and the admins are told); after 3 reported letters a
+// writer can't write letters any more.
+const RUDE_START = [
+  // Uzbek (Latin and Cyrillic)
+  'jalab', 'qanjiq', 'qonjiq', 'siktir', 'sikay', 'sikam', 'sikaman', 'sikib', 'sikdim', 'sikish', 'sikvor', "qo'taq", 'qotaq', 'kotak',
+  'dalbayob', 'dalbayop', 'dolboyob', 'dalbayeb', 'itvachcha', 'amingni', 'amingga', 'pidaraz', 'pidaras', 'pidor', 'gandon',
+  'жалаб', 'қанжиқ', 'канжик', 'сиктир', 'сикай', 'сикаман', 'сикиб', 'қўтақ', 'кутак', 'далбаёб', 'итвачча',
+  // Russian (and the same written in Latin letters)
+  'хуй', 'хуе', 'хуё', 'хуя', 'хуи', 'нахуй', 'нахуя', 'похуй', 'пизд', 'распизд', 'ебан', 'ебат', 'ебал', 'ебл', 'ёб', 'уеб', 'уёб', 'выеб', 'заеб', 'заёб',
+  'отъеб', 'долбоеб', 'долбоёб', 'бля', 'сука', 'суки', 'суке', 'сучк', 'сучар', 'мудак', 'мудил', 'пидор', 'пидар', 'педик', 'гандон', 'гондон',
+  'шлюх', 'залуп', 'дерьм', 'говн', 'чмошн', 'blyat', 'blyad', 'blya', 'suka', 'pizd', 'ebat', 'yeban', 'eban', 'naxuy', 'nahuy', 'nahui', 'xuyesos',
+  // English
+  'fuck', 'fuk', 'motherf', 'shit', 'bitch', 'cunt', 'asshole', 'bastard', 'slut', 'whore', 'nigg', 'faggot'
+];
+const RUDE_WORD = new Set(['чмо', 'dick', 'dicks', 'xuy', 'huy', 'xui', 'хер', 'sik', 'сик']);
+const LEET = { '0': 'o', '@': 'a', '$': 's', '3': 'e', '1': 'i', '4': 'a', '6': 'b' };
+/** True when the text has a swear word in it. */
+function rude(text) {
+  const t = String(text || '').normalize('NFKC').toLowerCase()
+    .replace(/[ʻʼ‘’`´]/g, "'")
+    .replace(/[0@$3146]/g, (c) => LEET[c])
+    .replace(/(\p{L})\1{2,}/gu, '$1'); // "suuuka" → "suka"
+  for (const w of t.split(/[^\p{L}']+/u)) {
+    if (!w) { continue; }
+    const v = w.replace(/^'+|'+$/g, '');
+    if (RUDE_WORD.has(v) || RUDE_START.some((r) => v.startsWith(r))) { return true; }
+  }
+  return false;
+}
+const REPORTS_MAX = 3;     // reported letters after which a writer can't write any more
+
 const TZ_MS = 5 * 3600000;
 const dayNo = (ms) => Math.floor((ms + TZ_MS) / 86400000);
 const PIC = /\p{Extended_Pictographic}/u, LETTER = /\p{L}/u;
@@ -119,6 +154,13 @@ const TX = {
     left: (d, h) => (d ? `${d}d ` : '') + `${h}h`
   }
 };
+// safety (Dec 2026): a letter with swearing, a writer whose letters were reported, and the report button
+Object.assign(TX.uz, { rude: 'Bu maktubda qo\'pol so\'z bor 🙅 Maktublarni bolalar ham o\'qiydi. Boshqacha yozib, qayta yubor 👇',
+  blocked: 'Maktublaringdan shikoyat tushgani uchun endi maktub yoza olmaysan.', reportBtn: '🚩 Shikoyat qilish', reported: 'Rahmat. Maktub qutingdan olindi, biz ko\'rib chiqamiz.' });
+Object.assign(TX.ru, { rude: 'В письме грубое слово 🙅 Письма читают и дети. Напиши по-другому и отправь ещё раз 👇',
+  blocked: 'На твои письма пожаловались, поэтому писать письма ты больше не можешь.', reportBtn: '🚩 Пожаловаться', reported: 'Спасибо. Письмо убрано из коробки, мы посмотрим.' });
+Object.assign(TX.en, { rude: 'This letter has a rude word in it 🙅 Kids read these letters too. Write it another way and send it again 👇',
+  blocked: 'Your letters were reported, so you can\'t write letters any more.', reportBtn: '🚩 Report', reported: 'Thanks. The letter is out of your box, and we\'ll look at it.' });
 const tx = (l) => TX[l] || TX.uz;
 
 function create({ q, tg, sendUser = (b) => tg.call('sendMessage', b), botName = () => 'archa_ai', appUrl = '', adminIds = new Set(), log = () => {}, now = () => Date.now(), nyAt = NY_AT, ready = () => true, rate = 20, inline = () => false }) {
@@ -140,7 +182,7 @@ function create({ q, tg, sendUser = (b) => tg.call('sendMessage', b), botName = 
   }
   const say = (chat, text, rows) => sendUser({ chat_id: chat, text, parse_mode: 'HTML', disable_web_page_preview: true, reply_markup: rows ? { inline_keyboard: rows } : undefined });
   const langOf = async (id) => ((await q('SELECT lang FROM users WHERE id=$1', [id])).rows[0] || {}).lang || 'uz';
-  const count = async (id) => (await q('SELECT count(*)::int AS n FROM ny_letters WHERE to_id=$1', [id])).rows[0].n;
+  const count = async (id) => (await q('SELECT count(*)::int AS n FROM ny_letters WHERE to_id=$1 AND hidden_at IS NULL', [id])).rows[0].n;
 
   async function start() {
     const r = await q("SELECT key, value FROM settings WHERE key='ny_push'");
@@ -198,10 +240,13 @@ function create({ q, tg, sendUser = (b) => tg.call('sendMessage', b), botName = 
     text = String(text || '').trim();
     if (!text) { throw fail('empty'); }
     if (text.length > MAX_LEN) { throw fail('long'); }
+    if (rude(text)) { log({ id: writer.id }, 'ny_rude', null, { to }); throw fail('rude'); }
     const owner = (await q('SELECT first_name, lang FROM users WHERE id=$1', [to])).rows[0];
     if (!owner) { throw fail('nobody', 404); }
-    const lim = (await q(`SELECT count(*) FILTER (WHERE to_id=$2)::int AS here, count(*) FILTER (WHERE created_at > now() - interval '1 day')::int AS day
+    const lim = (await q(`SELECT count(*) FILTER (WHERE to_id=$2)::int AS here, count(*) FILTER (WHERE created_at > now() - interval '1 day')::int AS day,
+                                 count(*) FILTER (WHERE reported_at IS NOT NULL)::int AS reported
                           FROM ny_letters WHERE from_id=$1`, [writer.id, to])).rows[0];
+    if (lim.reported >= REPORTS_MAX) { throw fail('blocked', 403); }
     if (lim.here >= PER_FRIEND) { throw fail('enough', 429); }
     if (lim.day >= PER_DAY) { throw fail('daily', 429); }
     const from = String(writer.first_name || writer.name || 'Do\'st').slice(0, 40);
@@ -221,17 +266,37 @@ function create({ q, tg, sendUser = (b) => tg.call('sendMessage', b), botName = 
   /** Your box for the app: before New Year only how many and when (never who or what), after it everything. */
   async function box(userId) {
     const open = isOpen();
-    const rows = (await q('SELECT id, from_id, from_name, text, created_at, peek FROM ny_letters WHERE to_id=$1 ORDER BY id', [userId])).rows;
+    const rows = (await q('SELECT id, from_id, from_name, text, created_at, peek FROM ny_letters WHERE to_id=$1 AND hidden_at IS NULL ORDER BY id', [userId])).rows;
     if (open && rows.length) { q('UPDATE ny_letters SET opened_at=now() WHERE to_id=$1 AND opened_at IS NULL', [userId]).catch(() => {}); }
     const t = now();
     // before midnight: who and what never leave the server, only the clues (peekOf) of letters whose writer agreed to them
     const sealed = (r) => {
       const self = Number(r.from_id) === Number(userId);
-      if (self || !r.peek) { return { self, at: r.created_at }; }
-      return { self, at: r.created_at, who: initial(r.from_name), peek: peekOf(r.id, r.text, Date.parse(r.created_at), t) };
+      if (self || !r.peek) { return { id: r.id, self, at: r.created_at }; }
+      return { id: r.id, self, at: r.created_at, who: initial(r.from_name), peek: peekOf(r.id, r.text, Date.parse(r.created_at), t) };
     };
     return { open, at: new Date(nyAt).toISOString(), now: new Date(t).toISOString(), n: rows.length, link: link(userId),
-      list: rows.map((r) => (open ? { name: r.from_name, text: r.text, self: Number(r.from_id) === Number(userId), at: r.created_at } : sealed(r))) };
+      list: rows.map((r) => (open ? { id: r.id, name: r.from_name, text: r.text, self: Number(r.from_id) === Number(userId), at: r.created_at } : sealed(r))) };
+  }
+
+  /** The box owner takes a letter out of their box (it stays in the database). */
+  async function hide(userId, id) {
+    const r = await q('UPDATE ny_letters SET hidden_at=now() WHERE id=$1 AND to_id=$2 AND hidden_at IS NULL RETURNING id', [id, userId]);
+    if (!r.rows[0]) { throw fail('nobody', 404); }
+    log({ id: userId }, 'ny_hide', null, { id });
+    return { ok: true };
+  }
+  /** The box owner reports a letter: it leaves the box and the admins see it, with who wrote it. */
+  async function report(userId, id) {
+    const r = (await q(`UPDATE ny_letters SET hidden_at=COALESCE(hidden_at, now()), reported_at=now()
+                        WHERE id=$1 AND to_id=$2 AND from_id<>$2 AND reported_at IS NULL RETURNING from_id, from_name, text`, [id, userId])).rows[0];
+    if (!r) { throw fail('nobody', 404); }
+    log({ id: userId }, 'ny_report', null, { id, from: Number(r.from_id) });
+    const n = (await q('SELECT count(*)::int AS n FROM ny_letters WHERE from_id=$1 AND reported_at IS NOT NULL', [r.from_id])).rows[0].n;
+    const text = `🚩 <b>Letter reported</b> #${id}\nTo: <code>${userId}</code> · From: ${escH(r.from_name)} <code>${r.from_id}</code>` +
+      (n >= REPORTS_MAX ? ` · <b>${n} reports: can't write letters any more</b>` : ` · ${n} report(s)`) + `\n\n${escH(String(r.text).slice(0, 600))}`;
+    for (const a of adminIds) { tg.call('sendMessage', { chat_id: Number(a), text, parse_mode: 'HTML' }).catch(() => {}); }
+    return { ok: true };
   }
 
   /** A private message: the letter, if they are writing one. Returns true when it was used. */
@@ -245,8 +310,9 @@ function create({ q, tg, sendUser = (b) => tg.call('sendMessage', b), botName = 
     let r;
     try { r = await write(msg.from, d.to, text, { peek: d.peek !== false }); } catch (e) {
       if (e.code === 'long') { await say(msg.chat.id, t.tooLong); return true; }
+      if (e.code === 'rude') { await say(msg.chat.id, t.rude); return true; } // the draft stays: they can write it again
       cancel(msg.from.id);
-      await say(msg.chat.id, e.code === 'enough' ? t.enough : e.code === 'daily' ? t.daily : t.nobody);
+      await say(msg.chat.id, e.code === 'enough' ? t.enough : e.code === 'daily' ? t.daily : e.code === 'blocked' ? t.blocked : t.nobody);
       return true;
     }
     cancel(msg.from.id);
@@ -259,7 +325,7 @@ function create({ q, tg, sendUser = (b) => tg.call('sendMessage', b), botName = 
   async function openLetter(cb, i) {
     const uid = cb.from.id, l = await langOf(uid), t = tx(l);
     const chat = cb.message ? cb.message.chat.id : uid, mid = cb.message ? cb.message.message_id : null;
-    const all = (await q('SELECT id, from_id, from_name, text FROM ny_letters WHERE to_id=$1 ORDER BY id', [uid])).rows;
+    const all = (await q('SELECT id, from_id, from_name, text FROM ny_letters WHERE to_id=$1 AND hidden_at IS NULL ORDER BY id', [uid])).rows;
     if (!all.length) { return showBox(chat, uid, l); }
     if (i >= all.length) {
       const rows = [[{ text: t.tree, web_app: { url: `${appUrl}/` } }], [shareBtn(uid, l)]];
@@ -267,7 +333,9 @@ function create({ q, tg, sendUser = (b) => tg.call('sendMessage', b), botName = 
     }
     const x = all[i];
     const from = Number(x.from_id) === uid ? t.fromSelf : escH(x.from_name);
-    const body = { chat_id: chat, text: t.letter(i + 1, all.length, escH(x.text), from), parse_mode: 'HTML', reply_markup: { inline_keyboard: [[{ text: i + 1 < all.length ? t.next : '🎄', callback_data: 'nl:o:' + (i + 1) }]] } };
+    const kb = [[{ text: i + 1 < all.length ? t.next : '🎄', callback_data: 'nl:o:' + (i + 1) }]];
+    if (Number(x.from_id) !== uid) { kb.push([{ text: t.reportBtn, callback_data: 'nl:r:' + x.id + ':' + i }]); }
+    const body = { chat_id: chat, text: t.letter(i + 1, all.length, escH(x.text), from), parse_mode: 'HTML', reply_markup: { inline_keyboard: kb } };;
     if (i === 0) { q('UPDATE ny_letters SET opened_at=now() WHERE to_id=$1 AND opened_at IS NULL', [uid]).catch(() => {}); log({ id: uid }, 'ny_open', null, { n: all.length }); }
     const r = mid ? await tg.call('editMessageText', Object.assign({ message_id: mid }, body)) : { ok: false };
     if (!r.ok) { await tg.call('sendMessage', body); }
@@ -282,6 +350,14 @@ function create({ q, tg, sendUser = (b) => tg.call('sendMessage', b), botName = 
       if (dr) { dr.peek = false; await q('UPDATE ny_drafts SET peek=false WHERE user_id=$1', [uid]); }
       await tg.call('answerCallbackQuery', { callback_query_id: cb.id, text: dr ? t.noPeekOk : t.nobody, show_alert: !!dr });
       if (dr && cb.message) { tg.call('editMessageReplyMarkup', { chat_id: chat, message_id: cb.message.message_id, reply_markup: { inline_keyboard: [] } }).catch(() => {}); }
+      return true;
+    }
+    const rp = /^nl:r:(\d{1,10}):(\d{1,4})$/.exec(d);
+    if (rp) { // reported from the letter itself: gone from the box, and on to the next one (which now has its place)
+      const t = tx(await langOf(uid));
+      const ok = await report(uid, Number(rp[1])).then(() => true, () => false);
+      await tg.call('answerCallbackQuery', { callback_query_id: cb.id, text: ok ? t.reported : t.nobody, show_alert: ok });
+      if (ok) { await openLetter(cb, Number(rp[2])); }
       return true;
     }
     await tg.call('answerCallbackQuery', { callback_query_id: cb.id });
@@ -382,7 +458,7 @@ function create({ q, tg, sendUser = (b) => tg.call('sendMessage', b), botName = 
   const previewers = new Set(); // admins who ran /letters test may open their box before New Year
   const onCallbackOuter = (cb) => onCallback(Object.assign({}, cb, { preview: previewers.has(cb.from && cb.from.id) }));
 
-  return { start, button, onText, onCallback: onCallbackOuter, startWrite, cancel, command, showBox, tick, nudge, visit, link, isOpen, write, box, count, nyAt: () => nyAt, TX };
+  return { start, button, onText, onCallback: onCallbackOuter, startWrite, cancel, command, showBox, tick, nudge, visit, link, isOpen, write, box, hide, report, count, nyAt: () => nyAt, TX };
 }
 
-module.exports = { create, NY_AT, TX, peekOf, initial, peekLine };
+module.exports = { create, NY_AT, TX, peekOf, initial, peekLine, rude };

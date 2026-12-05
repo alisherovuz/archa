@@ -181,6 +181,9 @@ CREATE INDEX IF NOT EXISTS ny_letters_from ON ny_letters (from_id, created_at);
 CREATE TABLE IF NOT EXISTS ny_drafts (user_id BIGINT PRIMARY KEY, to_id BIGINT NOT NULL, at TIMESTAMPTZ NOT NULL DEFAULT now());
 -- clues before New Year (src/letters.js peekOf): only letters whose writer was told; older letters stay fully sealed
 ALTER TABLE ny_letters ADD COLUMN IF NOT EXISTS peek BOOLEAN NOT NULL DEFAULT false;
+-- safety (Dec 2026): the box owner hid a letter, or reported it (src/letters.js hide/report)
+ALTER TABLE ny_letters ADD COLUMN IF NOT EXISTS hidden_at TIMESTAMPTZ;
+ALTER TABLE ny_letters ADD COLUMN IF NOT EXISTS reported_at TIMESTAMPTZ;
 ALTER TABLE ny_drafts ADD COLUMN IF NOT EXISTS peek BOOLEAN NOT NULL DEFAULT true;
 -- who opened a friend's box to write (once per pair), and the owners told "they opened it but didn't write"
 CREATE TABLE IF NOT EXISTS ny_visits (to_id BIGINT NOT NULL, from_id BIGINT NOT NULL, at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (to_id, from_id));

@@ -115,8 +115,10 @@ function create({ q, tg, adminIds = new Set(), appUrl = '', inviteLink = () => '
 
   /** Everything the checkout needs, for one person. */
   async function state(userId) {
-    const [p, n, w] = await Promise.all([paid(userId), friends(userId),
-      q("SELECT id, item, created_at FROM pay_orders WHERE user_id=$1 AND status='wait' ORDER BY id DESC LIMIT 1", [userId])]);
+    const [p, n, w, last] = await Promise.all([paid(userId), friends(userId),
+      q("SELECT id, item, created_at FROM pay_orders WHERE user_id=$1 AND status='wait' ORDER BY id DESC LIMIT 1", [userId]),
+      // the latest answer (3 days): the website shows it, since nobody can be told in the bot there
+      q("SELECT id, item, status FROM pay_orders WHERE user_id=$1 AND status IN ('ok','no') AND decided_at > now() - interval '3 days' ORDER BY id DESC LIMIT 1", [userId])]);
     const owned = { pro: p.has('pro'), tree: p.has('pro') || p.has('tree'), card: p.has('pro') || p.has('card'), trees: [], cards: [] };
     Shop.TREES.forEach((x, i) => { if (i && Shop.opens('tree:' + x.id, p, n)) { owned.trees.push(x.id); } });
     Shop.CARDS.forEach((x) => { if (x.tier && Shop.opens('card:' + x.id, p, n)) { owned.cards.push(x.id); } });
@@ -126,6 +128,7 @@ function create({ q, tg, adminIds = new Set(), appUrl = '', inviteLink = () => '
       prices: cfg.prices, need: FRIENDS, friends: n, freeTier: Shop.FREE_TIER,
       owned,
       wait: w.rows[0] ? { id: w.rows[0].id, item: w.rows[0].item, at: w.rows[0].created_at } : null,
+      last: last.rows[0] ? { id: last.rows[0].id, item: last.rows[0].item, ok: last.rows[0].status === 'ok' } : null,
       skin: skinOf(userId), link: inviteLink(userId)
     };
   }
@@ -147,6 +150,7 @@ function create({ q, tg, adminIds = new Set(), appUrl = '', inviteLink = () => '
   async function caption(o, u) {
     const lines = [`🧾 <b>#${o.id}</b> · ${escH(nameOf(o.item, 'en'))} · <b>${som(o.amount)}</b>`,
       `👤 ${escH(u.name)}${u.username ? ' (@' + escH(u.username) + ')' : ''} · <code>${u.id}</code> · ${u.lang || 'uz'}`];
+    if (Number(u.id) < 0) { lines.push('🌐 From the website (no Telegram): they see the answer when they open archa.site again'); }
     const [dup, back] = await Promise.all([
       o.hash ? q("SELECT id FROM pay_orders WHERE hash=$1 AND user_id<>$2 AND id<>$3 ORDER BY id LIMIT 1", [o.hash, u.id, o.id]) : { rows: [] },
       q("SELECT count(*) FILTER (WHERE status='no')::int AS no, count(*) FILTER (WHERE status='ok')::int AS ok FROM pay_orders WHERE user_id=$1 AND id<>$2", [u.id, o.id])
@@ -194,7 +198,7 @@ function create({ q, tg, adminIds = new Set(), appUrl = '', inviteLink = () => '
     await q('UPDATE pay_orders SET photo=$2, msgs=$3 WHERE id=$1', [o.id, photo, JSON.stringify(msgs)]);
     for (const x of old) { closeMsgs(x.msgs, `♻️ Replaced by #${o.id}`); }
     log(user, 'pay_receipt', null, { item, amount: o.amount, id: o.id });
-    tg.call('sendMessage', { chat_id: user.id, text: tx(user.lang).got }).catch(() => {});
+    if (user.id > 0) { tg.call('sendMessage', { chat_id: user.id, text: tx(user.lang).got }).catch(() => {}); }
     return { ok: true, id: o.id, wait: { id: o.id, item, at: new Date().toISOString() } };
   }
 
@@ -232,7 +236,9 @@ function create({ q, tg, adminIds = new Set(), appUrl = '', inviteLink = () => '
     await tg.call('answerCallbackQuery', { callback_query_id: cb.id, text: yes ? '✅ Approved' : '❌ Rejected' });
     const u = (await q('SELECT lang FROM users WHERE id=$1', [o.user_id])).rows[0] || {};
     const lang = u.lang || 'uz', t = tx(lang);
-    if (yes) {
+    if (o.user_id < 0) { // a website visitor: nothing to send, the site shows it on its next open
+      if (yes) { await grant(o.user_id, o.item, 'card#' + id); }
+    } else if (yes) {
       await grant(o.user_id, o.item, 'card#' + id);
       const rows = [], it = Shop.parse(o.item) || {}, kind = it.kind === 'bundle' ? o.item : it.kind;
       if (kind !== 'tree') { rows.push([{ text: t.cardBtn, callback_data: 'cpay' }]); }
