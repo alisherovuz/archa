@@ -696,9 +696,10 @@ route('POST', '/api/pay/receipt', async (req) => {
 });
 // ── Yangi yil maktublari in the app (src/letters.js; the same letters as in the bot) ──
 route('GET', '/api/letters/to/:id', async (req, m) => {
-  await auth(req);
+  const me = await auth(req);
   const u = (await q('SELECT first_name FROM users WHERE id=$1', [Number(m.id) || 0])).rows[0];
   if (!u) { throw new HttpError(404, 'nobody'); }
+  Letters.visit(me.id, Number(m.id));
   return { name: u.first_name };
 });
 route('GET', '/api/letters', async (req) => {

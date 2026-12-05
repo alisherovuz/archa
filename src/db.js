@@ -178,6 +178,10 @@ CREATE TABLE IF NOT EXISTS ny_drafts (user_id BIGINT PRIMARY KEY, to_id BIGINT N
 -- clues before New Year (src/letters.js peekOf): only letters whose writer was told; older letters stay fully sealed
 ALTER TABLE ny_letters ADD COLUMN IF NOT EXISTS peek BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE ny_drafts ADD COLUMN IF NOT EXISTS peek BOOLEAN NOT NULL DEFAULT true;
+-- who opened a friend's box to write (once per pair), and the owners told "they opened it but didn't write"
+CREATE TABLE IF NOT EXISTS ny_visits (to_id BIGINT NOT NULL, from_id BIGINT NOT NULL, at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (to_id, from_id));
+CREATE INDEX IF NOT EXISTS ny_visits_at ON ny_visits (at);
+CREATE TABLE IF NOT EXISTS ny_nudges (user_id BIGINT PRIMARY KEY, at TIMESTAMPTZ NOT NULL DEFAULT now(), n INT NOT NULL DEFAULT 0);
 -- Archa 2026 (the year's recap): who asked to be told when it opens
 CREATE TABLE IF NOT EXISTS wrap_wait (user_id BIGINT PRIMARY KEY, at TIMESTAMPTZ NOT NULL DEFAULT now());
 `;

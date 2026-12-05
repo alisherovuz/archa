@@ -61,7 +61,7 @@
       }).join(' ') + (p.more ? ' …' : '');
       return '<button class="env peek c' + k + (p.t.length > 30 ? ' long' : '') + '" style="--r:' + [-1.2, 0.8, -0.5, 1.1][k] + 'deg"><span class="seal">💌</span><span class="pk">' +
         '<span class="pk-top"><b>' + esc(l.who) + '</b><small>' + ago(l.at) + '</small></span><span class="ink">' + ink + '</span>' +
-        '<span class="pk-foot">' + t(p.open < p.max ? 'nl.peekNext' : 'nl.peekMax') + '</span></span></button>';
+        '<span class="pk-foot">' + (p.next > 1 ? t('nl.peekIn', { d: p.next }) : t(p.next === 1 || (p.next === undefined && p.open < p.max) ? 'nl.peekNext' : 'nl.peekMax')) + '</span></span></button>';
     }
     function letterBox(opts) {
       opts = opts || {};
