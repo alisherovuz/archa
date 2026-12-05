@@ -259,11 +259,11 @@
       'wr.soon': 'TEZ ORADA', 'wr.title': '🎆 Archa 2026', 'wr.sub': 'sening yiling. do\'stlaring. sirlaring.<br>hammasi bitta kichik kinoda',
       'wr.s1': '2026-YILDA ARCHANGGA', 'wr.s1l': 'ta do\'st chiqdi', 'wr.s2': 'SENI ENG YAXSHI BILADI', 'wr.s3': 'SENING TURING', 'wr.s3l': 'Sirli odam',
       'wr.notify': '🔔 Ochilganda xabar ber', 'wr.notified': '✅ Ochilganda xabar beramiz', 'wr.hint': 'do\'sting qancha ko\'p o\'ynasa, kinong shuncha zo\'r chiqadi ;)',
-      'nl.title': 'Yangi yil qutisi', 'nl.sub': 'Do\'stlaring senga maktub yozadi. 1-yanvar 00:00 da ochiladi, ungacha faqat ishoralar 👀',
+      'nl.title': 'Yangi yil qutisi', 'nl.sub': 'Do\'stlaring senga maktub yozadi. 1-yanvar 00:00 da (Toshkent vaqti) ochiladi, ungacha faqat ishoralar 👀',
       'nl.peekRule': '👀 Har bir maktubdan Yangi yilgacha bittadan so\'z ochilib boradi. Kim yozganini top-chi 😏', 'nl.peekNext': '👀 Ertaga yana bitta so\'z ochiladi', 'nl.peekIn': '👀 Keyingi so\'z {d} kundan keyin', 'nl.peekMax': '🔒 Qolgani 1-yanvar 00:00 da',
       'nl.empty': 'Hali maktub yo\'q. Havolangni yubor, do\'stlaring yozsin 💌', 'nl.emptyOpen': 'Quting hali bo\'sh. Havolangni yubor 💌', 'nl.sealed': 'Muhrlangan maktub', 'nl.self': 'O\'zingdan',
       'nl.share': '📤 Havolamni yuborish', 'nl.shareText': 'Menga Yangi yil maktubi yoz 💌 1-yanvarda ochaman ;)', 'nl.writeSelf': '✍️ O\'zimga maktub yozish',
-      'nl.write': '{d} Yangi yil maktubi yoz', 'nl.writeSub': '1-yanvar 00:00 da ochadi. ungacha faqat ishoralar 👀', 'nl.to': '{d} 💌', 'nl.toSelf': 'Kelgusi yildagi o\'zimga 💌', 'nl.me': 'men',
+      'nl.write': '{d} Yangi yil maktubi yoz', 'nl.writeSub': '1-yanvar 00:00 da (Toshkent vaqti) ochadi. ungacha faqat ishoralar 👀', 'nl.to': '{d} 💌', 'nl.toSelf': 'Kelgusi yildagi o\'zimga 💌', 'nl.me': 'men',
       'nl.ph': 'Yangi yilda unga nima tilaysan?', 'nl.phSelf': 'Nimani orzu qilyapsan? Nimani eslab qolmoqchisan?',
       'nl.note': '🔒 {n} 1-yanvarda ochadi · 👀 ungacha bosh harfing va bittadan ochiladigan bir nechta so\'z ko\'rinadi', 'nl.noteSelf': '🔒 1-yanvar 00:00 da ochasan', 'nl.seal': '🔒 Muhrlab yuborish',
       'nl.sent': 'Maktubing qutiga tushdi! 🎄', 'nl.sentSub': '{n} uni 1-yanvar 00:00 da ochadi', 'nl.sentSelf': '✅ Maktubing qutingda. 1-yanvarda ochasan 🎄', 'nl.mine': '📬 Menga ham maktub yozishsin',
@@ -277,11 +277,11 @@
       'wr.soon': 'СКОРО', 'wr.title': '🎆 Archa 2026', 'wr.sub': 'твой год. твои друзья. твои секреты.<br>всё в одном маленьком фильме',
       'wr.s1': 'В 2026 НА ТВОЮ ЁЛКУ', 'wr.s1l': 'друзей пришло', 'wr.s2': 'ЗНАЕТ ТЕБЯ ЛУЧШЕ ВСЕХ', 'wr.s3': 'КТО ТЫ', 'wr.s3l': 'Загадка',
       'wr.notify': '🔔 Сообщить, когда откроется', 'wr.notified': '✅ Сообщим, когда откроется', 'wr.hint': 'чем больше друзей сыграют, тем круче будет твой фильм ;)',
-      'nl.title': 'Новогодняя коробка', 'nl.sub': 'Друзья пишут тебе письма. Откроются 1 января в 00:00, до этого только подсказки 👀',
+      'nl.title': 'Новогодняя коробка', 'nl.sub': 'Друзья пишут тебе письма. Откроются 1 января в 00:00 по Ташкенту, до этого только подсказки 👀',
       'nl.peekRule': '👀 До Нового года в каждом письме по одному открываются слова. Угадай, кто написал 😏', 'nl.peekNext': '👀 Завтра откроется ещё одно слово', 'nl.peekIn': '👀 Следующее слово через {d} дн.', 'nl.peekMax': '🔒 Остальное 1 января в 00:00',
       'nl.empty': 'Писем пока нет. Отправь свою ссылку, пусть друзья напишут 💌', 'nl.emptyOpen': 'Коробка пока пустая. Отправь свою ссылку 💌', 'nl.sealed': 'Запечатанное письмо', 'nl.self': 'От тебя',
       'nl.share': '📤 Отправить свою ссылку', 'nl.shareText': 'Напиши мне новогоднее письмо 💌 открою 1 января ;)', 'nl.writeSelf': '✍️ Написать письмо себе',
-      'nl.write': 'Новогоднее письмо: {n}', 'nl.writeSub': 'откроется 1 января в 00:00. до этого только подсказки 👀', 'nl.to': '{n} 💌', 'nl.toSelf': 'Себе в новом году 💌', 'nl.me': 'я',
+      'nl.write': 'Новогоднее письмо: {n}', 'nl.writeSub': 'откроется 1 января в 00:00 по Ташкенту. до этого только подсказки 👀', 'nl.to': '{n} 💌', 'nl.toSelf': 'Себе в новом году 💌', 'nl.me': 'я',
       'nl.ph': 'Что пожелаешь в новом году?', 'nl.phSelf': 'О чём мечтаешь? Что хочешь запомнить?',
       'nl.note': '🔒 {n} откроет 1 января · 👀 до этого видна первая буква имени и несколько слов, по одному', 'nl.noteSelf': '🔒 откроешь 1 января в 00:00', 'nl.seal': '🔒 Запечатать и отправить',
       'nl.sent': 'Письмо в коробке! 🎄', 'nl.sentSub': '{n} откроет его 1 января в 00:00', 'nl.sentSelf': '✅ Письмо в твоей коробке. Откроешь 1 января 🎄', 'nl.mine': '📬 Хочу тоже получать письма',
@@ -295,11 +295,11 @@
       'wr.soon': 'COMING SOON', 'wr.title': '🎆 Archa 2026', 'wr.sub': 'your year. your friends. your secrets.<br>all in one little film',
       'wr.s1': 'IN 2026 YOUR TREE GOT', 'wr.s1l': 'friends', 'wr.s2': 'KNOWS YOU BEST', 'wr.s3': 'WHO YOU ARE', 'wr.s3l': 'The mystery',
       'wr.notify': '🔔 Tell me when it opens', 'wr.notified': '✅ We\'ll tell you', 'wr.hint': 'the more friends play, the better your film ;)',
-      'nl.title': 'Your New Year box', 'nl.sub': 'friends write you letters. they open on 1 January 00:00, until then only clues 👀',
+      'nl.title': 'Your New Year box', 'nl.sub': 'friends write you letters. they open on 1 January 00:00 Tashkent time, until then only clues 👀',
       'nl.peekRule': '👀 words open one by one in each letter until New Year. guess who wrote it 😏', 'nl.peekNext': '👀 one more word opens tomorrow', 'nl.peekIn': '👀 next word in {d} days', 'nl.peekMax': '🔒 the rest on 1 January 00:00',
       'nl.empty': 'no letters yet. send your link so friends can write 💌', 'nl.emptyOpen': 'your box is still empty. send your link 💌', 'nl.sealed': 'Sealed letter', 'nl.self': 'From you',
       'nl.share': '📤 Send my link', 'nl.shareText': 'write me a New Year letter 💌 I open it on 1 January ;)', 'nl.writeSelf': '✍️ Write a letter to myself',
-      'nl.write': 'Write {n} a New Year letter', 'nl.writeSub': 'opens on 1 January at 00:00. until then only clues 👀', 'nl.to': 'To {n} 💌', 'nl.toSelf': 'To me, next year 💌', 'nl.me': 'me',
+      'nl.write': 'Write {n} a New Year letter', 'nl.writeSub': 'opens on 1 January at 00:00 Tashkent time. until then only clues 👀', 'nl.to': 'To {n} 💌', 'nl.toSelf': 'To me, next year 💌', 'nl.me': 'me',
       'nl.ph': 'what do you wish them for the new year?', 'nl.phSelf': 'what are you dreaming of? what do you want to remember?',
       'nl.note': '🔒 {n} opens it on 1 January · 👀 until then your first letter and a few words show, one by one', 'nl.noteSelf': '🔒 you open it on 1 January at 00:00', 'nl.seal': '🔒 Seal and send',
       'nl.sent': 'your letter is in the box! 🎄', 'nl.sentSub': '{n} opens it on 1 January at 00:00', 'nl.sentSelf': '✅ your letter is in your box. you open it on 1 January 🎄', 'nl.mine': '📬 I want letters too',
@@ -321,14 +321,45 @@
       'pay.retryT': '🔁 Another try + everything', 'pay.proRetrySub': 'another try + all tree styles and all card designs', 'pay.retryFriends': 'invite <b>{k} friends</b>: the try opens for free' }
   };
   for (var ul in UX) { for (var uk in UX[ul]) { S[ul][uk] = UX[ul][uk]; } }
+  // fixes from the site check (Dec 2026): the page's title, and a locked tree style that is only being tried on
+  var FIX = {
+    uz: { 'a11y.sound': 'Ovoz', 'a11y.back': 'Orqaga', 'page.title': 'Archa 🎄 — Mening archamda sening joying qayerda?', 'skin.preview': 'shunday ko\'rinadi 👀 ochsang, hamma shunaqa ko\'radi' },
+    ru: { 'a11y.sound': 'Звук', 'a11y.back': 'Назад', 'page.title': 'Archa 🎄 — Где твоё место на моей ёлке?', 'skin.preview': 'вот так она будет выглядеть 👀 откроешь, и все увидят её такой' },
+    en: { 'a11y.sound': 'Sound', 'a11y.back': 'Back', 'page.title': 'Archa 🎄 — Where\'s your spot on my tree?', 'skin.preview': 'this is how it will look 👀 unlock it and everyone sees it' }
+  };
+  for (var fl in FIX) { for (var fk in FIX[fl]) { S[fl][fk] = FIX[fl][fk]; } }
+
+  // The strings were written partly with small first letters ("change your answers") and partly with capitals:
+  // every text and every sentence in it starts with a capital, in all three languages.
+  var CAP_START, CAP_SENT;
+  try {
+    CAP_START = new RegExp('^((?:<[^>]+>|[^\\p{L}\\p{N}@#/{<])*)(\\p{Ll})', 'u');
+    CAP_SENT = new RegExp('([.!?]\\s+(?:<[^>]+>|[^\\p{L}\\p{N}@#/{<])*)(\\p{Ll})', 'gu');
+  } catch (e) { CAP_START = null; } // a very old phone: the texts stay as written
+  function up(m, pre, ch) { return pre + ch.toUpperCase(); }
+  function caps(s) { return CAP_START ? s.replace(CAP_START, up).replace(CAP_SENT, up) : s; }
+  // Russian after a number: 1 друг / 2–4 друга / 5+ друзей (the texts say "друзей" for any number);
+  // after "позови/пригласи" one friend is "друга"
+  function ruFriends(s) {
+    return s.replace(/(\d+)((?:<\/?b>)?\s+(?:<\/?b>)?)друзей/g, function (all, n, gap, at, str) {
+      var k = Number(n), d = k % 10, h = k % 100;
+      if (d === 1 && h !== 11) { return n + gap + (/(позови|пригласи|позвать|пригласить)[^.]{0,30}$/i.test(str.slice(0, at)) ? 'друга' : 'друг'); }
+      if (d >= 2 && d <= 4 && (h < 12 || h > 14)) { return n + gap + 'друга'; }
+      return all;
+    });
+  }
   var lang = 'uz';
   root.I18N = {
-    set: function (l) { lang = S[l] ? l : 'uz'; document.documentElement.lang = lang; },
+    set: function (l) {
+      lang = S[l] ? l : 'uz'; document.documentElement.lang = lang;
+      document.title = S[lang]['page.title'];
+    },
     get: function () { return lang; },
     t: function (k, v) {
       var s = (S[lang] && S[lang][k]) || S.uz[k] || k;
       if (v) { for (var x in v) { s = s.split('{' + x + '}').join(v[x]); } }
-      return s;
+      if (lang === 'ru') { s = ruFriends(s); }
+      return caps(s);
     }
   };
 })(window);

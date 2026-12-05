@@ -287,9 +287,11 @@
           var n = Number(b.getAttribute('data-sk')); x.S.tap(); x.haptic();
           pick = n; mark(n);
           var tr = x.tree(); if (tr && tr.skin) { tr.skin(n); if (n && tr.sparkle) { [[180, 70], [125, 230], [240, 270], [170, 400]].forEach(function (q, k) { setTimeout(function () { tr.sparkle(q[0], q[1]); }, k * 110); }); } }
-          var cta = m.querySelector('#stcta');
+          var cta = m.querySelector('#stcta'), sub = m.querySelector('.stylesheet > .sub');
           (state ? Promise.resolve(state) : load()).then(function (s) {
             markOpen(m);
+            // a style that's theirs: everyone sees it now; a locked one is only being tried on
+            if (sub) { sub.textContent = t(treeOpen(n) ? 'skin.live' : 'skin.preview'); }
             if (treeOpen(n)) { return apply(n); }
             var item = 'tree';
             cta.hidden = false;

@@ -2287,13 +2287,49 @@ async function onUpdate(u) {
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.json': 'application/json', '.ico': 'image/x-icon' };
 function serveStatic(req, res, pathname) {
   const file = path.normalize(path.join(PUBLIC, pathname === '/' ? 'index.html' : pathname));
-  if (!file.startsWith(PUBLIC)) { return send(res, 404, { error: 'not found' }); }
+  if (!file.startsWith(PUBLIC)) { return notFoundPage(req, res); }
   fs.readFile(file, (err, data) => {
-    if (err) { return send(res, 404, { error: 'not found' }); }
+    if (err) { return notFoundPage(req, res); }
     const ext = path.extname(file);
     res.writeHead(200, { 'content-type': MIME[ext] || 'application/octet-stream', 'content-length': data.length, 'cache-control': ext === '.html' ? 'no-cache' : 'public, max-age=300' });
     res.end(data);
   });
+}
+
+// A wrong address opened in a browser (a link copied with a typo): a page saying so, with the way back into the game,
+// instead of {"error":"not found"}. Pictures and scripts that are missing still get the short JSON answer.
+const NOT_FOUND = {
+  uz: ['Bu archa topilmadi 🎄', "Havola xato nusxalangan bo'lishi mumkin. Do'stingdan havolani qayta so'ra yoki o'z archangni bezab ol.", "O'z archangni och"],
+  ru: ['Эта ёлка не найдена 🎄', 'Возможно, ссылка скопирована с ошибкой. Попроси у друга ссылку ещё раз или наряди свою ёлку.', 'Открыть свою ёлку'],
+  en: ["This tree wasn't found 🎄", 'The link may have been copied wrong. Ask your friend for it again, or decorate your own tree.', 'Open your own tree']
+};
+let favP = null;
+/** The Archa mark drawn once as a 48×48 PNG for /favicon.ico. */
+function faviconPng() {
+  if (!favP) {
+    favP = (async () => {
+      const { createCanvas, loadImage } = require('@napi-rs/canvas');
+      const img = await loadImage(fs.readFileSync(path.join(PUBLIC, 'logo.svg')));
+      const c = createCanvas(48, 48); c.getContext('2d').drawImage(img, 0, 0, 48, 48);
+      return c.toBuffer('image/png');
+    })();
+    favP.catch(() => { favP = null; });
+  }
+  return favP;
+}
+function notFoundPage(req, res) {
+  if (!/text\/html/.test(String(req.headers.accept || ''))) { return send(res, 404, { error: 'not found' }); }
+  const al = String(req.headers['accept-language'] || '').toLowerCase();
+  const lang = /^ru|^be|^kk|^ky|^tg/.test(al) ? 'ru' : /^en/.test(al) ? 'en' : 'uz';
+  const [h, p, b] = NOT_FOUND[lang];
+  res.writeHead(404, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+  res.end(`<!doctype html><html lang="${lang}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>${h}</title><link rel="icon" href="/logo.svg" type="image/svg+xml">
+<style>body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;box-sizing:border-box;
+background:#0b1a33;color:#fff;font:600 16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;text-align:center}
+h1{font-size:26px;margin:0;font-weight:900}p{margin:0;max-width:340px;opacity:.85}
+a{display:block;width:100%;max-width:340px;margin-top:10px;padding:16px;border-radius:16px;background:#ffc93c;color:#3a2400;font-weight:900;text-decoration:none;box-shadow:0 4px 0 #d79a12}</style>
+<div style="font-size:64px">🎄</div><h1>${h}</h1><p>${p}</p><a href="/play">${b}</a></html>`);
 }
 
 const ASSETS = assets.build(PUBLIC);
@@ -2366,9 +2402,28 @@ setTimeout(function(){a.style.display='block'},1500);
 location.href='instagram://story-camera';
 </script>`);
     }
+    const SITE = 'https://' + (String(req.headers.host || '').split(':')[0] || 'www.archa.site');
     if (req.method === 'GET' && url.pathname === '/robots.txt') {
       res.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'public, max-age=86400' });
-      return res.end('User-agent: *\nDisallow: /admin\nDisallow: /api/\nAllow: /\n');
+      return res.end(`User-agent: *\nDisallow: /admin\nDisallow: /api/\nAllow: /\nSitemap: ${SITE}/sitemap.xml\n`);
+    }
+    // the public pages, for search engines
+    if (req.method === 'GET' && url.pathname === '/sitemap.xml') {
+      res.writeHead(200, { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=86400' });
+      return res.end(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${['/', '/play', '/tabrik'].map((u) => `  <url><loc>${SITE}${u}</loc></url>`).join('\n')}\n</urlset>\n`);
+    }
+    // some apps and browsers ask for /favicon.ico whatever the page says: the Archa mark as a small PNG
+    if (req.method === 'GET' && url.pathname === '/favicon.ico') {
+      const ico = await faviconPng().catch(() => null);
+      if (!ico) { res.writeHead(302, { location: '/logo.svg' }); return res.end(); }
+      res.writeHead(200, { 'content-type': 'image/png', 'content-length': ico.length, 'cache-control': 'public, max-age=604800' });
+      return res.end(ico);
+    }
+    // a tree's code typed straight after the address (archa.site/AbC123): that tree; anything else that doesn't exist
+    // gets the "not found" page at the end
+    const bare = req.method === 'GET' && /^\/([A-Za-z0-9]{4,12})\/?$/.exec(url.pathname);
+    if (bare && !ASSETS.files.has(url.pathname) && await getTree(bare[1]).catch(() => null)) {
+      res.writeHead(302, { location: `/?t=${bare[1]}`, 'cache-control': 'public, max-age=3600' }); return res.end();
     }
     // the app opened in a normal browser forwards here: straight into the bot (on a tree if one was given)
     if (req.method === 'GET' && url.pathname === '/go') {

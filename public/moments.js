@@ -165,7 +165,8 @@
 
     // ── Archa 2026: the card that says something big is coming ──
     function wrapCard(d) {
-      var days = Math.max(0, Math.ceil((WRAP_AT - Date.now()) / 86400000)), top = d.board[0];
+      // whole days left, as the film's own countdown shows them (24 days 7 hours → 24); the last day says 1, not 0
+      var left = WRAP_AT - Date.now(), days = left <= 0 ? 0 : Math.max(1, Math.floor(left / 86400000)), top = d.board[0];
       return '<button class="cd wrap" id="wrapcard"><h4><span>' + t('wr.card') + '</span><span>🔒</span></h4><div class="big">' + t('wr.q') + '</div>' +
         '<div class="blur">' + t('wr.blur', { n: d.board.length, p: top ? esc(top.name) : '???' }) + '</div><span class="chip2">' + t('wr.chip', { n: days }) + '</span></button>';
     }
