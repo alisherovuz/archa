@@ -127,7 +127,8 @@ function create(opts) {
 
   // ── the day in numbers ──
   const TYPES = ['new_user', 'tree_create', 'play_start', 'play_finish', 'share', 'copy_link', 'story', 'insta', 'bot_start', 'web_to_tg',
-    'join_gate', 'join_ok', 'igf_tap', 'igf_done', 'qb_start', 'qb_finish', 'morning_sent', 'morning_open', 'recap_sent', 'recap_open'];
+    'join_gate', 'join_ok', 'igf_tap', 'igf_done', 'qb_lobby', 'qb_finish', 'morning_sent', 'morning_open', 'recap_sent', 'recap_open',
+    'vl1', 'vl2', 'vl3', 'vl4', 'vl5', 'vi1', 'vi2', 'vi3', 'vwl1', 'vwl2', 'vwl3', 'vwl4', 'vwl5', 'vwi1', 'vwi2', 'vwi3'];
   async function report() {
     const t = tashNow(now()), y = dayBefore(t.day), frac = t.min / 60;
     const days = (await q('SELECT day::text AS day, type, n FROM stat_days WHERE day >= $1::date AND type = ANY($2)', [y, TYPES])).rows;
@@ -184,8 +185,17 @@ function create(opts) {
     if (rs) { lines.push('', `🎄 Tree recap: sent ${fmt(rs)}, opened ${fmt(ro)} (${share(ro, rs)})`); }
     const ms = D(t.day, 'morning_sent'), mo = D(t.day, 'morning_open');
     if (ms) { lines.push('', `🌅 Morning message: sent ${fmt(ms)}, opened ${fmt(mo)} (${share(mo, ms)})`); }
-    const qs = D(t.day, 'qb_start'), qf = D(t.day, 'qb_finish');
-    if (qs) { lines.push(`🎅 Group games: started ${fmt(qs)}, finished ${fmt(qf)}`); }
+    const qs = D(t.day, 'qb_lobby'), qf = D(t.day, 'qb_finish');
+    if (qs) { lines.push(`🎅 Group games: opened ${fmt(qs)}, finished ${fmt(qf)}`); }
+
+    // speed on real phones (one open in 50): how soon the tree shows, and taps that took long to answer
+    const sp = (pre) => {
+      const l = [1, 2, 3, 4, 5].map((i) => D(t.day, pre + 'l' + i)), n = l.reduce((x, v) => x + v, 0);
+      const i3 = [1, 2, 3].map((i) => D(t.day, pre + 'i' + i)), ni = i3.reduce((x, v) => x + v, 0);
+      return n ? `${share(l[0] + l[1], n)} under 2 s, ${share(l[3] + l[4], n)} over 3 s` + (ni ? `; slow taps ${share(i3[2], ni)}` : '') + ` (${fmt(n)} measured)` : '';
+    };
+    const spAll = sp('v'), spWeak = sp('vw');
+    if (spAll || spWeak) { lines.push('', '⚡ <b>Speed</b> (tree on screen)', ...[spAll && `· phones: ${spAll}`, spWeak && `· weak phones: ${spWeak}`].filter(Boolean)); }
 
     // the best hour today
     const todayNew = hours.filter((r) => r.day === t.day && r.type === 'new_user').sort((p, r) => Number(r.n) - Number(p.n))[0];

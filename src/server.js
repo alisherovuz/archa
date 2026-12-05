@@ -279,6 +279,10 @@ function log(user, type, tree, data) {
   bump(type);
   if (eventBuf.length > 5000) { eventBuf.splice(0, eventBuf.length - 5000); }
 }
+// speed measured on real phones (public/app.js vitals): vl1..vl5 how soon the tree shows, vi1..vi3 the slowest tap;
+// vw* the same on weak phones. Counted only, never a row per person.
+const VITALS = ['vl1', 'vl2', 'vl3', 'vl4', 'vl5', 'vi1', 'vi2', 'vi3', 'vwl1', 'vwl2', 'vwl3', 'vwl4', 'vwl5', 'vwi1', 'vwi2', 'vwi3'];
+for (const v of VITALS) { COUNT_ONLY.add(v); }
 // Qorbobo, the group game: its own module, given only what it needs, so it can move to its own bot later
 const QB = require('./qorbobo').create({ tg, q, admins: ADMIN_IDS, langOf, botName: () => BOT_USERNAME, appLink: () => deepLink('qorbobo'), // the game's own way into the app, so arrivals from the game can be counted onMode: () => privateCommands(),
   stat: (type, n) => bump(type, n) });
@@ -1266,6 +1270,7 @@ route('POST', '/api/event', async (req) => {
   log(me, body.type, /^[A-Za-z0-9]{4,12}$/.test(String(body.tree || '')) ? body.tree : null, body.data && typeof body.data === 'object' ? body.data : null);
   return { ok: true };
 });
+for (const v of VITALS) { CLIENT_EVENTS.add(v); }
 
 // Share cards live in memory for 30 minutes: they're only needed while being shared, and writing
 // hundreds of 130 KB pictures an hour into Postgres is what kept knocking the database over.
