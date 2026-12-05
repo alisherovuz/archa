@@ -649,7 +649,7 @@
         p.innerHTML = '<button class="grip" id="grip" aria-label="more"></button>' +
           '<button class="btn sendmain" id="share">📤 ' + t('owner.share') + '</button>' +
           '<div class="quick">' + quick('insta', 'ig', '📸', t('q.story')) + quick('chpost', 'ch', '📢', t('q.chan')) + quick('mkcard', '', '🎁', t('q.card')) + quick('mail', 'nl', '💌', t('q.mail'), d.letters) + '</div>' +
-          '<div class="cards" id="cards">' + Mo.wrapCard(d) + levelMini(d) + (rgCanPick() ? rgMini() : '') + skinMini(d) + '</div><div class="dots" id="cdots"></div>' +
+          '<div class="cards" id="cards">' + Mo.wrapCard(d) + levelMini(d) + topMini() + (rgCanPick() ? rgMini() : '') + skinMini(d) + '</div><div class="dots" id="cdots"></div>' +
           qbButton() +
           '<div class="board-title">' + t('owner.board') + '</div>' + boardHtml(d) +
           '<div class="links"><button id="story">' + t('owner.story') + '</button><button id="copy">' + t('owner.copy') + '</button><button id="onweb">' + t('owner.web') + '</button></div>' +
@@ -685,6 +685,7 @@
       $('#mkcard').onclick = function () { S.tap(); haptic(); cardMaker(); };
       qbBind();
       $('#lvcard').onclick = function () { S.tap(); haptic(); levelSheet(d); };
+      topMiniBind(d, function () { ownerView(code); });
       if ($('#mail')) { $('#mail').onclick = function () { S.tap(); haptic(); Mo.letterBox(); }; }
       if (Pay) { Pay.skinBind(p, d); }
       levelUpCheck(d);
@@ -1568,6 +1569,64 @@
     var pct = nx ? Math.max(4, Math.round(100 * (n - LV[i].min) / (nx.min - LV[i].min))) : 100;
     return '<button class="cd lvc lv' + i + '" id="lvcard"><h4><span>' + t('cd.level') + '</span><span>👥 <b class="roll" data-n="' + n + '">' + n + '</b></span></h4><div class="big">' + lvName(i) + '</div>' +
       '<div class="lvbar"><i style="width:' + pct + '%"></i></div><div class="sm">' + (nx ? t('lv.next', { k: nx.min - n, l: lvName(i + 1) }) : t('lv.max')) + '</div></button>';
+  }
+  // ── 🏆 most friends: the top 100 trees in all of Archa, and where yours stands (src/top.js) ──
+  var TOPD = null, TOPAT = 0;
+  function topLoad() {
+    if (TOPD && Date.now() - TOPAT < 90000) { return Promise.resolve(TOPD); }
+    return http('GET', '/api/top').then(function (d) { TOPD = d; TOPAT = Date.now(); return d; });
+  }
+  function topNum(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' '); }
+  function topMini() {
+    return '<button class="cd topc" id="topcard"><h4><span>' + t('cd.top') + '</span><span>🏆</span></h4><div class="big" id="topbig">…</div><div class="sm" id="topsm">' + t('top.sub') + '</div></button>';
+  }
+  function topMiniBind(d, from) {
+    var c = $('#topcard'); if (!c) { return; }
+    c.onclick = function () { S.tap(); haptic(); topView(d, from); };
+    topLoad().then(function (r) {
+      if (!c.isConnected || !r.ready) { return; }
+      var m = r.me || {};
+      $('#topbig').textContent = m.rank ? '#' + topNum(m.rank) : t('top.none');
+      $('#topsm').textContent = m.rank === 1 ? t('top.first') : m.rank && m.rank <= 100 ? t('top.inTop') : m.toTop ? t('top.toTop', { k: m.toTop }) : t('top.sub');
+    }).catch(function () {});
+  }
+  function topView(d, from) {
+    var prev = typeof from === 'function' ? from : function () { if (me.tree) { ownerView(me.tree); } else { home(); } };
+    current = function () { topView(d, prev); }; back(prev);
+    api.event('top_open');
+    var p = frame('full', { title: '🏆 ' + t('top.title') });
+    tree.lightAll(60); setTimeout(function () { tree.star(true); }, 900);
+    zoomControls();
+    p.innerHTML = '<p class="small rg-how">' + t('top.how') + '</p><div id="topme"></div><div class="top-pod" id="toppod"></div>' +
+      '<div class="board-title">' + t('top.board') + '</div><div class="rg-list" id="toplist"><p class="sub" style="text-align:center">⏳</p></div>';
+    function lvEm(n) { return LV[levelOf(n)].em; }
+    topLoad().then(function (r) {
+      if (!$('#toplist')) { return; }
+      if (!r.ready) { $('#toplist').innerHTML = '<p class="sub" style="text-align:center">' + t('top.wait') + '</p>'; return; }
+      // the first 30 hang on the tree as baubles, best on the top branches
+      tree.placeFriends(r.top.slice(0, 30).map(function (x, i) {
+        return { id: 'top' + i, name: x.name, score: Math.max(0, 10 - Math.floor(i / 3)), rank: x.rank, you: !!x.you };
+      }), { spread: true });
+      var M = ['👑', '🥈', '🥉'];
+      $('#toppod').innerHTML = r.top.slice(0, 3).map(function (x, i) {
+        return '<div class="pd p' + (i + 1) + (x.you ? ' you' : '') + '"><span class="md">' + M[i] + '</span><b>' + esc(x.name) + '</b><small>' + lvEm(x.n) + ' ' + t('top.friends', { n: topNum(x.n) }) + '</small></div>';
+      }).join('');
+      $('#toplist').innerHTML = r.top.slice(3).map(function (x) {
+        return '<div class="rg-row top-row' + (x.you ? ' you' : '') + '"><span class="rk">' + x.rank + '</span><div class="rg-mid"><div class="rg-nm">' + esc(x.name) + (x.you ? ' <i>📍 ' + t('rg.you') + '</i>' : '') + '</div></div>' +
+          '<span class="top-n">' + lvEm(x.n) + ' ' + topNum(x.n) + '</span></div>';
+      }).join('');
+      var m = r.me || {}, box = $('#topme');
+      if (!m.tree) {
+        box.innerHTML = '<div class="rg-me"><p class="sub" style="margin:0 0 12px">' + t('top.noTree') + '</p><button class="btn" id="topgo">' + t('rg.make') + '</button></div>';
+        $('#topgo').onclick = function () { S.tap(); createName(); };
+        return;
+      }
+      box.innerHTML = '<div class="rg-me"><div class="rg-me-top"><span class="rg-medal">' + (m.rank === 1 ? '👑' : m.rank ? '#' + topNum(m.rank) : '—') + '</span><div><b>' + t('top.me', { n: topNum(m.n) }) + '</b><small>' +
+        (m.rank === 1 ? t('top.first') : m.rank && m.rank <= 100 ? t('top.inTop') : m.toTop ? t('top.toTop', { k: m.toTop }) : '') + '</small></div></div>' +
+        (m.rank !== 1 && m.toNext ? '<p class="rg-gap">' + t('top.next', { k: m.toNext }) + '</p>' : '') +
+        '<button class="btn" id="topshare">📤 ' + t('owner.share') + '</button></div>';
+      $('#topshare').onclick = function () { S.tap(); haptic(); api.event('top_share'); shareTree(d); };
+    }).catch(function () { if ($('#toplist')) { $('#toplist').innerHTML = '<p class="sub" style="text-align:center">' + t('error') + '</p>'; } });
   }
   function rgMini() {
     return '<button class="cd" id="rgcard"><h4><span>' + t('cd.region') + '</span><span>🏆</span></h4><div class="big" id="rgbig">' + t('cd.pick') + '</div><div class="rgmini" id="rgmini"></div></button>';

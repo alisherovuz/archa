@@ -453,6 +453,18 @@ a.btn { text-decoration: none; text-align: center; box-sizing: border-box; }
 .rg-row { display: flex; align-items: center; gap: 10px; background: #fff; border-radius: 16px; padding: 10px 12px; border: 2px solid #f3e2c2; }
 .rg-row.you { border-color: var(--gold2); background: #fffaf0; box-shadow: 0 0 0 4px rgba(255,201,60,.22); }
 .rg-row .rk { flex: 0 0 26px; text-align: center; font-weight: 900; color: var(--muted); }
+/* 🏆 most friends: a podium for the first three, then the list */
+.top-pod { display: flex; justify-content: center; align-items: flex-end; gap: 8px; margin: 14px 0 6px; }
+.top-pod:empty { display: none; }
+.top-pod .pd { flex: 1; max-width: 118px; min-width: 0; background: #fff; border: 2px solid #f3e2c2; border-radius: 18px; padding: 10px 6px 12px; text-align: center; box-shadow: 0 4px 0 #f0d39a; }
+.top-pod .pd.p1 { order: 2; padding-top: 16px; border-color: var(--gold2); background: linear-gradient(#fffdf4, #fff3cf); transform: translateY(-12px); }
+.top-pod .pd.p2 { order: 1; } .top-pod .pd.p3 { order: 3; }
+.top-pod .pd.you { box-shadow: 0 0 0 4px rgba(255,201,60,.3), 0 4px 0 #f0d39a; }
+.top-pod .md { display: block; font-size: 28px; line-height: 1; margin-bottom: 4px; }
+.top-pod .pd b { display: block; font-size: 14px; font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
+.top-pod .pd small { display: block; margin-top: 2px; font-size: 12px; font-weight: 800; color: #8a6a3a; }
+.top-row .rg-nm { margin-bottom: 0; }
+.top-n { flex: 0 0 auto; font-weight: 900; color: var(--ink); white-space: nowrap; }
 .rg-mid { flex: 1; min-width: 0; }
 .rg-nm { font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 6px; }
 .rg-nm i { font-style: normal; font-size: 12px; font-weight: 900; color: var(--gold3); }
