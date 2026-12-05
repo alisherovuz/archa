@@ -41,6 +41,7 @@
     }
     return attempt(0);
   }
+  var adOwnerTried = false; // the daily full-screen ad is tried once per visit
   var chFrom = null; // { code, cid }: opened from a tree posted in a channel
   var api = window.ARCHA_DEMO ? window.ArchaMock : {
     me: function (start) { return http('POST', '/api/me', { start: start || null }); },
@@ -56,7 +57,7 @@
     chanIntent: function () { return http('POST', '/api/channels/intent', {}); },
     chanPost: function (id) { return http('POST', '/api/channels/post', { id: id }, 1); },
     reveal: function (c) { return http('POST', '/api/trees/' + c + '/reveal'); },
-    retry: function (c) { return http('POST', '/api/trees/' + c + '/retry'); },
+    retry: function (c, ad) { return http('POST', '/api/trees/' + c + '/retry', ad ? { ad: true } : undefined); },
     answer: function (c, i, o) { return http('POST', '/api/trees/' + c + '/answer', { i: i, o: o }); },
     wish: function (c, text) { return http('POST', '/api/trees/' + c + '/wish', { text: text }); },
     del: function (c) { return http('DELETE', '/api/trees/' + c); },
@@ -690,6 +691,8 @@
       if (Pay) { Pay.skinBind(p, d); }
       levelUpCheck(d);
       if (fresh) { setTimeout(function () { freshShare(d); }, 900); }
+      // 📺 at most one full-screen ad a day, on a later visit to your own tree (never right after making it)
+      else if (window.ArchaAds && !adOwnerTried) { adOwnerTried = true; setTimeout(function () { ArchaAds.inter('owner'); }, 1500); }
     }).catch(fail);
   }
 
@@ -1454,7 +1457,17 @@
         S.unlock(); S.tap(); haptic(); this.disabled = true;
         var rb = this;
         api.retry(d.tree.code).then(function (s) {
-          if (s.locked) { rb.disabled = false; return retryLocked(s); }
+          if (s.locked) {
+            rb.disabled = false;
+            // 📺 a short video instead of friends or Pro: the retake then goes through like any other
+            return retryLocked(s, function () {
+              return api.retry(d.tree.code, true).then(function (s2) {
+                if (s2.locked) { return retryLocked(s2); }
+                d.board = d.board.filter(function (r) { return !r.you; });
+                friendQuiz(d, s2.questions, 0, 0);
+              });
+            });
+          }
           d.board = d.board.filter(function (r) { return !r.you; });
           friendQuiz(d, s.questions, 0, 0);
         }).catch(function (e) { rb.disabled = false; if (needJoin(e, function () { rb.onclick(); })) { return; } fail(e); });
@@ -1483,15 +1496,17 @@
   }
 
   /** The second try is not free: 3 friends through your invite link (dots fill as they come), or Pro. */
-  function retryLocked(s) {
+  function retryLocked(s, onAd) {
     S.pop(); haptic();
+    var adOk = !!(onAd && s.ad && window.ArchaAds && ArchaAds.canRewarded());
     var m = document.createElement('div'); m.className = 'modal';
     var dots = Array.apply(null, Array(s.need)).map(function (_, i) { return '<i class="' + (i < s.have ? 'on' : '') + '">' + (i < s.have ? '✓' : '') + '</i>'; }).join('');
     m.innerHTML = '<div class="sheet"><h2>' + t('retry.lockT') + '</h2>' +
       '<p class="small" style="margin:0 0 14px">' + t(s.web ? 'retry.lockWeb' : 'retry.lockS', { n: s.need }) + '</p>' +
       (s.web ? '' : '<div class="pay-dots">' + dots + '</div>' +
         '<button class="btn green" id="rinv">' + t('retry.invite') + '</button><div style="height:10px"></div>' +
-        (Pay ? '<button class="btn" id="rpro">' + t('retry.pro') + '</button>' : '')) +
+        (Pay ? '<button class="btn" id="rpro">' + t('retry.pro') + '</button>' : '') +
+        (adOk ? '<button class="link adbtn" id="rad">' + t('retry.ad') + '</button>' : '')) +
       '<button class="link" id="rx">' + t('retry.later') + '</button></div>';
     document.body.appendChild(m);
     var close = function () { m.remove(); };
@@ -1505,6 +1520,15 @@
       };
     }
     if ($('#rpro', m)) { $('#rpro', m).onclick = function () { S.tap(); close(); Pay.open('pro', { retry: { need: s.need, have: s.have, link: s.link } }); }; }
+    if ($('#rad', m)) {
+      $('#rad', m).onclick = function () {
+        S.tap(); close();
+        ArchaAds.rewarded('retry').then(function (ok) {
+          if (!ok) { return toast(t('retry.adNo')); }
+          return onAd();
+        }).catch(fail);
+      };
+    }
     api.event('retry_lock');
   }
 
@@ -1967,7 +1991,8 @@
     }
     if (!tg) { loginWatch(); }
     function start(m) {
-      me = m; payOpen();
+      me = m;
+      if (window.ArchaAds && m.ads) { ArchaAds.init(m.ads, function (type, data) { api.event(type, null, data); }); } payOpen();
       m2Start(m.m2);
       if (fromGame) { fromGame = false; api.event('qb_tree'); }
       // opened from the morning message: counted, so the report can say how many came back with it

@@ -269,7 +269,7 @@ async function flushStats() {
 setInterval(() => { flushStats(); }, 30000).unref();
 // Counted every day in stat_days, but not kept as rows: these four were about two thirds of the activity log
 // (3 million rows a day) and every one of them can be read from the plays table. The log is for the rarer things.
-const COUNT_ONLY = new Set(['tree_view', 'play_start', 'play_resume', 'play_finish', 'qb_tree', 'morning_open', 'recap_open', 'm2_show', 'm2_live', 'm2_story', 'm2_share', 'm2_make', 'region_open', 'top_open', 'top_share', 'region_share', 'region_pick', 'region_change', 'region_light']);
+const COUNT_ONLY = new Set(['ad_r_show', 'ad_r_done', 'ad_i_show', 'ad_none', 'ad_fail', 'ad_retry', 'tree_view', 'play_start', 'play_resume', 'play_finish', 'qb_tree', 'morning_open', 'recap_open', 'm2_show', 'm2_live', 'm2_story', 'm2_share', 'm2_make', 'region_open', 'top_open', 'top_share', 'region_share', 'region_pick', 'region_change', 'region_light']);
 function log(user, type, tree, data) {
   if (COUNT_ONLY.has(type)) { bump(type); return; }
   // Postgres refuses half an emoji (a lone surrogate, e.g. a name cut mid-emoji) and \u0000 inside json:
@@ -296,6 +296,7 @@ const Letters = require('./letters').create({ q, tg, sendUser: (b) => sendUser(b
 const Shop = require('../public/catalog.js');
 // 🏆 the trees with the most friends
 const Top = require('./top').create({ q });
+const Ads = require('./ads').create({ q }); // 📺 AdsGram / Monetag in the mini app (src/ads.js, /ads in the bot)
 const Pay = require('./pay').create({ q, tg, adminIds: ADMIN_IDS, appUrl: APP_URL, inviteLink: (id) => inviteLink(id), friends: (id) => cardFriends(id), log: (u, type, tree, data) => log(u, type, tree, data) });
 // one message to every group and channel the bot is in (src/groupmsg.js), sent by an admin with /groupmsg
 const GroupMsg = require('./groupmsg').create({ q, tg, stat: (type, n) => bump(type, n), deepLink: (p) => deepLink(p),
@@ -656,7 +657,7 @@ route('POST', '/api/me', async (req) => {
   const open = start && start !== 'qorbobo' ? await treeView(me, start).catch(() => null) : null; // 'qorbobo' is the game's link into the app, not a tree
   return { __cookie: me.web ? `archa_in=1; Path=/; Max-Age=${365 * 86400}; Secure; SameSite=Lax` : undefined,
     user: { id: me.id, name: me.name, lang: u.lang, langSet: u.lang_set, canNotify: u.can_notify, web: !!me.web, region: u.region || null }, tree: t ? t.code : null, bot: BOT_USERNAME, qb: QB.isOpen(me.id), link: me.web ? SHARE_URL : deepLink(), open, joinGate: gateOn() && !me.web,
-    m2: M2.forMe(me.id, u && u.created_at) };
+    m2: M2.forMe(me.id, u && u.created_at), ads: Ads.forUser(me.id, me.web) };
 });
 
 route('POST', '/api/lang', async (req) => {
@@ -902,11 +903,16 @@ route('POST', '/api/trees/:code/reveal', async (req, m) => {
 const RETRY_FRIENDS = 3;
 route('POST', '/api/trees/:code/retry', async (req, m) => {
   const me = await auth(req);
+  const body = await readBody(req).catch(() => ({}));
   if (gateOn() && !(await joinCheck(me)).ok) { throw new HttpError(428, 'join the channel first'); }
   const t = await getTree(m.code);
   if (!me.web) {
     const [friends, pro] = await Promise.all([cardFriends(me.id), Pay.has(me.id, 'pro').catch(() => false)]);
-    if (friends < RETRY_FRIENDS && !pro) { return { locked: true, need: RETRY_FRIENDS, have: friends, link: inviteLink(me.id) }; }
+    if (friends < RETRY_FRIENDS && !pro) {
+      // 📺 or a short rewarded video, watched on the phone just now (a few a day per person)
+      if (body && body.ad && Ads.takeRetry(me.id)) { log(me, 'ad_retry'); }
+      else { return { locked: true, need: RETRY_FRIENDS, have: friends, link: inviteLink(me.id), ad: !!(Ads.forUser(me.id, me.web) || {}).rewarded }; }
+    }
   } else { return { locked: true, need: RETRY_FRIENDS, have: 0, web: true }; }
   const order = shuffle([...Array(t.questions.length).keys()]);
   const p = (await q(`UPDATE plays SET answers='[]', score=0, finished_at=NULL, retried=TRUE, qorder=$3
@@ -1258,7 +1264,7 @@ route('GET', '/api/admin/tree/:code', async (req, m) => {
 
 // a card picture (JPEG drawn by the app) for the share message and Stories
 // actions only the app sees (Stories, copy link, language sheet …)
-const CLIENT_EVENTS = new Set(['retry_lock', 'pay_open', 'pay_card', 'nl_open_box', 'wrap_open', 'style_open', 'card_open_bot', 'card_make', 'card_share', 'card_lock_tg', 'tgp_show', 'tgc_tap_sheet', 'insta_friend', 'igf_show', 'igf_tap', 'igf_done', 'tgc_tap_owner', 'tgc_tap_friend', 'insta_shot', 'insta_save', 'insta_open', 'insta', 'story', 'copy_link', 'share_sheet', 'error', 'qb_tree', 'morning_open', 'recap_open', 'm2_show', 'm2_live', 'm2_story', 'm2_share', 'm2_make', 'region_open', 'region_share']);
+const CLIENT_EVENTS = new Set(['ad_r_show', 'ad_r_done', 'ad_i_show', 'ad_none', 'ad_fail', 'retry_lock', 'pay_open', 'pay_card', 'nl_open_box', 'wrap_open', 'style_open', 'card_open_bot', 'card_make', 'card_share', 'card_lock_tg', 'tgp_show', 'tgc_tap_sheet', 'insta_friend', 'igf_show', 'igf_tap', 'igf_done', 'tgc_tap_owner', 'tgc_tap_friend', 'insta_shot', 'insta_save', 'insta_open', 'insta', 'story', 'copy_link', 'share_sheet', 'error', 'qb_tree', 'morning_open', 'recap_open', 'm2_show', 'm2_live', 'm2_story', 'm2_share', 'm2_make', 'region_open', 'region_share']);
 route('POST', '/api/event', async (req) => {
   const me = await auth(req);
   const body = await readBody(req);
@@ -2172,6 +2178,11 @@ async function onUpdate(u) {
   }
   if (isAdmin && msg.chat.type === 'private' && /^\/(today|morning|recap)\b/.test(msg.text) && await Daily.command(msg)) { return; }
   if (isAdmin && msg.chat.type === 'private' && /^\/partner\b/.test(msg.text) && await Partners.command(msg)) { return; }
+  if (isAdmin && msg.chat.type === 'private' && /^\/ads\b/.test(msg.text)) {
+    const say = (text) => tg.call('sendMessage', { chat_id: msg.chat.id, text, parse_mode: 'HTML', disable_web_page_preview: true });
+    const today = async () => Object.fromEntries((await q("SELECT type, n FROM stat_days WHERE day = (now() AT TIME ZONE 'Asia/Tashkent')::date AND type LIKE 'ad\\_%'").catch(() => ({ rows: [] }))).rows.map((r) => [r.type, r.n]));
+    if (await Ads.command(msg, say, today).catch((e) => { console.warn('[ads] cmd', e.message); return true; })) { return; }
+  }
   const gm = isAdmin && msg.chat.type === 'private' && /^\/groupmsg(?:@\w+)?(?:\s+([\s\S]*))?$/.exec(msg.text);
   if (gm) { await GroupMsg.command(msg, gm[1] || '').catch((e) => console.warn('[groupmsg] cmd', e.message)); return; }
   if (isAdmin && msg.chat.type === 'private' && /^\/letters(@\w+)?(\s|$)/.test(msg.text)) { await Letters.command(msg).catch((e) => console.warn('[letters] cmd', e.message)); return; }
@@ -2604,7 +2615,7 @@ async function setupBot() {
   await tg.call('setChatMenuButton', { menu_button: { type: 'web_app', text: '🎄 Archa', web_app: { url: `${APP_URL}/` } } });
   await privateCommands('uz');
   for (const id of ADMIN_IDS) {
-    await tg.call('setMyCommands', { scope: { type: 'chat', chat_id: Number(id) }, commands: [{ command: 'start', description: '🎄 Archani ochish' }, { command: 'stats', description: '📊 Statistika' }, { command: 'igfollow', description: 'Instagram follow: /igfollow @name yoki off' }, { command: 'join', description: 'Must-join: /join @kanal yoki /join off' }, { command: 'groupmsg', description: '📣 Guruh va kanallarga xabar' }, { command: 'channels', description: '📢 Archa joylangan kanallar' }, { command: 'qorbobo', description: 'Qorbobo: /qorbobo off | test | on' }] });
+    await tg.call('setMyCommands', { scope: { type: 'chat', chat_id: Number(id) }, commands: [{ command: 'start', description: '🎄 Archani ochish' }, { command: 'stats', description: '📊 Statistika' }, { command: 'igfollow', description: 'Instagram follow: /igfollow @name yoki off' }, { command: 'join', description: 'Must-join: /join @kanal yoki /join off' }, { command: 'ads', description: '📺 Reklama tarmoqlari: /ads' }, { command: 'groupmsg', description: '📣 Guruh va kanallarga xabar' }, { command: 'channels', description: '📢 Archa joylangan kanallar' }, { command: 'qorbobo', description: 'Qorbobo: /qorbobo off | test | on' }] });
   }
   await privateCommands('ru'); await privateCommands('en');
   const ABOUT = {
@@ -2652,6 +2663,7 @@ migrate().then(() => q("SELECT value FROM settings WHERE key='storage_chat'")).t
   Pay.start().catch((e) => console.warn('[pay]', e.message));
   Letters.start().catch((e) => console.warn('[letters]', e.message));
   setTimeout(() => Top.start(), Number(process.env.TOP_DELAY_MS) || 90000); // after the start-up rush
+  Ads.start();
   setInterval(() => backfillShortCodes().catch((e) => console.warn('[codes]', e.message)), 15 * 60000);
   setInterval(() => {
     if (nudgeBusy) { return; } // the last sweep is still sending

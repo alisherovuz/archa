@@ -310,13 +310,13 @@
   for (var ml in MOT) { for (var mk in MOT[ml]) { S[ml][mk] = MOT[ml][mk]; } }
   // the ready window, the friend's result and the retake's Pro window (Dec 2026)
   var UX = {
-    uz: { 'fresh.sub3': '3 ta do\'sting o\'ynasa, archang 🥈 Kumush bo\'ladi. Kim seni yaxshiroq bilarkan? ;)', 'fresh.send3': '📤 3 ta do\'stga yuborish', 'fresh.more': 'Boshqa usullar',
+    uz: { 'retry.ad': '📺 Qisqa video ko\'rib, bepul urinish', 'retry.adNo': 'Hozircha video yo\'q. Birozdan keyin urinib ko\'r', 'fresh.sub3': '3 ta do\'sting o\'ynasa, archang 🥈 Kumush bo\'ladi. Kim seni yaxshiroq bilarkan? ;)', 'fresh.send3': '📤 3 ta do\'stga yuborish', 'fresh.more': 'Boshqa usullar',
       'owner.sendMore': '📤 Yana {k} ta do\'stga yuborish', 'owner.sendMore1': '📤 Yana 1 ta do\'stga yuborish', 'cta.now': 'Endi sen: archangni bezash 🎄', 'wish.open': '💬 {n}ga tilak qoldirish',
       'pay.retryT': '🔁 Yana bir urinish + hammasi', 'pay.proRetrySub': 'yana bir urinish + barcha archa turlari va tabriknomalar', 'pay.retryFriends': '<b>{k} ta do\'stingni</b> taklif qil: yana bir urinish bepul ochiladi' },
-    ru: { 'fresh.sub3': 'Сыграют 3 друга, и ёлка станет 🥈 Серебряной. Посмотрим, кто знает тебя лучше ;)', 'fresh.send3': '📤 Отправить 3 друзьям', 'fresh.more': 'Другие способы',
+    ru: { 'retry.ad': '📺 Посмотреть короткое видео — попытка бесплатно', 'retry.adNo': 'Сейчас видео нет. Попробуй чуть позже', 'fresh.sub3': 'Сыграют 3 друга, и ёлка станет 🥈 Серебряной. Посмотрим, кто знает тебя лучше ;)', 'fresh.send3': '📤 Отправить 3 друзьям', 'fresh.more': 'Другие способы',
       'owner.sendMore': '📤 Отправить ещё {k} друзьям', 'owner.sendMore1': '📤 Отправить ещё одному другу', 'cta.now': 'Теперь ты: наряди свою ёлку 🎄', 'wish.open': '💬 Оставить {n} пожелание',
       'pay.retryT': '🔁 Ещё попытка + всё', 'pay.proRetrySub': 'ещё одна попытка + все виды ёлок и все открытки', 'pay.retryFriends': 'Пригласи <b>{k} друзей</b>: попытка откроется бесплатно' },
-    en: { 'fresh.sub3': 'when 3 friends play, your tree turns 🥈 Silver. let\'s see who knows you best ;)', 'fresh.send3': '📤 Send to 3 friends', 'fresh.more': 'other ways',
+    en: { 'retry.ad': '📺 watch a short video for a free try', 'retry.adNo': 'no video right now. try again in a bit', 'fresh.sub3': 'when 3 friends play, your tree turns 🥈 Silver. let\'s see who knows you best ;)', 'fresh.send3': '📤 Send to 3 friends', 'fresh.more': 'other ways',
       'owner.sendMore': '📤 Send to {k} more friends', 'owner.sendMore1': '📤 Send to 1 more friend', 'cta.now': 'your turn: decorate your tree 🎄', 'wish.open': '💬 leave {n} a wish',
       'pay.retryT': '🔁 Another try + everything', 'pay.proRetrySub': 'another try + all tree styles and all card designs', 'pay.retryFriends': 'invite <b>{k} friends</b>: the try opens for free' }
   };
