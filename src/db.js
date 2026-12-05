@@ -55,6 +55,10 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS lang_set BOOLEAN NOT NULL DEFAULT FAL
 ALTER TABLE plays ADD COLUMN IF NOT EXISTS qorder JSONB;
 ALTER TABLE images ADD COLUMN IF NOT EXISTS tg_file_id TEXT;
 ALTER TABLE trees ADD COLUMN IF NOT EXISTS edited_at TIMESTAMPTZ;
+-- friends who finished each tree's quiz, for the 🏆 board (src/top.js): a small table of its own, so the big trees
+-- table isn't rewritten at every finished game
+CREATE TABLE IF NOT EXISTS tree_friends (tree_id INT PRIMARY KEY, n INT NOT NULL);
+CREATE INDEX IF NOT EXISTS tree_friends_n ON tree_friends (n DESC, tree_id);
 ALTER TABLE trees ADD COLUMN IF NOT EXISTS short_code INT;
 CREATE UNIQUE INDEX IF NOT EXISTS trees_short ON trees(short_code) WHERE short_code IS NOT NULL;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS last_seen TIMESTAMPTZ;

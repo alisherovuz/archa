@@ -253,7 +253,7 @@
   // the owner's new screen, New Year letters in the app, Archa 2026 (public/moments.js)
   var MOT = {
     uz: { 'q.story': 'Story', 'q.chan': 'Kanal', 'q.card': 'Tabriknoma', 'q.mail': 'Maktublar',
-      'cd.level': 'DARAJA', 'cd.region': 'VILOYATLAR ARCHASI', 'cd.style': 'ARCHA TURI', 'cd.pick': 'Viloyatingni tanla 📍', 'cd.d': 'kun', 'cd.h': 'soat', 'cd.m': 'daqiqa',
+      'cd.top': 'TOP', 'top.title': 'Eng ko\'p do\'stlar', 'top.sub': 'eng ko\'p do\'stlar', 'top.board': 'Top 100', 'top.how': 'Butun Archa bo\'yicha: kimning archasini eng ko\'p do\'st o\'ynagan. Har 3 daqiqada yangilanadi', 'top.none': 'hali yo\'q', 'top.inTop': 'Top 100 dasan! 🔥', 'top.first': 'Sen birinchisan! 👑', 'top.toTop': 'Top 100 gacha {k} ta do\'st', 'top.me': '{n} ta do\'st', 'top.next': 'Yana {k} ta do\'st, va bir pog\'ona yuqorida bo\'lasan', 'top.friends': '{n} do\'st', 'top.noTree': 'Archang hali yo\'q. Yarat, do\'stlaringni chaqir va Top 100 ga chiq', 'top.wait': 'Reyting tayyorlanmoqda, bir necha daqiqa…', 'cd.level': 'DARAJA', 'cd.region': 'VILOYATLAR ARCHASI', 'cd.style': 'ARCHA TURI', 'cd.pick': 'Viloyatingni tanla 📍', 'cd.d': 'kun', 'cd.h': 'soat', 'cd.m': 'daqiqa',
       'skin.live': 'bos, archang darrov o\'zgaradi. hamma shunaqa ko\'radi', 'skin.unlock': 'Ochish · {n}', 'skin.orFriends': 'yoki<br>{k} ta do\'st', 'skin.orAll': 'yoki barcha uslublar<br>{n}',
       'wr.card': '🎆 ARCHA 2026', 'wr.q': 'Sening yiling qanday o\'tdi?', 'wr.blur': '{n} ta do\'st · {p} 👑', 'wr.chip': '⏳ 28-dekabrda ochiladi · {n} kun',
       'wr.soon': 'TEZ ORADA', 'wr.title': '🎆 Archa 2026', 'wr.sub': 'sening yiling. do\'stlaring. sirlaring.<br>hammasi bitta kichik kinoda',
@@ -271,7 +271,7 @@
       'nl.opened': '🎆 Quting ochildi!', 'nl.ny': '1-YANVAR · 00:00', 'nl.next': 'Keyingisi ➡️', 'nl.done': '🎄 Hammasi shu!', 'nl.fromSelf': 'o\'zingdan',
       'ago.now': 'hozir', 'ago.h': '{n} soat oldin', 'ago.y': 'kecha', 'ago.d': '{n} kun oldin' },
     ru: { 'q.story': 'Сторис', 'q.chan': 'Канал', 'q.card': 'Открытка', 'q.mail': 'Письма',
-      'cd.level': 'УРОВЕНЬ', 'cd.region': 'ЁЛКА РЕГИОНОВ', 'cd.style': 'ВИД ЁЛКИ', 'cd.pick': 'Выбери свой регион 📍', 'cd.d': 'дн.', 'cd.h': 'ч.', 'cd.m': 'мин.',
+      'cd.top': 'ТОП', 'top.title': 'Больше всех друзей', 'top.sub': 'больше всех друзей', 'top.board': 'Топ-100', 'top.how': 'Во всём Archa: ёлку кого сыграло больше всех друзей. Обновляется каждые 3 минуты', 'top.none': 'пока нет', 'top.inTop': 'Ты в топ-100! 🔥', 'top.first': 'Ты первый! 👑', 'top.toTop': 'До топ-100: {k} друзей', 'top.me': 'друзей: {n}', 'top.next': 'Ещё {k} друзей, и ты на ступень выше', 'top.friends': '{n} друзей', 'top.noTree': 'У тебя пока нет ёлки. Создай, позови друзей и попади в топ-100', 'top.wait': 'Рейтинг готовится, пару минут…', 'cd.level': 'УРОВЕНЬ', 'cd.region': 'ЁЛКА РЕГИОНОВ', 'cd.style': 'ВИД ЁЛКИ', 'cd.pick': 'Выбери свой регион 📍', 'cd.d': 'дн.', 'cd.h': 'ч.', 'cd.m': 'мин.',
       'skin.live': 'нажми, и ёлка сразу изменится. все увидят её такой', 'skin.unlock': 'Открыть · {n}', 'skin.orFriends': 'или<br>{k} друзей', 'skin.orAll': 'или все стили<br>{n}',
       'wr.card': '🎆 ARCHA 2026', 'wr.q': 'Каким был твой год?', 'wr.blur': '{n} друзей · {p} 👑', 'wr.chip': '⏳ откроется 28 декабря · {n} дн.',
       'wr.soon': 'СКОРО', 'wr.title': '🎆 Archa 2026', 'wr.sub': 'твой год. твои друзья. твои секреты.<br>всё в одном маленьком фильме',
@@ -289,7 +289,7 @@
       'nl.opened': '🎆 Коробка открыта!', 'nl.ny': '1 ЯНВАРЯ · 00:00', 'nl.next': 'Дальше ➡️', 'nl.done': '🎄 Вот и всё!', 'nl.fromSelf': 'от тебя',
       'ago.now': 'сейчас', 'ago.h': '{n} ч. назад', 'ago.y': 'вчера', 'ago.d': '{n} дн. назад' },
     en: { 'q.story': 'Story', 'q.chan': 'Channel', 'q.card': 'Card', 'q.mail': 'Letters',
-      'cd.level': 'LEVEL', 'cd.region': 'REGIONS\' TREE', 'cd.style': 'TREE STYLE', 'cd.pick': 'Pick your region 📍', 'cd.d': 'days', 'cd.h': 'hours', 'cd.m': 'min',
+      'cd.top': 'TOP', 'top.title': 'Most friends', 'top.sub': 'most friends', 'top.board': 'Top 100', 'top.how': 'all of Archa: whose tree the most friends played. updates every 3 minutes', 'top.none': 'not yet', 'top.inTop': 'you\'re in the top 100! 🔥', 'top.first': 'you\'re number one! 👑', 'top.toTop': '{k} friends to the top 100', 'top.me': '{n} friends', 'top.next': '{k} more friends and you move up a place', 'top.friends': '{n} friends', 'top.noTree': 'no tree yet. make one, invite friends and get into the top 100', 'top.wait': 'the board is being built, a few minutes…', 'cd.level': 'LEVEL', 'cd.region': 'REGIONS\' TREE', 'cd.style': 'TREE STYLE', 'cd.pick': 'Pick your region 📍', 'cd.d': 'days', 'cd.h': 'hours', 'cd.m': 'min',
       'skin.live': 'tap and your tree changes right away. everyone sees it like this', 'skin.unlock': 'Unlock · {n}', 'skin.orFriends': 'or<br>{k} friends', 'skin.orAll': 'or all styles<br>{n}',
       'wr.card': '🎆 ARCHA 2026', 'wr.q': 'How was your year?', 'wr.blur': '{n} friends · {p} 👑', 'wr.chip': '⏳ opens 28 December · {n} days',
       'wr.soon': 'COMING SOON', 'wr.title': '🎆 Archa 2026', 'wr.sub': 'your year. your friends. your secrets.<br>all in one little film',

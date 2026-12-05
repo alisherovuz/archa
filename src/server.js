@@ -269,7 +269,7 @@ async function flushStats() {
 setInterval(() => { flushStats(); }, 30000).unref();
 // Counted every day in stat_days, but not kept as rows: these four were about two thirds of the activity log
 // (3 million rows a day) and every one of them can be read from the plays table. The log is for the rarer things.
-const COUNT_ONLY = new Set(['tree_view', 'play_start', 'play_resume', 'play_finish', 'qb_tree', 'morning_open', 'recap_open', 'm2_show', 'm2_live', 'm2_story', 'm2_share', 'm2_make', 'region_open', 'region_share', 'region_pick', 'region_change', 'region_light']);
+const COUNT_ONLY = new Set(['tree_view', 'play_start', 'play_resume', 'play_finish', 'qb_tree', 'morning_open', 'recap_open', 'm2_show', 'm2_live', 'm2_story', 'm2_share', 'm2_make', 'region_open', 'top_open', 'top_share', 'region_share', 'region_pick', 'region_change', 'region_light']);
 function log(user, type, tree, data) {
   if (COUNT_ONLY.has(type)) { bump(type); return; }
   // Postgres refuses half an emoji (a lone surrogate, e.g. a name cut mid-emoji) and \u0000 inside json:
@@ -294,6 +294,8 @@ const Regions = require('./regions').create({ q, stat: (type, n) => bump(type, n
 // Yangi yil maktublari: letters sealed until New Year's midnight, all in the bot (src/letters.js)
 const Letters = require('./letters').create({ q, tg, sendUser: (b) => sendUser(b), botName: () => BOT_USERNAME, appUrl: APP_URL, adminIds: ADMIN_IDS, log: (u, type, tree, data) => log(u, type, tree, data), ready: () => process.uptime() > 45, inline: () => INLINE });
 const Shop = require('../public/catalog.js');
+// 🏆 the trees with the most friends
+const Top = require('./top').create({ q });
 const Pay = require('./pay').create({ q, tg, adminIds: ADMIN_IDS, appUrl: APP_URL, inviteLink: (id) => inviteLink(id), friends: (id) => cardFriends(id), log: (u, type, tree, data) => log(u, type, tree, data) });
 // one message to every group and channel the bot is in (src/groupmsg.js), sent by an admin with /groupmsg
 const GroupMsg = require('./groupmsg').create({ q, tg, stat: (type, n) => bump(type, n), deepLink: (p) => deepLink(p),
@@ -916,6 +918,12 @@ route('POST', '/api/trees/:code/retry', async (req, m) => {
   return { questions: order.map((i) => t.questions[i].q), progress: 0, score: 0 };
 });
 
+// 🏆 the trees with the most friends: the top 100 (read every 3 minutes) and the visitor's own place
+route('GET', '/api/top', async (req) => {
+  const me = await auth(req);
+  return Top.board(me.id);
+});
+
 route('POST', '/api/trees/:code/answer', async (req, m) => {
   const me = await auth(req);
   const body = await readBody(req);
@@ -955,6 +963,7 @@ route('POST', '/api/trees/:code/answer', async (req, m) => {
       rows.push(meRow);
     }
     out.result = { score: meRow.score, rank: meRow.rank, total: rows.length };
+    Top.set(t.id, rows.length);
     // the third friend: the owner is shown their tree as a channel post, one tap from posting it (src/channels.js)
     if (rows.length === 3) { Channels.nudge(t); }
     log(me, 'play_finish', t.code, { owner: t.owner_name, score: meRow.score, rank: meRow.rank, of: rows.length });
@@ -1016,6 +1025,7 @@ route('DELETE', '/api/trees/:code', async (req, m) => {
   const t = await getTree(m.code);
   if (Number(t.owner_id) !== me.id) { throw new HttpError(403, 'not yours'); }
   await q('UPDATE trees SET deleted_at=now() WHERE id=$1', [t.id]);
+  Top.drop(t.id);
   ownerCache.delete(String(t.id));
   treeCache.delete(t.code); dropBoard(t.id);
   log(me, 'tree_delete', t.code);
@@ -2641,6 +2651,7 @@ migrate().then(() => q("SELECT value FROM settings WHERE key='storage_chat'")).t
   Regions.start();
   Pay.start().catch((e) => console.warn('[pay]', e.message));
   Letters.start().catch((e) => console.warn('[letters]', e.message));
+  setTimeout(() => Top.start(), Number(process.env.TOP_DELAY_MS) || 90000); // after the start-up rush
   setInterval(() => backfillShortCodes().catch((e) => console.warn('[codes]', e.message)), 15 * 60000);
   setInterval(() => {
     if (nudgeBusy) { return; } // the last sweep is still sending
