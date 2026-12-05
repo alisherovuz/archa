@@ -6,6 +6,30 @@
   var app = document.getElementById('app');
   var me = null, current = null, tree = null, cardCache = {}, viewCode = ''; // viewCode: the tree on screen
 
+  // Answers the page's head asked for while this script was downloading (public/index.html): each is used once and only
+  // in the first half minute; if it failed, hung or came back with an error, the app simply asks again the usual way.
+  var EARLY = window.ARCHA_EARLY || null;
+  function early(key, match) {
+    var E = EARLY, v = E && E[key];
+    if (!v || !window.performance || performance.now() > 30000) { return null; }
+    if (key === 'me' && E.start !== (match || null)) { return null; }
+    if (key === 'tree') { if (v.code !== match) { return null; } v = v.r; }
+    E[key] = null;
+    return v;
+  }
+  function viaEarly(p, again) {
+    if (!p) { return again(); }
+    var hung = new Promise(function (res) { setTimeout(function () { res(null); }, 12000); });
+    return Promise.race([p, hung]).then(function (r) {
+      if (!r || !r.ok) { return again(); }
+      return r.json().then(null, function () { return again(); });
+    }, function () { return again(); });
+  }
+  /** The tree to ask for early on the next visit (the head of public/index.html reads it). */
+  function rememberTree(code) {
+    try { if (code) { localStorage.setItem('archa_tree', code); } else { localStorage.removeItem('archa_tree'); } } catch (e) {}
+  }
+
   // ── API ────────────────────────────────────────────────────────────────────
   function http(method, url, body, tries) {
     var h = { 'content-type': 'application/json' };
@@ -40,29 +64,6 @@
         });
     }
     return attempt(0);
-  }
-  // Answers the page's head asked for while this script was downloading (public/index.html): each is used once and only
-  // in the first half minute; if it failed, hung or came back with an error, the app simply asks again the usual way.
-  var EARLY = window.ARCHA_EARLY || null;
-  function early(key, match) {
-    var E = EARLY, v = E && E[key];
-    if (!v || !window.performance || performance.now() > 30000) { return null; }
-    if (key === 'me' && E.start !== (match || null)) { return null; }
-    if (key === 'tree') { if (v.code !== match) { return null; } v = v.r; }
-    E[key] = null;
-    return v;
-  }
-  function viaEarly(p, again) {
-    if (!p) { return again(); }
-    var hung = new Promise(function (res) { setTimeout(function () { res(null); }, 12000); });
-    return Promise.race([p, hung]).then(function (r) {
-      if (!r || !r.ok) { return again(); }
-      return r.json().then(null, function () { return again(); });
-    }, function () { return again(); });
-  }
-  /** The tree to ask for early on the next visit (the head of public/index.html reads it). */
-  function rememberTree(code) {
-    try { if (code) { localStorage.setItem('archa_tree', code); } else { localStorage.removeItem('archa_tree'); } } catch (e) {}
   }
   var chFrom = null; // { code, cid }: opened from a tree posted in a channel
   var api = window.ARCHA_DEMO ? window.ArchaMock : {
@@ -1991,12 +1992,12 @@
     if (!tg) { loginWatch(); }
     function start(m) {
       me = m; payOpen();
-      if (tg) { rememberTree(m.tree); }
       m2Start(m.m2);
       if (fromGame) { fromGame = false; api.event('qb_tree'); }
       // opened from the morning message: counted, so the report can say how many came back with it
       { const fr = new URLSearchParams(location.search).get('from'); if (fr === 'morning') { api.event('morning_open'); } else if (fr === 'recap') { api.event('recap_open'); } }
       I18N.set(m.user.lang);
+      if (tg) { rememberTree(m.tree); } // the head of public/index.html asks for it early next time
       // a friend's link: straight in, in the tree's language (changeable with the chip)
       if (new URLSearchParams(location.search).get('make') === '1' && !m.tree) { I18N.set(m.user.lang); return createName(); }
       if (param === 'tabrik') { var go0 = function () { if (me.tree) { ownerView(me.tree); } else { home(); } cardMaker(); }; return m.user.langSet ? go0() : langPicker(go0); }

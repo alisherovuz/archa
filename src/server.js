@@ -270,10 +270,6 @@ setInterval(() => { flushStats(); }, 30000).unref();
 // Counted every day in stat_days, but not kept as rows: these four were about two thirds of the activity log
 // (3 million rows a day) and every one of them can be read from the plays table. The log is for the rarer things.
 const COUNT_ONLY = new Set(['tree_view', 'play_start', 'play_resume', 'play_finish', 'qb_tree', 'morning_open', 'recap_open', 'm2_show', 'm2_live', 'm2_story', 'm2_share', 'm2_make', 'region_open', 'top_open', 'top_share', 'region_share', 'region_pick', 'region_change', 'region_light']);
-// speed measured on real phones (public/app.js vitals): vl1..vl5 how soon the tree shows, vi1..vi3 the slowest tap;
-// vw* the same on weak phones. Counted only, never a row per person.
-const VITALS = ['vl1', 'vl2', 'vl3', 'vl4', 'vl5', 'vi1', 'vi2', 'vi3', 'vwl1', 'vwl2', 'vwl3', 'vwl4', 'vwl5', 'vwi1', 'vwi2', 'vwi3'];
-for (const v of VITALS) { COUNT_ONLY.add(v); }
 function log(user, type, tree, data) {
   if (COUNT_ONLY.has(type)) { bump(type); return; }
   // Postgres refuses half an emoji (a lone surrogate, e.g. a name cut mid-emoji) and \u0000 inside json:
@@ -283,6 +279,10 @@ function log(user, type, tree, data) {
   bump(type);
   if (eventBuf.length > 5000) { eventBuf.splice(0, eventBuf.length - 5000); }
 }
+// speed measured on real phones (public/app.js vitals): vl1..vl5 how soon the tree shows, vi1..vi3 the slowest tap;
+// vw* the same on weak phones. Counted only, never a row per person.
+const VITALS = ['vl1', 'vl2', 'vl3', 'vl4', 'vl5', 'vi1', 'vi2', 'vi3', 'vwl1', 'vwl2', 'vwl3', 'vwl4', 'vwl5', 'vwi1', 'vwi2', 'vwi3'];
+for (const v of VITALS) { COUNT_ONLY.add(v); }
 // Qorbobo, the group game: its own module, given only what it needs, so it can move to its own bot later
 const QB = require('./qorbobo').create({ tg, q, admins: ADMIN_IDS, langOf, botName: () => BOT_USERNAME, appLink: () => deepLink('qorbobo'), // the game's own way into the app, so arrivals from the game can be counted onMode: () => privateCommands(),
   stat: (type, n) => bump(type, n) });
@@ -1263,7 +1263,6 @@ route('GET', '/api/admin/tree/:code', async (req, m) => {
 // a card picture (JPEG drawn by the app) for the share message and Stories
 // actions only the app sees (Stories, copy link, language sheet …)
 const CLIENT_EVENTS = new Set(['retry_lock', 'pay_open', 'pay_card', 'nl_open_box', 'wrap_open', 'style_open', 'card_open_bot', 'card_make', 'card_share', 'card_lock_tg', 'tgp_show', 'tgc_tap_sheet', 'insta_friend', 'igf_show', 'igf_tap', 'igf_done', 'tgc_tap_owner', 'tgc_tap_friend', 'insta_shot', 'insta_save', 'insta_open', 'insta', 'story', 'copy_link', 'share_sheet', 'error', 'qb_tree', 'morning_open', 'recap_open', 'm2_show', 'm2_live', 'm2_story', 'm2_share', 'm2_make', 'region_open', 'region_share']);
-for (const v of VITALS) { CLIENT_EVENTS.add(v); }
 route('POST', '/api/event', async (req) => {
   const me = await auth(req);
   const body = await readBody(req);
@@ -1271,6 +1270,7 @@ route('POST', '/api/event', async (req) => {
   log(me, body.type, /^[A-Za-z0-9]{4,12}$/.test(String(body.tree || '')) ? body.tree : null, body.data && typeof body.data === 'object' ? body.data : null);
   return { ok: true };
 });
+for (const v of VITALS) { CLIENT_EVENTS.add(v); }
 
 // Share cards live in memory for 30 minutes: they're only needed while being shared, and writing
 // hundreds of 130 KB pictures an hour into Postgres is what kept knocking the database over.
