@@ -91,11 +91,12 @@
       function bindBack(fn) { var b = sheet.querySelector('[data-b]'); if (b) { b.onclick = function () { x.S.tap(); fn(); }; } }
 
       // ── 1 · what you get, the price, or friends ──
-      // one style or design, all of that kind, or everything; the free way only where 5 friends open it (tier 1)
+      // one style or design, or all of that kind; the free way only where 5 friends open it (tier 1)
       function offer() {
         var it0 = Shop.parse(item) || Shop.parse('pro');
         var kind = it0.kind === 'bundle' ? (item === 'pro' ? null : item) : it0.kind;
-        var choices = (it0.kind === 'bundle' ? (item === 'pro' ? ['pro'] : [item, 'pro']) : [item, kind, 'pro']).filter(function (it) { return !owns(it); });
+        // two choices at most: this one, or all of its kind (a bundle stands alone)
+        var choices = (it0.kind === 'bundle' ? [item] : [item, kind]).filter(function (it) { return !owns(it); });
         if (!choices.length || owns(item)) { x.toast(t('pay.open')); return close(); }
         if (choices.indexOf(pick) < 0) { pick = choices[0]; }
         var pp = Shop.parse(pick), freeOk = pp.kind !== 'bundle' && pp.tier <= (state.freeTier || 1);
