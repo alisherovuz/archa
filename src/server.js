@@ -1820,7 +1820,7 @@ async function cardsOpen(userId) {
 const somTxt = (n) => Number(n).toLocaleString('en-US').replace(/,/g, ' ');
 // the button under a locked design: the checkout in the app (card number, receipt), when card payments are on
 const PAYBTN = { uz: (p) => `💳 Hoziroq ochish · ${p} so'm`, ru: (p) => `💳 Открыть сейчас · ${p} сум`, en: (p) => `💳 Unlock now · ${p} so'm` };
-const payBtn = (lang, id) => ({ text: (PAYBTN[lang] || PAYBTN.uz)(somTxt(Pay.priceOf('card:' + id))), web_app: { url: `${APP_URL}/?pay=${encodeURIComponent('card:' + id)}` } });
+const payBtn = (lang) => ({ text: (PAYBTN[lang] || PAYBTN.uz)(somTxt(Pay.priceOf('card'))), web_app: { url: `${APP_URL}/?pay=card` } });
 const STAR_PRICE = Number(process.env.CARD_STARS || 30);
 const inviteLink = (userId) => `https://t.me/${BOT_USERNAME}?start=c${userId}`; // friends land straight in the card maker
 function cardAsk(chatId, userId, lang) {
@@ -1865,13 +1865,13 @@ async function cardPickDesign(chatId, userId, f, msgId) {
   f.step = 'design'; f.at = Date.now();
   // one picture for everyone (the designs with their prices), the buttons say what is open for this person
   const mine = await cardsOpen(userId), D = Cards.Art.DESIGNS, rows = [];
-  const tags = { 1: somTxt(Pay.priceOf('card:' + D.find((d) => Shop.cardOf(d.id).tier === 1).id)), 2: somTxt(Pay.priceOf('card:' + D.find((d) => Shop.cardOf(d.id).tier === 2).id)) };
+  const tags = null; // one payment opens every design: the sheet just marks them PREMIUM
   for (let i = 0; i < D.length; i += 4) {
     rows.push(D.slice(i, i + 4).map((d, j) => ({ text: (i + j + 1) + (d.free ? '' : mine.has(d.id) ? ' ⭐' : ' 🔒'), callback_data: 'cd:' + (i + j + 1) })));
   }
   if (msgId && f.cardMsg) { rows.push([{ text: ct(f.lang).b.back, callback_data: 'cx' }]); }
   const opts = { caption: ct(f.lang).design(escH(f.to)), parse_mode: 'HTML', reply_markup: { inline_keyboard: rows } };
-  const key = tags[1] + '|' + tags[2];
+  const key = 'premium';
   const pic = pickerIds[key] || await Cards.pickerJpeg(tags);
   const r = msgId ? await tg.editPhoto(chatId, msgId, pic, opts) : await tg.sendPhotoTo(chatId, pic, opts);
   if (r.ok && !pickerIds[key] && r.result && r.result.photo) { const ph = r.result.photo; pickerIds[key] = ph[ph.length - 1].file_id; }
@@ -1954,14 +1954,14 @@ async function cardCallback(cb) {
     const i = Number(d.slice(3)) - 1, dz = Cards.Art.DESIGNS[i];
     if (!dz) { return true; }
     if (!dz.free && !(await cardOpen(uid, dz.id))) {
-      const k = await cardFriends(uid), tier = Shop.cardOf(dz.id).tier, free = tier <= Shop.FREE_TIER;
+      const k = await cardFriends(uid), free = true; // friends open every design
       f.want = dz.id; f.at = Date.now(); // after paying or unlocking, the card comes straight in this design
       const link = inviteLink(uid);
       const share = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(tx.inviteText)}`;
-      const nm = escH(Shop.NAMES[f.lang] ? Shop.NAMES[f.lang].card[dz.id] : Shop.NAMES.uz.card[dz.id]);
+      const nm = escH(Shop.name('card', f.lang)); // one payment: all the premium designs
       log({ id: uid }, 'card_locked', null, { design: dz.id });
       await tg.call('sendMessage', { chat_id: chat, text: tx.locked(nm, somTxt(Pay.priceOf('card:' + dz.id)) + (f.lang === 'ru' ? ' сум' : " so'm"), free, k, Shop.FRIENDS, link), parse_mode: 'HTML', disable_web_page_preview: true,
-        reply_markup: { inline_keyboard: (Pay.on() ? [[payBtn(f.lang, dz.id)]] : []).concat(free ? [[{ text: tx.invite, url: share }]] : [], [[{ text: tx.lockBack, callback_data: 'cb' }]]) } });
+        reply_markup: { inline_keyboard: (Pay.on() ? [[payBtn(f.lang)]] : []).concat(free ? [[{ text: tx.invite, url: share }]] : [], [[{ text: tx.lockBack, callback_data: 'cb' }]]) } });
       return true;
     }
     f.design = dz.id; await cardPickFont(chat, f, mid); return true;
