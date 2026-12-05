@@ -216,7 +216,7 @@
   // paying by card (public/pay.js, src/pay.js) and the tree styles
   var PYT = {
     uz: { 'pay.card': 'Barcha tabriknomalar', 'pay.tree': 'Barcha archa turlari', 'pay.pro': 'Hammasi birga',
-      'pay.cardSub': '{c} ta premium dizayn va keyin qo\'shiladiganlari ham', 'pay.oneCardSub': 'Shu dizaynda xohlagancha tabriknoma', 'pay.friends1': '<b>{k} ta do\'stingni</b> chaqir: {n}lik uslub va dizaynlar bepul ochiladi', 'pay.treeSub': '{t} ta uslub va keyin qo\'shiladiganlari ham', 'pay.oneTreeSub': 'Faqat shu uslub. Archangni hamma shunaqa ko\'radi', 'pay.proSub': 'barcha archa turlari + barcha tabriknomalar',
+      'pay.cardSub': '{c} ta dizayn + yangilari', 'pay.oneCardSub': 'shu dizayn, xohlagancha tabriknoma', 'pay.friends1': '<b>{k} ta do\'stingni</b> chaqir: {n}lik uslub va dizaynlar bepul ochiladi', 'pay.treeSub': '{t} ta uslub + yangilari', 'pay.oneTreeSub': 'faqat shu uslub', 'pay.proSub': 'barcha archa turlari + barcha tabriknomalar',
       'pay.best': 'eng foydali', 'pay.save': '{n} tejaysan', 'pay.go': 'Karta orqali to\'lash · {n}', 'pay.or': 'yoki bepul',
       'pay.friends': '<b>{k} ta do\'stingni</b> chaqir: hammasi bepul ochiladi', 'pay.invite': '📤 Do\'stlarni chaqirish', 'pay.inviteText': 'Yangi yil tabriknomasini yasab, yaqinlaringga yubor 🎁',
       'pay.send': 'shu kartaga o\'tkaz', 'pay.how': 'Payme, Click yoki bank ilovasi orqali', 'pay.paid': 'To\'ladim', 'pay.copied': 'Nusxa olindi ✓',
@@ -227,7 +227,7 @@
       'skin.title': 'Archa turi', 'skin.sub': 'archangni hamma shunaqa ko\'radi', 'skin.n0': 'Klassik', 'skin.n1': 'Atlas', 'skin.n2': 'Qorli', 'skin.n3': 'Sakura', 'skin.n4': 'Tungi', 'skin.n5': 'Konfet',
       'skin.set': '{n} archa ✨', 'skin.noTree': 'Avval archangni bezat 🎄' },
     ru: { 'pay.card': 'Все открытки', 'pay.tree': 'Все виды ёлок', 'pay.pro': 'Всё вместе',
-      'pay.cardSub': '{c} премиум-дизайнов и все новые', 'pay.oneCardSub': 'Сколько угодно открыток в этом дизайне', 'pay.friends1': 'Позови <b>{k} друзей</b>: стили и дизайны за {n} откроются бесплатно', 'pay.treeSub': '{t} стилей и все новые', 'pay.oneTreeSub': 'Только этот стиль. Все увидят ёлку такой', 'pay.proSub': 'все виды ёлок + все открытки',
+      'pay.cardSub': '{c} дизайнов + новые', 'pay.oneCardSub': 'этот дизайн, сколько угодно открыток', 'pay.friends1': 'Позови <b>{k} друзей</b>: стили и дизайны за {n} откроются бесплатно', 'pay.treeSub': '{t} стилей + новые', 'pay.oneTreeSub': 'только этот стиль', 'pay.proSub': 'все виды ёлок + все открытки',
       'pay.best': 'выгоднее всего', 'pay.save': 'экономия {n}', 'pay.go': 'Оплатить картой · {n}', 'pay.or': 'или бесплатно',
       'pay.friends': 'Позови <b>{k} друзей</b>: всё откроется бесплатно', 'pay.invite': '📤 Позвать друзей', 'pay.inviteText': 'Сделай новогоднюю открытку и отправь близким 🎁',
       'pay.send': 'переведи на эту карту', 'pay.how': 'через Payme, Click или приложение банка', 'pay.paid': 'Я оплатил(а)', 'pay.copied': 'Скопировано ✓',
@@ -238,7 +238,7 @@
       'skin.title': 'Вид ёлки', 'skin.sub': 'все увидят твою ёлку такой', 'skin.n0': 'Классика', 'skin.n1': 'Атлас', 'skin.n2': 'Снежная', 'skin.n3': 'Сакура', 'skin.n4': 'Ночная', 'skin.n5': 'Конфетная',
       'skin.set': '{n}: готово ✨', 'skin.noTree': 'Сначала наряди свою ёлку 🎄' },
     en: { 'pay.card': 'All card designs', 'pay.tree': 'All tree styles', 'pay.pro': 'Everything',
-      'pay.cardSub': '{c} premium designs, and every new one', 'pay.oneCardSub': 'as many cards as you like in this design', 'pay.friends1': 'invite <b>{k} friends</b>: the {n} styles and designs open for free', 'pay.treeSub': '{t} styles, and every new one', 'pay.oneTreeSub': 'just this style. everyone sees your tree like this', 'pay.proSub': 'all tree styles + all card designs',
+      'pay.cardSub': '{c} designs + every new one', 'pay.oneCardSub': 'this design, as many cards as you like', 'pay.friends1': 'invite <b>{k} friends</b>: the {n} styles and designs open for free', 'pay.treeSub': '{t} styles + every new one', 'pay.oneTreeSub': 'just this style', 'pay.proSub': 'all tree styles + all card designs',
       'pay.best': 'best deal', 'pay.save': 'save {n}', 'pay.go': 'Pay by card · {n}', 'pay.or': 'or free',
       'pay.friends': 'invite <b>{k} friends</b>: everything opens for free', 'pay.invite': '📤 Invite friends', 'pay.inviteText': 'Make a New Year card and send it to your people 🎁',
       'pay.send': 'send it to this card', 'pay.how': 'with Payme, Click or your bank app', 'pay.paid': 'I paid', 'pay.copied': 'Copied ✓',
