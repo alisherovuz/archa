@@ -539,8 +539,8 @@ a.btn { text-decoration: none; text-align: center; box-sizing: border-box; }
 .btn.paygo { color: #fff; background: linear-gradient(180deg, #3b8cf0, #1f6fd6); box-shadow: 0 5px 0 #15509e, 0 12px 24px rgba(31,111,214,.3); display: flex; align-items: center; justify-content: center; gap: 10px; }
 .btn.paygo:active { box-shadow: 0 1px 0 #15509e; }
 .btn.paygo.busy { animation: xaura 1s ease-in-out infinite; }
-.pay-cardico { width: 26px; height: 18px; border-radius: 4px; background: linear-gradient(135deg, #fff, #cfd2ff); position: relative; flex: 0 0 auto; }
-.pay-cardico::after { content: ''; position: absolute; left: 0; right: 0; top: 4px; height: 4px; background: #3236b8; opacity: .6; }
+.pay-cardico { width: 26px; height: 18px; border-radius: 4px; background: linear-gradient(135deg, #fff, #cfe1ff); position: relative; flex: 0 0 auto; }
+.pay-cardico::after { content: ''; position: absolute; left: 0; right: 0; top: 4px; height: 4px; background: #15509e; opacity: .6; }
 .pay-or { display: flex; align-items: center; gap: 10px; margin: 18px 0 12px; color: var(--muted); font-weight: 900; font-size: 13px; }
 .pay-or::before, .pay-or::after { content: ''; flex: 1; height: 2px; background: #ecdcbc; border-radius: 2px; }
 .pay-fr { background: #fff; border: 2px dashed #bfe8d6; border-radius: 18px; padding: 14px; }
@@ -573,7 +573,7 @@ a.btn { text-decoration: none; text-align: center; box-sizing: border-box; }
 .pcard-brand { font-size: 13px; opacity: .85; letter-spacing: .02em; }
 .pcopy { display: inline-block; width: 15px; height: 15px; border: 2px solid currentColor; border-radius: 4px; position: relative; opacity: .8; flex: 0 0 auto; }
 .pcopy::after { content: ''; position: absolute; left: 3px; top: -6px; width: 11px; height: 11px; border: 2px solid currentColor; border-radius: 4px; border-bottom-color: transparent; border-left-color: transparent; }
-.pay-amt { display: flex; align-items: center; gap: 10px; margin: 0 auto 8px; padding: 12px 22px; border-radius: 999px; background: #e9e9ff; color: #3f43d6; font-weight: 900; font-size: 22px; }
+.pay-amt { display: flex; align-items: center; gap: 10px; margin: 0 auto 8px; padding: 12px 22px; border-radius: 999px; background: #e4efff; color: #1f6fd6; font-weight: 900; font-size: 22px; }
 .pay-hint { text-align: center; color: var(--muted); font-weight: 800; margin: 4px 0 18px; font-size: 15px; line-height: 1.45; }
 .pay-hint small { font-size: 13px; font-weight: 700; opacity: .85; }
 /* the receipt */
