@@ -25,6 +25,30 @@
       if (inTg) { document.write('<script src="https://telegram.org/js/telegram-web-app.js?59"><\/script>'); }
     })();
   </script>
+  <script>
+    // Opening the app in Telegram: ask the server for you, and (if you opened your own tree here last time) for that tree,
+    // the regions and the top, right away, while the big script below is still downloading. public/app.js uses each
+    // answer once, in the first half minute, and asks again by itself if one failed. Before, these went one after
+    // another and only after the script arrived (about 0.8 s later on a phone).
+    (function () {
+      var W = window.Telegram && window.Telegram.WebApp;
+      if (!W || !W.initData || !window.fetch || window.ARCHA_DEMO) { return; }
+      var q = new URLSearchParams(location.search);
+      var start = (W.initDataUnsafe && W.initDataUnsafe.start_param) || q.get('t') || (location.pathname === '/tabrik' ? 'tabrik' : null);
+      var h = { 'content-type': 'application/json', 'x-init-data': W.initData };
+      var get = function (u) { var p = fetch(u, { headers: h }); p.catch(function () {}); return p; };
+      var E = window.ARCHA_EARLY = { start: start || null };
+      E.me = fetch('/api/me', { method: 'POST', headers: h, body: JSON.stringify({ start: start || null }) });
+      E.me.catch(function () {});
+      if (start) { return; } // a friend's tree, a letter, a channel post: the app opens something else first
+      var code = null;
+      try { code = localStorage.getItem('archa_tree'); } catch (e) {}
+      if (!code || !/^[A-Za-z0-9]{4,12}$/.test(code)) { return; }
+      E.tree = { code: code, r: get('/api/trees/' + code) };
+      E.regions = get('/api/regions');
+      E.top = get('/api/top');
+    })();
+  </script>
   <link rel="icon" href="logo.svg" type="image/svg+xml">
   <link rel="stylesheet" href="app.css">
 </head>

@@ -8,7 +8,6 @@ const crypto = require('crypto');
 
 const SCRIPTS = ['questions.js', 'regions.js', 'i18n.js', 'sound.js', 'tree.js', 'catalog.js', 'cardart.js', 'pay.js', 'moments.js', 'app.js'];
 const ADMIN_SCRIPTS = ['questions.js', 'admin.js', 'admin-web.js']; // the admin page is separate: players never download it
-const WEIGHTS = [600, 700, 800, 900];
 const YEAR = 'public, max-age=31536000, immutable';
 
 function entry(buf, type, cache, brQuality) {
@@ -29,9 +28,19 @@ function build(publicDir) {
   const jsPath = `/b/${hash(js)}.js`;
   files.set(jsPath, entry(js, 'text/javascript; charset=utf-8', YEAR));
 
-  const fontDir = path.dirname(require.resolve('@fontsource/nunito/package.json'));
-  const fontCss = WEIGHTS.map((w) => fs.readFileSync(path.join(fontDir, `${w}.css`), 'utf8')).join('\n')
+  // Nunito for the app: one variable file per alphabet that holds every weight (600–900 look exactly as before),
+  // so a phone downloads one file instead of four and the page can ask for it before the text needs it.
+  // It keeps the name 'Nunito', so app.css, the canvas drawings and the cards need no change.
+  const varDir = path.dirname(require.resolve('@fontsource-variable/nunito/package.json'));
+  const fontCss = fs.readFileSync(path.join(varDir, 'wght.css'), 'utf8')
+    .replace(/'Nunito Variable'/g, "'Nunito'")
+    .replace(/format\('woff2-variations'\)/g, "format('woff2')")
     .replace(/url\(\.\/files\//g, 'url(/fonts/');
+  for (const f of fs.readdirSync(path.join(varDir, 'files'))) {
+    if (/-wght-normal\.woff2$/.test(f)) { files.set('/fonts/' + f, entry(fs.readFileSync(path.join(varDir, 'files', f)), 'font/woff2', YEAR)); }
+  }
+  // the four fixed weights stay available: the landing page uses two, and a page saved on a phone before this asks for them
+  const fontDir = path.dirname(require.resolve('@fontsource/nunito/package.json'));
   for (const f of fs.readdirSync(path.join(fontDir, 'files'))) {
     if (/-(600|700|800|900)-normal\.woff2$/.test(f)) {
       files.set('/fonts/' + f, entry(fs.readFileSync(path.join(fontDir, 'files', f)), 'font/woff2', YEAR));
@@ -57,7 +66,7 @@ function build(publicDir) {
     .replace(/[ \t]*<link rel="preconnect"[^\n]*\n/g, '')
     .replace(/[ \t]*<link href="https:\/\/fonts\.googleapis\.com[^\n]*\n/g, '')
     .replace('<link rel="stylesheet" href="app.css">',
-      `<link rel="preload" href="/fonts/nunito-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>\n  <link rel="stylesheet" href="${cssPath}">`);
+      `<link rel="preload" href="/fonts/nunito-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>\n  <link rel="stylesheet" href="${cssPath}">`);
   for (const f of SCRIPTS) { html = html.replace(new RegExp(`[ \\t]*<script src="${f.replace('.', '\\.')}"><\\/script>\\n?`), ''); }
   html = html.replace('</body>', `  <script src="${jsPath}"></script>\n</body>`);
   const page = entry(Buffer.from(html), 'text/html; charset=utf-8', 'no-cache');

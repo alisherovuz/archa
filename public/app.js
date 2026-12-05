@@ -41,15 +41,38 @@
     }
     return attempt(0);
   }
+  // Answers the page's head asked for while this script was downloading (public/index.html): each is used once and only
+  // in the first half minute; if it failed, hung or came back with an error, the app simply asks again the usual way.
+  var EARLY = window.ARCHA_EARLY || null;
+  function early(key, match) {
+    var E = EARLY, v = E && E[key];
+    if (!v || !window.performance || performance.now() > 30000) { return null; }
+    if (key === 'me' && E.start !== (match || null)) { return null; }
+    if (key === 'tree') { if (v.code !== match) { return null; } v = v.r; }
+    E[key] = null;
+    return v;
+  }
+  function viaEarly(p, again) {
+    if (!p) { return again(); }
+    var hung = new Promise(function (res) { setTimeout(function () { res(null); }, 12000); });
+    return Promise.race([p, hung]).then(function (r) {
+      if (!r || !r.ok) { return again(); }
+      return r.json().then(null, function () { return again(); });
+    }, function () { return again(); });
+  }
+  /** The tree to ask for early on the next visit (the head of public/index.html reads it). */
+  function rememberTree(code) {
+    try { if (code) { localStorage.setItem('archa_tree', code); } else { localStorage.removeItem('archa_tree'); } } catch (e) {}
+  }
   var chFrom = null; // { code, cid }: opened from a tree posted in a channel
   var api = window.ARCHA_DEMO ? window.ArchaMock : {
-    me: function (start) { return http('POST', '/api/me', { start: start || null }); },
+    me: function (start) { return viaEarly(early('me', start), function () { return http('POST', '/api/me', { start: start || null }); }); },
     event: function (type, tree, data) { return http('POST', '/api/event', { type: type, tree: tree, data: data }).catch(function () {}); },
     notifyOk: function () { return http('POST', '/api/notify-ok'); },
     lang: function (l) { return http('POST', '/api/lang', { lang: l }); },
     create: function (b) { return http('POST', '/api/trees', b); },
     join: function () { return http('GET', '/api/join'); },
-    tree: function (c) { return http('GET', '/api/trees/' + c); },
+    tree: function (c) { return viaEarly(early('tree', c), function () { return http('GET', '/api/trees/' + c); }); },
     peek: function (c) { return http('GET', '/api/peek/' + c); },
     start: function (c, b) { return http('POST', '/api/trees/' + c + '/start', b); },
     chans: function () { return http('GET', '/api/channels'); },
@@ -65,7 +88,7 @@
     // a picture is hundreds of KB: on a bad connection one more try, not five (each try sent the whole picture again)
     image: function (data) { return http('POST', '/api/image', { data: data }, 1); },
     share: function (b) { return http('POST', '/api/share', b); },
-    regions: function () { return http('GET', '/api/regions'); },
+    regions: function () { return viaEarly(early('regions'), function () { return http('GET', '/api/regions'); }); },
     setRegion: function (id) { return http('POST', '/api/region', { id: id }); }
   };
 
@@ -338,7 +361,7 @@
     setTimeout(function () { tree.star(true); S.star(); haptic('ok'); tree.sparkle(180, 44); }, 1000);
     var saved = api.create({ name: draft.name, lang: I18N.get(), answers: draft.answers });
     Promise.all([saved, wait(2600)]).then(function (r) {
-      me.tree = r[0].code; draft = null;
+      me.tree = r[0].code; draft = null; rememberTree(me.tree);
       askNotify();
       ownerView(me.tree, null, true);
     }).catch(function (e) {
@@ -946,7 +969,7 @@
     m.onclick = function (e) { if (e.target === m || e.target.id === 'keep') { m.remove(); } };
     document.body.appendChild(m);
     $('#yes', m).onclick = function () {
-      api.del(code).then(function () { m.remove(); me.tree = null; cardCache = {}; home(); }).catch(fail);
+      api.del(code).then(function () { m.remove(); me.tree = null; rememberTree(null); cardCache = {}; home(); }).catch(fail);
     };
   }
 
@@ -1602,7 +1625,7 @@
   var TOPD = null, TOPAT = 0;
   function topLoad() {
     if (TOPD && Date.now() - TOPAT < 90000) { return Promise.resolve(TOPD); }
-    return http('GET', '/api/top').then(function (d) { TOPD = d; TOPAT = Date.now(); return d; });
+    return viaEarly(early('top'), function () { return http('GET', '/api/top'); }).then(function (d) { TOPD = d; TOPAT = Date.now(); return d; });
   }
   function topNum(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' '); }
   function topMini() {
@@ -1968,6 +1991,7 @@
     if (!tg) { loginWatch(); }
     function start(m) {
       me = m; payOpen();
+      if (tg) { rememberTree(m.tree); }
       m2Start(m.m2);
       if (fromGame) { fromGame = false; api.event('qb_tree'); }
       // opened from the morning message: counted, so the report can say how many came back with it
@@ -2012,6 +2036,30 @@
     }
   }
   boot();
+  // ── speed on real phones ──────────────────────────────────────────────────
+  // One open in 50 (in Telegram) counts how soon the biggest thing on screen appeared (LCP: under 1 s, 1–2, 2–3, 3–5, over 5)
+  // and how long the slowest tap took to answer (under 0.2 s, 0.2–0.5, over 0.5). Only counted, never stored per person;
+  // the morning report shows them, separately for weak phones (2 GB of memory or less).
+  (function vitals() {
+    if (!tg || window.ARCHA_DEMO || !window.PerformanceObserver || Math.random() >= 0.02) { return; }
+    var lcp = 0, inp = 0, sent = false;
+    try {
+      new PerformanceObserver(function (l) { l.getEntries().forEach(function (e) { lcp = e.startTime; }); }).observe({ type: 'largest-contentful-paint', buffered: true });
+    } catch (e) { return; } // this phone can't measure it (e.g. an older iPhone)
+    try {
+      new PerformanceObserver(function (l) { l.getEntries().forEach(function (e) { if (e.interactionId && e.duration > inp) { inp = e.duration; } }); }).observe({ type: 'event', buffered: true, durationThreshold: 40 });
+    } catch (e) { /* taps are not measured on this phone */ }
+    function send() {
+      if (sent || !lcp) { return; }
+      sent = true;
+      var pre = navigator.deviceMemory && navigator.deviceMemory <= 2 ? 'vw' : 'v';
+      api.event(pre + 'l' + (lcp < 1000 ? 1 : lcp < 2000 ? 2 : lcp < 3000 ? 3 : lcp < 5000 ? 4 : 5));
+      if (inp) { api.event(pre + 'i' + (inp < 200 ? 1 : inp < 500 ? 2 : 3)); }
+    }
+    // after 20 s (the first screen is long settled, and a few taps have happened), or when the app is closed before that
+    setTimeout(send, 20000);
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') { send(); } });
+  })();
   // keeps the app opening through a short outage of the network or of the hosting (public/sw.js)
   if (!window.ARCHA_DEMO && 'serviceWorker' in navigator && location.protocol === 'https:') {
     setTimeout(function () { navigator.serviceWorker.register('/sw.js').catch(function () {}); }, 3000);
