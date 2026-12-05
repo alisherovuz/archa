@@ -72,8 +72,14 @@ function create({ q, tg, adminIds = new Set(), appUrl = '', inviteLink = () => '
       if (!skinsAt || row.at > skinsAt) { skinsAt = row.at; }
     }
   }
+  /** Prices and the card as saved in settings: a change made straight in the table works within a minute, no restart. */
+  async function refresh() {
+    const r = (await q("SELECT value FROM settings WHERE key='pay'")).rows[0];
+    if (!r) { return; }
+    try { const v = JSON.parse(r.value); cfg = Object.assign(cfg, v, { prices: Object.assign({}, DEFAULT_PRICES, v.prices || {}) }); } catch (e) { /* keep what we have */ }
+  }
   function start() {
-    const t = setInterval(() => { readSkins().catch(() => {}); }, 60000);
+    const t = setInterval(() => { readSkins().catch(() => {}); refresh().catch(() => {}); }, 60000);
     if (t.unref) { t.unref(); }
     return load();
   }
