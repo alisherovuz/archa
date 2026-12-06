@@ -110,7 +110,8 @@
     footer { padding: 18px 0 26px; color: var(--muted); font-size: 13px; }
     footer .wrap { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
     footer a:hover { color: var(--ink); }
-    .by { display: inline-flex; align-items: center; gap: 7px; }
+    .by { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 7px; margin: 14px 0 0; color: var(--muted); font-size: 14px; }
+    .by b { color: var(--ink2); font-weight: 600; }
     .by a { display: inline-flex; align-items: center; gap: 7px; color: var(--ink2); font-weight: 600; }
     .by img { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; display: block; box-shadow: 0 0 0 1.5px #fff, 0 0 0 2.5px rgba(15,27,45,.14); }
 
@@ -142,6 +143,7 @@
       .lead { margin-left: auto; margin-right: auto; }
       .ctas { justify-content: center; }
       .cap, .top { justify-content: center; }
+      .by { justify-content: center; }
       .stage { height: 520px; }
       .phone { width: 230px; --ry: -14deg; }
       .shadow { width: 210px; margin-left: -105px; bottom: 30px; }
@@ -196,6 +198,7 @@
           <a class="alt" href="/play" data-play><span data-t="play"></span>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
         </div>
+        <p class="by in4"><span data-t="by"></span> <a href="https://alisherov.com" target="_blank" rel="noopener"><img src="/nurbek.webp" width="24" height="24" alt="">Nurbek Alisherov</a> <span data-t="and"></span> <b>Gulasal Saidjonova</b></p>
       </div>
       <div class="stage" id="stage">
         <i class="orn r"></i><i class="orn g"></i><i class="orn b"></i>
@@ -215,7 +218,6 @@
   <footer>
     <div class="wrap">
       <span>© 2026 Archa · <a href="https://t.me/archa_ai" target="_blank" rel="noopener">@archa_ai</a></span>
-      <span class="by"><span data-t="by"></span> <a href="https://alisherov.com" target="_blank" rel="noopener"><img src="/nurbek.webp" width="24" height="24" alt="">Nurbek Alisherov</a></span>
     </div>
   </footer>
 
@@ -225,19 +227,19 @@
       uz: { title: 'Yangi yil archangda<br><em>kim eng tepada?</em>',
         lead: "O'zing haqingda 10 ta savolga javob ber, archangni do'stlaringga yubor. Kim seni yaxshiroq bilsa, o'sha tepada turadi.",
         play: "Brauzerda o'ynash", tg: "Telegramda o'ynash",
-        'st.unit': 'kishi', 'st.insta': 'Instagramdan', 'st.users': "o'ynadi", by: 'Yaratuvchi',
+        'st.unit': 'kishi', 'st.insta': 'Instagramdan', 'st.users': "o'ynadi", by: 'Yaratuvchilar:', and: 'va',
         m: { wait: ['{N} ga yana', 'kishi qoldi'], fill: ['yana', 'kishi!'], done: "{N} kishi o'ynadi! Rahmat!", lbl: "har bir o'yinchoq — bitta o'yinchi", again: 'Yana bir bor', show: "▶ Shouni ko'rish" },
         since: function (d, h, m) { return '<b>' + (d ? d + ' kun ' : '') + h + ' soat ' + m + ' daqiqada</b> o\'ynadi'; } },
       ru: { title: 'Кто на верхушке<br><em>твоей ёлки?</em>',
         lead: 'Ответь на 10 вопросов о себе и отправь ёлку друзьям. Кто знает тебя лучше всех, тот и наверху.',
         play: 'Играть в браузере', tg: 'Играть в Telegram',
-        'st.unit': 'человек', 'st.insta': 'из Instagram', 'st.users': 'уже сыграли', by: 'Автор',
+        'st.unit': 'человек', 'st.insta': 'из Instagram', 'st.users': 'уже сыграли', by: 'Авторы:', and: 'и',
         m: { wait: ['До {N} осталось', ''], fill: ['осталось всего', ''], done: 'Нас уже {N}! Спасибо!', lbl: 'каждый шарик — один игрок', again: 'Ещё раз', show: '▶ Посмотреть шоу' },
         since: function (d, h, m) { return 'сыграли за <b>' + (d ? d + ' дн. ' : '') + h + ' ч ' + m + ' мин</b>'; } },
       en: { title: "Who's at the top of<br><em>your New Year tree?</em>",
         lead: 'Answer 10 questions about yourself and send your tree to friends. Whoever knows you best ends up on top.',
         play: 'Play in browser', tg: 'Play in Telegram',
-        'st.unit': 'people', 'st.insta': 'from Instagram', 'st.users': 'played already', by: 'Made by',
+        'st.unit': 'people', 'st.insta': 'from Instagram', 'st.users': 'played already', by: 'Made by', and: 'and',
         m: { wait: ['', 'more to reach {N}'], fill: ['only', 'to go!'], done: '{N} players! Thank you!', lbl: 'every bauble is a player', again: 'Again', show: '▶ Watch the show' },
         since: function (d, h, m) { var p = function (n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); };
           return 'played in <b>' + (d ? p(d, 'day') + ' ' : '') + p(h, 'hour') + ' ' + p(m, 'minute') + '</b>'; } }
