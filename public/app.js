@@ -226,10 +226,15 @@
       '<button class="btn" id="go">' + t('home.cta') + '</button>' +
       (webHome ? '<div class="row2"><a class="btn tg half" id="hometg" href="/go" target="_blank" rel="noopener">✈️ Telegram</a><button class="btn ghost-card half" id="mkcard">🎁 ' + t('card.title') + '</button></div>' + qbButton()
                : '<button class="btn ghost-card" id="mkcard">' + t('home.card') + '</button>' + qbButton()) +
+      // a visitor who followed a Story link to archa.site itself (not a personal ?t=ny<id> box link) still has a
+      // door into Letters here, so it can go viral the same way Trees does: see one on a friend's Story, land on
+      // the bare homepage, write one in the browser, no Telegram, no app switch.
+      (webHome && Mo ? '<button class="btn ghost-card" id="letters">💌 ' + t('q.mail') + '</button>' : '') +
       '<p class="small">' + t('home.time') + (webHome ? '' : '<br>' + t(me && me.joinGate ? 'trust.gate' : 'trust')) + '</p>' +
       (window.ARCHA_DEMO ? '<button class="link" id="demoFriend">' + ({ uz: 'Do\'st sifatida o\'ynab ko\'rish →', ru: 'Попробовать как друг →', en: 'Try it as a friend →' })[I18N.get()] + '</button>' : '');
     $('#go').onclick = function () { S.unlock(); S.tap(); haptic(); createName(); };
     $('#mkcard').onclick = function () { S.unlock(); S.tap(); haptic(); cardMaker(); };
+    if ($('#letters')) { $('#letters').onclick = function () { S.tap(); haptic(); lettersGo(function () { Mo.letterBox(); }); }; }
     qbBind();
     if (rgCanPick()) { var rgw = document.createElement('div'); rgw.innerHTML = rgCardHtml(); p.insertBefore(rgw.firstChild, p.querySelector('.small')); rgCardBind(home); }
     if (!tg && me.user && me.user.id <= 0 || !tg && me.user && me.user.anon) {
