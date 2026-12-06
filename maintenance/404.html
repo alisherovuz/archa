@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0f1c3a">
+<title>Archa 🎄 — tez orada qaytamiz</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    min-height: 100%; display: flex; align-items: center; justify-content: center;
+    padding: 32px 22px calc(32px + env(safe-area-inset-bottom));
+    background: radial-gradient(120% 80% at 50% 20%, #1c3260 0%, #0f1c3a 55%, #0a1328 100%);
+    color: #fff; text-align: center;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Nunito", sans-serif;
+    overflow: hidden;
+  }
+  .snow { position: fixed; inset: 0; pointer-events: none; }
+  .snow i { position: absolute; top: -10px; border-radius: 50%; background: #fff; opacity: .5; animation: fall linear infinite; }
+  @keyframes fall { to { transform: translateY(110vh); } }
+  main { position: relative; max-width: 420px; }
+  .tree { font-size: 84px; line-height: 1; animation: sway 3s ease-in-out infinite; display: inline-block; }
+  @keyframes sway { 50% { transform: rotate(-4deg); } }
+  h1 { margin: 22px 0 10px; font-size: 28px; line-height: 1.2; font-weight: 900; }
+  h1 b { color: #f5c842; }
+  p { margin: 0 0 12px; font-size: 17px; line-height: 1.45; color: #c9d6f2; }
+  .ru { margin-top: 18px; font-size: 14px; color: #8fa2c9; }
+  button {
+    margin-top: 22px; border: 0; border-radius: 16px; padding: 15px 28px;
+    background: #f5c842; color: #1a1a1a; font-size: 17px; font-weight: 900;
+    box-shadow: 0 5px 0 #c99a14; cursor: pointer;
+  }
+  button:active { transform: translateY(3px); box-shadow: 0 2px 0 #c99a14; }
+  .note { margin-top: 14px; font-size: 13px; color: #6f82aa; min-height: 18px; }
+</style>
+</head>
+<body>
+<div class="snow" id="snow"></div>
+<main>
+  <div class="tree">🎄</div>
+  <h1>Archani <b>bezatyapmiz</b> ✨</h1>
+  <p>Serverda texnik ishlar ketyapti. Bir necha soatdan keyin hammasi yana ishlaydi.</p>
+  <p>Archang va do'stlaringning javoblari joyida qoladi. Keyinroq qaytib kel ;)</p>
+  <p class="ru">Идут технические работы. Archa снова заработает через несколько часов.</p>
+  <button id="retry">🔄 Qayta urinib ko'rish</button>
+  <div class="note" id="note"></div>
+</main>
+<script>
+  // snow
+  var s = document.getElementById('snow');
+  for (var i = 0; i < 40; i++) {
+    var f = document.createElement('i'), d = 2 + Math.random() * 5;
+    f.style.left = Math.random() * 100 + '%'; f.style.width = f.style.height = d + 'px';
+    f.style.animationDuration = (6 + Math.random() * 8) + 's'; f.style.animationDelay = (-Math.random() * 10) + 's';
+    s.appendChild(f);
+  }
+  // When the real app is back, /api/stats answers with JSON (this page only ever answers with HTML):
+  // reload the same address, so a tree link or the mini app opens where it was meant to.
+  var note = document.getElementById('note');
+  function check(manual) {
+    if (manual) { note.textContent = 'Tekshiryapmiz…'; }
+    fetch('/api/stats?_=' + Date.now(), { cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function () { location.reload(); })
+      .catch(function () { if (manual) { note.textContent = 'Hali tayyor emas. Birozdan keyin qayta urinib ko\'r 🙏'; } });
+  }
+  document.getElementById('retry').onclick = function () { check(true); };
+  setInterval(check, 120000);
+</script>
+</body>
+</html>
