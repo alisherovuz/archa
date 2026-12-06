@@ -746,11 +746,12 @@
         p.innerHTML = (tg ? shareBtn + instaBtn + (api.chans ? '<button class="btn ghost-card' + (d.board.length >= 3 ? ' glow' : '') + '" id="chpost">' + t('ch.btn') + '</button>' : '') +
             '<div class="minor"><button id="story">' + t('owner.story') + '</button><span>·</span><button id="copy">' + t('owner.copy') + '</button><span>·</span><button id="onweb">' + t('owner.web') + '</button></div>'
           : instaBtn + '<div class="row2"><button class="btn half" id="share">📤 ' + t('web.sendShort') + '</button><button class="btn ghost-card half" id="copy">🔗 ' + t('web.copyShort') + '</button></div>') +
+          // Letters, right next to Share/Copy: buried below the whole leaderboard it went unnoticed (6 Dec)
+          (Mo ? '<button class="btn ghost-card" id="mail">💌 ' + t('q.mail') + (d.letters ? ' · ' + d.letters : '') + '</button>' : '') +
           roundHtml(d) + rgCardHtml() +
           levelCard(d) + (Pay && (tg || webAccount()) ? Pay.skinCard(d) : '') +
           '<div class="board-title">' + t('owner.board') + roundChip(d) + '</div>' + boardHtml(d) +
           tgConnectHtml('owner', d.board.length) +
-          (Mo ? '<button class="btn ghost-card" id="mail">💌 ' + t('q.mail') + (d.letters ? ' · ' + d.letters : '') + '</button>' : '') +
           '<button class="btn ghost-card" id="mkcard">' + t('home.card') + '</button>' + qbButton() +
           '<button class="link" id="edit">' + t('owner.edit') + '</button>' +
           '<button class="link" id="down" style="margin-top:8px">' + t('owner.down') + '</button>';
