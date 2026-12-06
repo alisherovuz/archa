@@ -1391,7 +1391,9 @@ route('GET', '/api/admin/tree/:code', async (req, m) => {
 
 // a card picture (JPEG drawn by the app) for the share message and Stories
 // actions only the app sees (Stories, copy link, language sheet …)
-const CLIENT_EVENTS = new Set(['retry_lock', 'pay_open', 'pay_card', 'nl_open_box', 'wrap_open', 'style_open', 'card_open_bot', 'card_make', 'card_share', 'card_lock_tg', 'tgp_show', 'tgc_tap_sheet', 'insta_friend', 'igf_show', 'igf_tap', 'igf_done', 'tgc_tap_owner', 'tgc_tap_friend', 'insta_shot', 'insta_save', 'insta_open', 'insta', 'story', 'copy_link', 'share_sheet', 'error', 'qb_tree', 'morning_open', 'recap_open', 'm2_show', 'm2_live', 'm2_story', 'm2_share', 'm2_make', 'region_open', 'region_share']);
+const CLIENT_EVENTS = new Set(['retry_lock', 'pay_open', 'pay_card', 'nl_open_box', 'wrap_open', 'style_open', 'card_open_bot', 'card_make', 'card_share', 'card_lock_tg', 'tgp_show', 'tgc_tap_sheet', 'insta_friend', 'igf_show', 'igf_tap', 'igf_done', 'tgc_tap_owner', 'tgc_tap_friend', 'insta_shot', 'insta_save', 'insta_open', 'insta', 'story', 'copy_link', 'share_sheet', 'error', 'qb_tree', 'morning_open', 'recap_open', 'm2_show', 'm2_live', 'm2_story', 'm2_share', 'm2_make', 'region_open', 'region_share',
+  // Letters' own Instagram share (public/app.js shareLetters/letterShotView), the same 3 steps as 'insta'/'insta_save'/'insta_open' above
+  'nl_story', 'nl_story_save', 'nl_story_open']);
 for (const v of require('./webads').COUNTERS) { CLIENT_EVENTS.add(v); }
 route('POST', '/api/event', async (req) => {
   const me = await auth(req);
