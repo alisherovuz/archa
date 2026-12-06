@@ -107,8 +107,13 @@
   function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
   function haptic(kind) { try { if (tg && tg.HapticFeedback) { if (kind === 'ok' || kind === 'error') { tg.HapticFeedback.notificationOccurred(kind === 'ok' ? 'success' : 'error'); } else { tg.HapticFeedback.impactOccurred(kind || 'light'); } } } catch (e) {} }
   function toast(msg) { var d = document.createElement('div'); d.className = 'toast'; d.textContent = msg; document.body.appendChild(d); setTimeout(function () { d.remove(); }, 2400); }
+  // built at run time: as a /u literal with \p{…}, older phone browsers (Chrome before 64) could not even read the
+  // file, so the whole app stayed blank for them ("Invalid regular expression" in the error log)
+  var EMOJI_TAIL = null;
+  try { EMOJI_TAIL = new RegExp('^(.*?)\\s*((?:\\p{Extended_Pictographic}|\\p{Emoji_Component}|\u200d|\ufe0f)+)$', 'u'); }
+  catch (e) { EMOJI_TAIL = /^(.*?)\s*((?:[\ud800-\udbff][\udc00-\udfff]|[\u2600-\u27bf]|\u200d|\ufe0f)+)$/; }
   function splitEmoji(s) {
-    var m = /^(.*?)\s*((?:\p{Extended_Pictographic}|\p{Emoji_Component}|‍|️)+)$/u.exec(s);
+    var m = EMOJI_TAIL.exec(s);
     if (!m || !m[1]) { return { em: m ? m[2] : '', tx: m ? '' : s }; }
     return { em: m[2], tx: m[1] };
   }

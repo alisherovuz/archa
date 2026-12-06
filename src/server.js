@@ -318,6 +318,9 @@ const Daily = require('./daily').create({ q, tg, admins: ADMIN_IDS, stat: (type,
   // normal evenings sit at 50-350 ms; the 21:44 jam on 3 December was 2-4 s
   busy: () => { const lag = dbLag(); return lag > 1500 ? 2 : lag > 600 || QB.liveCount() > 90 ? 1 : 0; }, rate: Number(process.env.BCAST_RATE || 20), ready: () => indexReady('plays_finished') && process.uptime() > 45, // and never in the first 45 s: during a deploy the old server is still sending,
   users: () => (pubStats ? pubStats.users : 0) });
+// the activity log keeps EVENTS_KEEP_DAYS days; older rows go in small batches, and never while players queue (src/prune.js)
+const Prune = require('./prune').create({ q, keepDays: process.env.EVENTS_KEEP_DAYS, batch: process.env.EVENTS_PRUNE_BATCH,
+  busy: () => pool.waitingCount > 10 || dbLag() > 600 });
 async function flushEvents() {
   if (!eventBuf.length) { return; }
   const batch = eventBuf.splice(0, 500), vals = [], params = [];
@@ -1131,9 +1134,13 @@ async function adminStats() {
   const c = await pool.connect();
   try {
     await c.query("SET statement_timeout = '120s'");
+    // no parallel workers: they need shared memory the database's container doesn't have, and on 6 December the
+    // overview failed with "could not resize shared memory segment ... No space left on device"
+    await c.query('SET max_parallel_workers_per_gather = 0');
     return await adminStatsOn((sql, p) => c.query(sql, p));
   } finally {
     await c.query('RESET statement_timeout').catch(() => {});
+    await c.query('RESET max_parallel_workers_per_gather').catch(() => {});
     c.release();
   }
 }
@@ -2369,7 +2376,7 @@ setInterval(() => {
   if (health.reqs) {
     const top = [...health.slowBy].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, n]) => `${k} ×${n}`).join(', ');
     const d = dbStats();
-    console.log(`[db] ${d.n} queries/min · avg ${d.avg}ms · ${d.slow} over 1s · slowest ${d.max}ms · up to ${d.waiting} waiting for a free connection (${d.busy} of ${d.size} in use)`);
+    console.log(`[db] ${d.n} queries/min · avg ${d.avg}ms · ${d.slow} over 1s · slowest ${d.max}ms · up to ${d.waiting} waiting for a free connection (${d.busy} of ${d.size} in use)${(pr => pr ? ` · pruned ${pr} old log rows` : '')(Prune.stats())}`);
     console.log(`[health] ${health.reqs} req/min · max wait ${health.lag}ms · ${health.slow} slower than 2s${top ? ' (' + top + ')' : ''} · slowest ${health.worst}ms ${health.worstPath} · ${health.gone} dropped by the phone mid-request · ${IMAGES.size} pictures ${Math.round(imgBytes / 1048576)} MB`);
     // shares sent as a link to our picture: how many Telegram came for, and how many were already gone (a red "!")
     console.log(`[share] ${linkStat.linked} sent as a picture link · Telegram took ${linkStat.fetched} (oldest ${Math.round(linkStat.oldest / 1000)} s) · ${linkStat.gone} gone · ${linkStat.pushed} pushed out unsent · ${LINKED.size} waiting, ${Math.round(linkBytes / 1048576)} MB`);
@@ -2747,6 +2754,7 @@ migrate().then(() => q("SELECT value FROM settings WHERE key='storage_chat'")).t
   }, 60 * 1000);
   setInterval(imageSweep, 5 * 60 * 1000);
   setInterval(() => flushEvents().catch((e) => console.warn('[log]', e.message)), 1000);
+  Prune.start(); // old activity-log rows, only when EVENTS_KEEP_DAYS is set (src/prune.js)
   // a restart mid-broadcast picks up where it stopped; nobody gets it twice
   q("SELECT id FROM broadcasts WHERE status='sending'").then((r) => r.rows.forEach((b) => runBroadcast(b.id).catch((e) => console.warn('[broadcast]', e.message))));
   QB.start().catch((e) => console.warn('[qorbobo] start', e.message)).then(() => setupBot()).catch((e) => console.warn('[bot] setup', e.message));
