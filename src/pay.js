@@ -148,9 +148,15 @@ function create({ q, tg, adminIds = new Set(), appUrl = '', inviteLink = () => '
   const decideKb = (id) => ({ inline_keyboard: [[{ text: '✅ Approve', callback_data: 'po:y:' + id }, { text: '❌ Reject', callback_data: 'po:n:' + id }]] });
 
   async function caption(o, u) {
+    // where this person first showed up (src/server.js's uaKind): still useful once they've hopped from the
+    // website into a real Telegram account, since by then u.id is positive and tells us nothing about that
+    const vr = (await q('SELECT via FROM users WHERE id=$1', [u.id]).catch(() => ({ rows: [] }))).rows[0];
+    const via = (vr && vr.via) || '';
     const lines = [`🧾 <b>#${o.id}</b> · ${escH(nameOf(o.item, 'en'))} · <b>${som(o.amount)}</b>`,
       `👤 ${escH(u.name)}${u.username ? ' (@' + escH(u.username) + ')' : ''} · <code>${u.id}</code> · ${u.lang || 'uz'}`];
     if (Number(u.id) < 0) { lines.push('🌐 From the website (no Telegram): they see the answer when they open archa.site again'); }
+    else if (/^instagram/.test(via)) { lines.push('📸 Came in through Instagram, paying inside Telegram now'); }
+    else if (via && !/^telegram/.test(via)) { lines.push('🌐 Came in through the website, paying inside Telegram now'); }
     const [dup, back] = await Promise.all([
       o.hash ? q("SELECT id FROM pay_orders WHERE hash=$1 AND user_id<>$2 AND id<>$3 ORDER BY id LIMIT 1", [o.hash, u.id, o.id]) : { rows: [] },
       q("SELECT count(*) FILTER (WHERE status='no')::int AS no, count(*) FILTER (WHERE status='ok')::int AS ok FROM pay_orders WHERE user_id=$1 AND id<>$2", [u.id, o.id])
