@@ -200,7 +200,7 @@ function create(opts) {
     }
     if (word === 'text') {
       const rest = a.slice(4).trim();
-      if (!rest) { await say(custom ? `Own text now:\n\n${esc(custom)}\n\n/groupmsg text off goes back to the built-in one.` : 'Built-in text now (it says 2 million, in each group\'s language). Send /groupmsg text and your words to use your own.'); return true; }
+      if (!rest) { await say(custom ? `Own text now:\n\n${esc(custom)}\n\n/groupmsg text off goes back to the built-in one.` : 'Built-in text now (it says 3 million, in each group\'s language). Send /groupmsg text and your words to use your own.'); return true; }
       if (rest.toLowerCase() === 'off') { custom = null; await q("DELETE FROM settings WHERE key='gmsg_text'"); await say('Back to the built-in text ✅ /groupmsg test to see it.'); return true; }
       custom = rest.slice(0, 1500); await save('gmsg_text', custom);
       await say('Saved ✅ Every group and channel gets your words (same buttons). /groupmsg test to see it.'); return true;
@@ -237,7 +237,7 @@ function create(opts) {
     await say([
       '📣 <b>Message to groups and channels</b>',
       `The bot can write to ${fmt(n.groups)} groups (${fmt(n.daily)} with the daily question) and ${fmt(n.channels)} channels. ${fmt(n.gone)} groups removed it and are skipped.`,
-      state, custom ? 'Text: your own (/groupmsg text to see it).' : 'Text: built-in, says 2 million, in each chat\'s language.', '',
+      state, custom ? 'Text: your own (/groupmsg text to see it).' : 'Text: built-in, says 3 million, in each chat\'s language.', '',
       '/groupmsg test · see it yourself first',
       '/groupmsg go · send to all (groups, then channels)',
       '/groupmsg go groups · or go channels · only those',

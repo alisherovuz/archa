@@ -19,7 +19,7 @@ const PARTY = '5046509860389126442'; // Telegram's own 🎉 effect on a private 
 
 function create(opts) {
   const { q, tg, admins, live, pace, appUrl } = opts;
-  const N = opts.n || 2000000, NEAR = opts.near || 10000, FAR = opts.far || 100000, STAYS = opts.stays || 48 * 3600 * 1000;
+  const N = opts.n || 3000000, NEAR = opts.near || 10000, FAR = opts.far || 100000, STAYS = opts.stays || 48 * 3600 * 1000;
   const now = opts.now || (() => Date.now());
   const st = { at: 0, who: 0, busy: false, off: false }; // off: the admin ended the show early (/m2 off)
   const fmt = (n) => Math.round(Number(n) || 0).toLocaleString('en-US');
@@ -68,7 +68,7 @@ function create(opts) {
         + '\n\nEveryone who was here before this moment sees the show once when they open the app, for two days. /m2 shows it again.' }).catch(() => {});
     }
     if (st.who > 0) {
-      const texts = TEXT(fmt(N));
+      const texts = TEXT(String(N).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')); // "3 000 000", as the app writes it (fmt's commas are for the admins)
       const t = texts[row && texts[row.lang] ? row.lang : 'uz'];
       const body = { chat_id: st.who, text: t.who, reply_markup: { inline_keyboard: [[{ text: t.btn, web_app: { url: `${appUrl()}/` } }]] } };
       // with Telegram's confetti if it takes it, plainly if not. Someone who never started the bot can't be messaged: the app tells them

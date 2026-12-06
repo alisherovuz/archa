@@ -263,9 +263,9 @@
     //   filling (the last 1,000): ornaments fall on, bottom to top
     //   one million: the star lights up. The server says when (mAt); the page never decides that from its own ticking.
     // ?million=demo plays the whole thing in half a minute; =wait, =done and =party show single states. For trying it out.
-    // the number it counts to comes from the server (one million the first time, two million now)
+    // the number it counts to comes from the server (one million the first time, then two million, three million now)
     var root = document.documentElement, mDemo = qs.get('million'), stageEl = document.getElementById('stage');
-    var MN = Number(root.getAttribute('data-mn')) || 2000000, MSEEN = 'archa_ml' + MN;
+    var MN = Number(root.getAttribute('data-mn')) || 3000000, MSEEN = 'archa_ml' + MN;
     var M = { on: (root.getAttribute('data-m') === 'on' || !!mDemo) && !matchMedia('(prefers-reduced-motion: reduce)').matches, api: null, popped: false, started: false, first: false, demoLeft: null,
       reached: mDemo === 'demo' || mDemo === 'wait' ? false : (Number(root.getAttribute('data-mat')) > 0 || mDemo === 'party' || mDemo === 'done') };
     var mEl = { box: document.getElementById('m3d'), count: document.getElementById('mcount'), pre: document.getElementById('mpre'), num: document.getElementById('mnum'), post: document.getElementById('mpost'), canvas: document.getElementById('mcanvas') };

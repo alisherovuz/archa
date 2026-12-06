@@ -43,7 +43,7 @@ test('go: every group once, daily-question groups first, then the most recent; t
   const order = w.sends().map((c) => c.body.chat_id);
   assert.deepStrictEqual(order, [-1001, -1002, -1003, -1004, -1005, -2001, -2002], 'the channel game and the channel without the right to post are skipped');
   const g1 = w.sends()[0].body, g2 = w.sends()[1].body;
-  assert.match(g1.text, /yetay deb qoldi/); assert.match(g2.text, /почти 2 000 000/);
+  assert.match(g1.text, /yetay deb qoldi/); assert.match(g2.text, /почти 3 000 000/);
   assert.strictEqual(g1.reply_markup.inline_keyboard[0][0].callback_data, 'qb|gm_uz|E|go');
   assert.strictEqual(g2.reply_markup.inline_keyboard[0][0].callback_data, 'qb|gm_ru|E|go');
   assert.strictEqual(g1.reply_markup.inline_keyboard[1][0].url, 'https://t.me/archa_ai/app?startapp=g_m');
@@ -60,11 +60,11 @@ test('go: every group once, daily-question groups first, then the most recent; t
   assert.strictEqual(w.sends().length, 7);
 });
 
-test('after 2 million the text says so; own words replace the text and keep the buttons', async () => {
+test('after 3 million the text says so; own words replace the text and keep the buttons', async () => {
   await reset(); const w = world(), G = w.make(); await G.load();
   w.reached = true;
-  assert.match(G.groupMessage('uz').text, /2 000 000 kishiga yetdi/);
-  assert.match(G.groupMessage('en').text, /just hit 2,000,000/);
+  assert.match(G.groupMessage('uz').text, /3 000 000 kishiga yetdi/);
+  assert.match(G.groupMessage('en').text, /just hit 3,000,000/);
   await cmd(G, 'text bugun hammaga <b>rahmat</b> ;)');
   const m = G.groupMessage('ru');
   assert.strictEqual(m.text, 'bugun hammaga &lt;b&gt;rahmat&lt;/b&gt; ;)');
