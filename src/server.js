@@ -1651,13 +1651,35 @@ async function runBroadcast(id) {
   } finally { if (bcastRunning.has(id)) { bcastRunning.delete(id); } }
 }
 
+// Counting a group means checking every Telegram user (1.6M by 6 Dec) against trees and games: past the pool's 15 s limit,
+// so the panel showed "0 people" and Send failed. Counted on a connection of its own (2 minutes, no parallel workers),
+// once per group per 10 minutes, and a second ask waits for the same count.
+const audCounts = new Map(); // audience → { at, p }
+function audienceCount(aud) {
+  const c = audCounts.get(aud);
+  if (c && (c.busy || Date.now() - c.at < 600000)) { return c.p; }
+  const p = (async () => {
+    const cl = await pool.connect();
+    try {
+      await cl.query("SET statement_timeout = '120s'"); await cl.query('SET max_parallel_workers_per_gather = 0');
+      return (await cl.query(`SELECT count(*)::int AS total, count(*) FILTER (WHERE u.can_notify)::int AS reachable,
+                   count(*) FILTER (WHERE u.lang='uz')::int AS uz, count(*) FILTER (WHERE u.lang='ru')::int AS ru, count(*) FILTER (WHERE u.lang='en')::int AS en
+                   FROM users u WHERE u.id > 0 AND ${AUDIENCES[aud]}`)).rows[0];
+    } finally {
+      await cl.query('RESET statement_timeout').catch(() => {}); await cl.query('RESET max_parallel_workers_per_gather').catch(() => {});
+      cl.release();
+    }
+  })();
+  const e = { at: Date.now(), p, busy: true };
+  audCounts.set(aud, e);
+  p.then(() => { e.busy = false; e.at = Date.now(); }, () => { audCounts.delete(aud); });
+  return p;
+}
 route('POST', '/api/admin/broadcast/count', async (req) => {
   await admin(req);
   const b = await readBody(req);
   if (!AUDIENCES[b.audience]) { throw new HttpError(400, 'bad audience'); }
-  return (await q(`SELECT count(*)::int AS total, count(*) FILTER (WHERE u.can_notify)::int AS reachable,
-                   count(*) FILTER (WHERE u.lang='uz')::int AS uz, count(*) FILTER (WHERE u.lang='ru')::int AS ru, count(*) FILTER (WHERE u.lang='en')::int AS en
-                   FROM users u WHERE u.id > 0 AND ${AUDIENCES[b.audience]}`)).rows[0];
+  return audienceCount(b.audience);
 });
 
 route('POST', '/api/admin/broadcast', async (req) => {
@@ -1675,9 +1697,13 @@ route('POST', '/api/admin/broadcast', async (req) => {
     return { test: out };
   }
   const max = Math.max(0, Math.min(1000000, Math.floor(Number(b.max) || 0))); // 0 = everyone in the audience
-  const all = (await q(`SELECT count(*)::int AS n FROM users u WHERE u.id > 0 AND u.can_notify AND ${AUDIENCES[b.audience]}`)).rows[0].n;
-  const total = max ? Math.min(all, max) : all;
+  // the group's size is for the progress bar only: a count not ready within 2 s is filled in when it is
+  const counted = audienceCount(b.audience);
+  const quick = await Promise.race([counted.catch(() => null), sleep(2000).then(() => null)]);
+  const all = quick ? quick.reachable : 0;
+  const total = max ? Math.min(all || max, max) : all;
   const row = (await q('INSERT INTO broadcasts (admin_id, audience, texts, button, total, max, kit) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id', [me.id, b.audience, JSON.stringify(texts), button, total, max, kit])).rows[0];
+  if (!quick) { counted.then((c) => q('UPDATE broadcasts SET total=$2 WHERE id=$1', [row.id, max ? Math.min(c.reachable, max) : c.reachable])).catch(() => {}); }
   log(me, 'broadcast', null, { id: row.id, audience: b.audience, total });
   runBroadcast(row.id).catch((e) => console.warn('[broadcast]', e.message));
   return { id: row.id, total };
