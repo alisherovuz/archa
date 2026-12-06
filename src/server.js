@@ -1588,6 +1588,7 @@ const bcastRunning = new Set();
 // 25 a second at night when the bot is quiet, 5 less by day, 5 less again while Qorbobo games are live (their taps).
 // A "slow down" from Telegram still pauses everything (429 below).
 const BCAST_RATE = Number(process.env.BCAST_RATE || 25);
+const BCAST_STEP = 200000000; // ids per window when walking users for a broadcast (see runBroadcast)
 // between 23:00 and 06:00 Tashkent a broadcast arrives without sound: it's waiting in the chat in the morning, nobody is woken
 const quietHour = () => { const h = new Date(Date.now() + 5 * 3600000).getUTCHours(); return h >= 23 || h < 6; };
 async function runBroadcast(id) {
@@ -1596,18 +1597,24 @@ async function runBroadcast(id) {
   try {
     const b = (await q('SELECT * FROM broadcasts WHERE id=$1', [id])).rows[0];
     if (!b || b.status !== 'sending') { return; }
-    let lastId = -1, pauseUntil = 0;
+    let pauseUntil = 0;
     // a wave with a size stops there (b.max); what was sent before a restart counts
     let sent = b.max ? (await q('SELECT count(*)::int AS n FROM broadcast_sends WHERE broadcast_id=$1', [id])).rows[0].n : 0;
-    for (;;) {
+    // People are walked in id windows (BCAST_STEP ids at a time). Without an upper bound Postgres merged the whole trees
+    // and sends indexes from the start for every page of 2,000 and passed the 15 s limit (6 Dec, "Played, no tree": stuck
+    // at 0 for minutes); bounded, a page takes ~0.1 s.
+    const maxId = Number((await q('SELECT max(id) AS m FROM users')).rows[0].m) || 0;
+    let from = 0;
+    while (from < maxId) {
       if (b.max && sent >= b.max) { break; }
-      // the next 2,000 people, in id order, who haven't been sent this broadcast yet
+      const to = Math.min(from + BCAST_STEP, maxId);
+      // the next people in this window, in id order, who haven't been sent this broadcast yet
       // only people who were already here when the broadcast started (it used to keep messaging every new arrival)
-      const page = (await q(`SELECT u.id, u.lang FROM users u WHERE u.id > $2 AND u.created_at <= $3 AND u.can_notify AND ${AUDIENCES[b.audience] || 'FALSE'}
+      const page = (await q(`SELECT u.id, u.lang FROM users u WHERE u.id > $2 AND u.id <= $4 AND u.created_at <= $3 AND u.can_notify AND ${AUDIENCES[b.audience] || 'FALSE'}
                              AND NOT EXISTS (SELECT 1 FROM broadcast_sends s WHERE s.broadcast_id=$1 AND s.user_id=u.id)
-                             ORDER BY u.id LIMIT 2000`, [id, Math.max(lastId, 0), b.created_at])).rows;
-      if (!page.length) { break; }
-      lastId = Number(page[page.length - 1].id);
+                             ORDER BY u.id LIMIT 2000`, [id, from, b.created_at, to])).rows;
+      from = page.length === 2000 ? Number(page[page.length - 1].id) : to; // a full page: the rest of this window next
+      if (!page.length) { continue; }
       const queue = page.slice();
       while (queue.length) {
         const cur = (await q('SELECT status FROM broadcasts WHERE id=$1', [id])).rows[0];
