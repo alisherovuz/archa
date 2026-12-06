@@ -1042,7 +1042,7 @@
     '<text x="32" y="46" text-anchor="middle" font-size="12" font-weight="900" fill="#ffe9b0" font-family="Nunito, sans-serif">2027</text></svg>';
   /** The shareable picture: same night-sky/stars look as the tree's Story card, a big mailbox instead of the tree,
    *  and the letter count instead of the board. Made on the phone, like the tree's version, so sharing is instant. */
-  function renderLetterCard(n) {
+  function renderLetterCard(n, ownerName) {
     var Wc = 1080, Hc = 1920, F = 'Nunito, system-ui, sans-serif';
     var fonts = document.fonts && document.fonts.load ? Promise.all([document.fonts.load('900 80px Nunito'), document.fonts.load('800 40px Nunito')]).catch(function () {}) : Promise.resolve();
     return fonts.then(function () { return new Promise(function (resolve, reject) {
@@ -1065,12 +1065,14 @@
         }
         pill(Wc / 2, 150, 420, 66, 'rgba(255,201,60,.12)', '#ffc93c');
         x.fillStyle = '#ffc93c'; x.font = '800 34px ' + F; x.fillText(t('nl.storyTag'), Wc / 2, 162);
+        // the owner's name as the headline, exactly like the tree card's "{n}ning archasi" (owner.title) above its
+        // own tree: a box with no name on it could be anyone's, and a name is what makes a friend tap through
         x.fillStyle = '#fff'; x.font = '900 92px ' + F;
         x.shadowColor = 'rgba(0,0,0,.35)'; x.shadowOffsetY = 5;
-        x.fillText(n ? t('nl.storyTitleN', { n: n }) : t('nl.storyTitle0'), Wc / 2, 700, Wc - 90);
+        x.fillText(t('nl.storyOwner', { n: ownerName || '' }), Wc / 2, 700, Wc - 90);
         x.shadowColor = 'transparent';
         x.fillStyle = '#ffc93c'; x.font = '800 48px ' + F;
-        x.fillText(t('nl.storySub'), Wc / 2, 780, Wc - 90);
+        x.fillText(n ? t('nl.storyTitleN', { n: n }) : t('nl.storyTitle0'), Wc / 2, 780, Wc - 90);
         x.drawImage(img, Wc / 2 - 260, 860, 520, 594);
         pill(Wc / 2, 1476, 660, 116, 'rgba(255,255,255,.07)', 'rgba(255,201,60,.8)', [16, 12]);
         x.fillStyle = '#ffc93c'; x.font = '900 42px ' + F; x.fillText(t('story.linkHere'), Wc / 2, 1491);
@@ -1081,10 +1083,10 @@
       img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(MAILBIG);
     }); });
   }
-  function letterStoryFile(n) {
-    var key = 'nl:' + n;
+  function letterStoryFile(n, ownerName) {
+    var key = 'nl:' + n + ':' + ownerName;
     if (!letterCardCache[key]) {
-      letterCardCache[key] = renderLetterCard(n).then(function (dataUrl) {
+      letterCardCache[key] = renderLetterCard(n, ownerName).then(function (dataUrl) {
         var bin = atob(dataUrl.split(',')[1]), arr = new Uint8Array(bin.length);
         for (var i = 0; i < bin.length; i++) { arr[i] = bin.charCodeAt(i); }
         var file = typeof File === 'function' ? new File([arr], 'archa-letters.jpg', { type: 'image/jpeg' }) : null;
@@ -1095,12 +1097,12 @@
     return letterCardCache[key];
   }
   // a hosted copy, only for Telegram Android's tg.downloadFile (it needs a real url, not a data: one)
-  function letterCardUrl(n) {
-    var key = 'nlu:' + n;
-    if (!letterCardCache[key]) { letterCardCache[key] = renderLetterCard(n).then(function (d) { return api.image(d); }); letterCardCache[key].catch(function () { delete letterCardCache[key]; }); }
+  function letterCardUrl(n, ownerName) {
+    var key = 'nlu:' + n + ':' + ownerName;
+    if (!letterCardCache[key]) { letterCardCache[key] = renderLetterCard(n, ownerName).then(function (d) { return api.image(d); }); letterCardCache[key].catch(function () { delete letterCardCache[key]; }); }
     return letterCardCache[key];
   }
-  function letterShotView(link, img, copied, file, n) {
+  function letterShotView(link, img, copied, file, n, ownerName) {
     var ua = navigator.userAgent;
     var ios = (tg && tg.platform === 'ios') || /iPhone|iPad|iPod/.test(ua);
     var igAndroid = !tg && /Android/.test(ua) && /Instagram|FBAN|FBAV/.test(ua);
@@ -1123,7 +1125,7 @@
         }
         if (tg) {
           var b = this; b.disabled = true;
-          return letterCardUrl(n).then(function (x) { b.disabled = false; saveImage(x.url); step2(); }).catch(function (e) { b.disabled = false; fail(e); });
+          return letterCardUrl(n, ownerName).then(function (x) { b.disabled = false; saveImage(x.url); step2(); }).catch(function (e) { b.disabled = false; fail(e); });
         }
         var a = document.createElement('a'); a.href = img.path || img.url; a.download = 'archa-letters.jpg';
         document.body.appendChild(a); a.click(); a.remove();
@@ -1160,12 +1162,13 @@
    *  link, which we don't use here (archa.site/?t=ny<id> works for everyone, in Telegram or not). */
   function shareLetters(box, btn) {
     var link = location.origin + '/?t=ny' + (me.user && me.user.id);
+    var ownerName = (me.user && me.user.name) || '';
     var copied = silentCopy(link);
     if (btn) { btn.disabled = true; }
     api.event('nl_story', null, { n: box.n });
-    letterStoryFile(box.n).then(function (got) {
+    letterStoryFile(box.n, ownerName).then(function (got) {
       if (btn) { btn.disabled = false; }
-      letterShotView(link, { path: got.dataUrl }, copied, got.file, box.n);
+      letterShotView(link, { path: got.dataUrl }, copied, got.file, box.n, ownerName);
     }).catch(function (e) { if (btn) { btn.disabled = false; } fail(e); });
   }
 

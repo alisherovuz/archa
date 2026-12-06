@@ -281,7 +281,7 @@
       'nl.sent': 'Maktubing qutiga tushdi! 🎄', 'nl.sentSub': '{n} uni 1-yanvar 00:00 da ochadi', 'nl.sentSelf': '✅ Maktubing qutingda. 1-yanvarda ochasan 🎄', 'nl.mine': '📬 Menga ham maktub yozishsin',
       'nl.long': '500 belgigacha yoz 🙂', 'nl.enough': 'Bu qutiga yetarlicha yozding ;)', 'nl.daily': 'Bugunga yetarli. Ertaga yana ;)',
       'nl.opened': '🎆 Quting ochildi!', 'nl.ny': '1-YANVAR · 00:00', 'nl.next': 'Keyingisi ➡️', 'nl.done': '🎄 Hammasi shu!', 'nl.fromSelf': 'o\'zingdan',
-      'nl.storyBtn': '📸 Storyda ulashish', 'nl.storyTag': 'YANGI YIL QUTISI', 'nl.storyTitle0': 'Menga maktub yoz 💌', 'nl.storyTitleN': '{n} ta sirli maktubim bor 💌', 'nl.storySub': '1-yanvarda ochaman. Sen ham yoz!',
+      'nl.storyBtn': '📸 Storyda ulashish', 'nl.storyTag': 'YANGI YIL QUTISI', 'nl.storyOwner': '{n}ning qutisi','nl.storyTitle0': 'Maktub yoz, 1-yanvarda ochadi 💌', 'nl.storyTitleN': '{n} ta sirli maktub bor 💌',
       'ago.now': 'hozir', 'ago.h': '{n} soat oldin', 'ago.y': 'kecha', 'ago.d': '{n} kun oldin' },
     ru: { 'q.story': 'Сторис', 'q.chan': 'Канал', 'q.card': 'Открытка', 'q.mail': 'Письма',
       'cd.top': 'ТОП', 'top.title': 'Больше всех друзей', 'top.sub': 'больше всех друзей', 'top.board': 'Топ-100', 'top.how': 'Во всём Archa: ёлку кого сыграло больше всех друзей. Обновляется каждые 3 минуты', 'top.none': 'пока нет', 'top.inTop': 'Ты в топ-100! 🔥', 'top.first': 'Ты первый! 👑', 'top.toTop': 'До топ-100: {k} друзей', 'top.me': 'друзей: {n}', 'top.next': 'Ещё {k} друзей, и ты на ступень выше', 'top.friends': '{n} друзей', 'top.noTree': 'У тебя пока нет ёлки. Создай, позови друзей и попади в топ-100', 'top.wait': 'Рейтинг готовится, пару минут…', 'cd.level': 'УРОВЕНЬ', 'cd.region': 'ЁЛКА РЕГИОНОВ', 'cd.style': 'ВИД ЁЛКИ', 'cd.pick': 'Выбери свой регион 📍', 'cd.d': 'дн.', 'cd.h': 'ч.', 'cd.m': 'мин.',
@@ -300,7 +300,7 @@
       'nl.sent': 'Письмо в коробке! 🎄', 'nl.sentSub': '{n} откроет его 1 января в 00:00', 'nl.sentSelf': '✅ Письмо в твоей коробке. Откроешь 1 января 🎄', 'nl.mine': '📬 Хочу тоже получать письма',
       'nl.long': 'до 500 символов 🙂', 'nl.enough': 'В эту коробку ты уже написал(а) достаточно ;)', 'nl.daily': 'На сегодня хватит. Завтра снова ;)',
       'nl.opened': '🎆 Коробка открыта!', 'nl.ny': '1 ЯНВАРЯ · 00:00', 'nl.next': 'Дальше ➡️', 'nl.done': '🎄 Вот и всё!', 'nl.fromSelf': 'от тебя',
-      'nl.storyBtn': '📸 Поделиться в Stories', 'nl.storyTag': 'НОВОГОДНЯЯ КОРОБКА', 'nl.storyTitle0': 'Напиши мне письмо 💌', 'nl.storyTitleN': 'У меня {n} секретных писем 💌', 'nl.storySub': 'Открою 1 января. Напиши и ты!',
+      'nl.storyBtn': '📸 Поделиться в Stories', 'nl.storyTag': 'НОВОГОДНЯЯ КОРОБКА', 'nl.storyOwner': 'Коробка {n}','nl.storyTitle0': 'Напиши письмо, открою 1 января 💌', 'nl.storyTitleN': '{n} секретных писем 💌',
       'ago.now': 'сейчас', 'ago.h': '{n} ч. назад', 'ago.y': 'вчера', 'ago.d': '{n} дн. назад' },
     en: { 'q.story': 'Story', 'q.chan': 'Channel', 'q.card': 'Card', 'q.mail': 'Letters',
       'cd.top': 'TOP', 'top.title': 'Most friends', 'top.sub': 'most friends', 'top.board': 'Top 100', 'top.how': 'all of Archa: whose tree the most friends played. updates every 3 minutes', 'top.none': 'not yet', 'top.inTop': 'you\'re in the top 100! 🔥', 'top.first': 'you\'re number one! 👑', 'top.toTop': '{k} friends to the top 100', 'top.me': '{n} friends', 'top.next': '{k} more friends and you move up a place', 'top.friends': '{n} friends', 'top.noTree': 'no tree yet. make one, invite friends and get into the top 100', 'top.wait': 'the board is being built, a few minutes…', 'cd.level': 'LEVEL', 'cd.region': 'REGIONS\' TREE', 'cd.style': 'TREE STYLE', 'cd.pick': 'Pick your region 📍', 'cd.d': 'days', 'cd.h': 'hours', 'cd.m': 'min',
@@ -319,7 +319,7 @@
       'nl.sent': 'your letter is in the box! 🎄', 'nl.sentSub': '{n} opens it on 1 January at 00:00', 'nl.sentSelf': '✅ your letter is in your box. you open it on 1 January 🎄', 'nl.mine': '📬 I want letters too',
       'nl.long': 'up to 500 characters 🙂', 'nl.enough': 'you\'ve written enough into this box ;)', 'nl.daily': 'that\'s enough for today. more tomorrow ;)',
       'nl.opened': '🎆 Your box is open!', 'nl.ny': '1 JANUARY · 00:00', 'nl.next': 'Next ➡️', 'nl.done': '🎄 That\'s all!', 'nl.fromSelf': 'from you',
-      'nl.storyBtn': '📸 Share to Story', 'nl.storyTag': 'NEW YEAR BOX', 'nl.storyTitle0': 'Write me a letter 💌', 'nl.storyTitleN': 'I have {n} secret letters 💌', 'nl.storySub': 'opening on 1 January. write one too!',
+      'nl.storyBtn': '📸 Share to Story', 'nl.storyTag': 'NEW YEAR BOX', 'nl.storyOwner': '{n}\'s box', 'nl.storyTitle0': 'write a letter, opens 1 January 💌', 'nl.storyTitleN': '{n} secret letters 💌',
       'ago.now': 'now', 'ago.h': '{n}h ago', 'ago.y': 'yesterday', 'ago.d': '{n} days ago' }
   };
   for (var ml in MOT) { for (var mk in MOT[ml]) { S[ml][mk] = MOT[ml][mk]; } }
