@@ -2322,7 +2322,7 @@ async function onUpdate(u) {
     await tg.call('sendMessage', { chat_id: msg.chat.id, text: r.error ? 'Could not count right now, try again in a minute.' : r.text, parse_mode: 'HTML' });
     return;
   }
-  if (isAdmin && msg.chat.type === 'private' && /^\/(today|morning|recap)\b/.test(msg.text) && await Daily.command(msg)) { return; }
+  if (isAdmin && msg.chat.type === 'private' && /^\/(today|funcs|morning|recap)\b/.test(msg.text) && await Daily.command(msg)) { return; }
   if (isAdmin && msg.chat.type === 'private' && /^\/partner\b/.test(msg.text) && await Partners.command(msg)) { return; }
   if (isAdmin && msg.chat.type === 'private' && /^\/webads\b/.test(msg.text)) {
     const say = (text) => tg.call('sendMessage', { chat_id: msg.chat.id, text, parse_mode: 'HTML', disable_web_page_preview: true });
