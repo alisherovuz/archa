@@ -93,6 +93,7 @@
           (b.n ? (b.list.some(function (l) { return l.peek; }) ? '<p class="pk-rule">' + t('nl.peekRule') + '</p>' : '') +
             '<div class="envs">' + b.list.slice().reverse().slice(0, 30).map(envelope).join('') + '</div>' : '<p class="lb-empty">' + t('nl.empty') + '</p>') +
           '<button class="btn" id="lshare">' + t('nl.share') + '</button><div style="height:12px"></div>' +
+          '<button class="btn insta" id="lstory" style="margin-top:0">' + t('nl.storyBtn') + '</button><div style="height:12px"></div>' +
           '<button class="btn ghost-card" id="lself" style="margin-top:0">' + t('nl.writeSelf') + '</button></div>';
         if (!b.open) { countdown(Date.parse(b.at), s.querySelector('#lcd')); }
         [].forEach.call(s.querySelectorAll('.env.peek.long'), function (e) { e.onclick = function () { x.S.tap(); e.classList.toggle('big'); }; });
@@ -100,6 +101,7 @@
           e.onclick = function (ev) { ev.stopPropagation(); x.S.tap(); letterActions(e.getAttribute('data-lid'), function () { m.close(); letterBox(opts); }); };
         });
         s.querySelector('#lshare').onclick = function () { x.S.tap(); x.haptic(); shareBox(b, this); };
+        s.querySelector('#lstory').onclick = function () { x.S.tap(); x.haptic(); x.shareStory(b, this); };
         s.querySelector('#lself').onclick = function () { x.S.tap(); m.close(); compose('me', null, function () { letterBox(opts); }); };
       }).catch(function () { x.toast(t('error')); m.close(); });
     }
@@ -116,7 +118,9 @@
     function writeTo(id) {
       var me = x.me();
       if (me && me.user && Number(me.user.id) === Number(id)) { return letterBox(); }
-      x.http('GET', '/api/letters/to/' + id).then(function (u) { compose('u' + id, u.name); }).catch(function () { x.toast(t('error')); });
+      // a web visitor's id is negative: the url's :id can't carry a '-', so it goes as ?id= instead (src/server.js)
+      var url = Number(id) < 0 ? '/api/letters/to?id=' + id : '/api/letters/to/' + id;
+      x.http('GET', url).then(function (u) { compose('u' + id, u.name); }).catch(function () { x.toast(t('error')); });
     }
 
     // ── 2 · writing one: a sheet of paper, sealed with a tap ──

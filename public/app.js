@@ -103,7 +103,8 @@
   // New Year letters in the app and the Archa 2026 teaser (public/moments.js)
   var Mo = window.ArchaMoments && !window.ARCHA_DEMO ? window.ArchaMoments({ http: http, t: t, esc: esc, haptic: haptic, toast: toast, tg: tg, S: S, tree: function () { return tree; }, me: function () { return me; },
     // off Telegram, a first-time writer needs a real name before compose() can sign with it; lettersGo asks for one
-    needName: function (fn) { lettersGo(fn); } }) : null;
+    needName: function (fn) { lettersGo(fn); },
+    shareStory: function (box, btn) { shareLetters(box, btn); } }) : null;
 
   // ── small helpers ─────────────────────────────────────────────────────────
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -1029,6 +1030,148 @@
     try { if (tg && tg.downloadFile && tg.isVersionAtLeast && tg.isVersionAtLeast('8.0')) { tg.downloadFile({ url: url, file_name: 'archa-story.jpg' }); return; } } catch (e) {}
     if (tg) { tg.openLink(url); } else { window.open(url, '_blank'); }
   }
+
+  // ── New Year Letters: share your own box to Instagram Story (Dec 2026) ──
+  // Same save → open Instagram → paste the link sticker walk as the tree's own Instagram share just above, kept as
+  // a separate copy on purpose: it needs none of the tree's board/state, just the letter count, and this way a
+  // mistake here can't touch the tree share that's been running fine since launch.
+  var letterCardCache = {};
+  var MAILBIG = '<svg viewBox="0 0 64 74" xmlns="http://www.w3.org/2000/svg"><rect x="22" y="54" width="20" height="18" rx="2" fill="#6b3f1f"/><path d="M6 26 Q6 6 32 6 Q58 6 58 26 L58 56 L6 56 Z" fill="#e0313b" stroke="#7d1714" stroke-width="2"/>' +
+    '<path d="M6 26 Q6 6 32 6 Q58 6 58 26" fill="none" stroke="#ff8a8f" stroke-width="3" opacity=".6"/><rect x="16" y="22" width="32" height="5" rx="2.5" fill="#5a0f15"/>' +
+    '<g transform="translate(19 8) rotate(-8)"><rect width="26" height="17" rx="2" fill="#fff6e5" stroke="#d9b98a"/><path d="M0 0 L13 10 L26 0" fill="none" stroke="#d9b98a" stroke-width="1.5"/><circle cx="13" cy="10" r="3.2" fill="#e0313b"/></g>' +
+    '<text x="32" y="46" text-anchor="middle" font-size="12" font-weight="900" fill="#ffe9b0" font-family="Nunito, sans-serif">2027</text></svg>';
+  /** The shareable picture: same night-sky/stars look as the tree's Story card, a big mailbox instead of the tree,
+   *  and the letter count instead of the board. Made on the phone, like the tree's version, so sharing is instant. */
+  function renderLetterCard(n, ownerName) {
+    var Wc = 1080, Hc = 1920, F = 'Nunito, system-ui, sans-serif';
+    var fonts = document.fonts && document.fonts.load ? Promise.all([document.fonts.load('900 80px Nunito'), document.fonts.load('800 40px Nunito')]).catch(function () {}) : Promise.resolve();
+    return fonts.then(function () { return new Promise(function (resolve, reject) {
+      var img = new Image();
+      img.onload = function () {
+        var c = document.createElement('canvas'); c.width = Wc; c.height = Hc;
+        var x = c.getContext('2d');
+        var g = x.createLinearGradient(0, 0, 0, Hc); g.addColorStop(0, '#1d3a66'); g.addColorStop(.5, '#13294d'); g.addColorStop(1, '#0a1730');
+        x.fillStyle = g; x.fillRect(0, 0, Wc, Hc);
+        var glow = x.createRadialGradient(Wc / 2, 820, 40, Wc / 2, 820, 650);
+        glow.addColorStop(0, 'rgba(255,205,110,.28)'); glow.addColorStop(1, 'rgba(255,205,110,0)');
+        x.fillStyle = glow; x.fillRect(0, 0, Wc, Hc);
+        for (var i = 0; i < 110; i++) { x.fillStyle = 'rgba(255,255,255,' + (0.25 + Math.random() * .6) + ')'; x.beginPath(); x.arc(Math.random() * Wc, Math.random() * Hc, Math.random() * 2.6 + .8, 0, 7); x.fill(); }
+        x.textAlign = 'center';
+        function pill(cx, cy, w, h, fill, stroke, dash) {
+          x.save(); x.beginPath(); if (x.roundRect) { x.roundRect(cx - w / 2, cy - h / 2, w, h, h / 2); } else { x.rect(cx - w / 2, cy - h / 2, w, h); }
+          if (fill) { x.fillStyle = fill; x.fill(); }
+          if (stroke) { x.strokeStyle = stroke; x.lineWidth = 3; if (dash) { x.setLineDash(dash); } x.stroke(); }
+          x.restore();
+        }
+        pill(Wc / 2, 150, 420, 66, 'rgba(255,201,60,.12)', '#ffc93c');
+        x.fillStyle = '#ffc93c'; x.font = '800 34px ' + F; x.fillText(t('nl.storyTag'), Wc / 2, 162);
+        // the owner's name as the headline, exactly like the tree card's "{n}ning archasi" (owner.title) above its
+        // own tree: a box with no name on it could be anyone's, and a name is what makes a friend tap through
+        x.fillStyle = '#fff'; x.font = '900 92px ' + F;
+        x.shadowColor = 'rgba(0,0,0,.35)'; x.shadowOffsetY = 5;
+        x.fillText(t('nl.storyOwner', { n: ownerName || '' }), Wc / 2, 700, Wc - 90);
+        x.shadowColor = 'transparent';
+        x.fillStyle = '#ffc93c'; x.font = '800 48px ' + F;
+        x.fillText(n ? t('nl.storyTitleN', { n: n }) : t('nl.storyTitle0'), Wc / 2, 780, Wc - 90);
+        x.drawImage(img, Wc / 2 - 260, 860, 520, 594);
+        pill(Wc / 2, 1476, 660, 116, 'rgba(255,255,255,.07)', 'rgba(255,201,60,.8)', [16, 12]);
+        x.fillStyle = '#ffc93c'; x.font = '900 42px ' + F; x.fillText(t('story.linkHere'), Wc / 2, 1491);
+        x.fillStyle = 'rgba(255,255,255,.6)'; x.font = '800 32px ' + F; x.fillText('archa.site', Wc / 2, 1578);
+        resolve(c.toDataURL('image/jpeg', .82));
+      };
+      img.onerror = reject;
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(MAILBIG);
+    }); });
+  }
+  function letterStoryFile(n, ownerName) {
+    var key = 'nl:' + n + ':' + ownerName;
+    if (!letterCardCache[key]) {
+      letterCardCache[key] = renderLetterCard(n, ownerName).then(function (dataUrl) {
+        var bin = atob(dataUrl.split(',')[1]), arr = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) { arr[i] = bin.charCodeAt(i); }
+        var file = typeof File === 'function' ? new File([arr], 'archa-letters.jpg', { type: 'image/jpeg' }) : null;
+        return { dataUrl: dataUrl, file: file };
+      });
+      letterCardCache[key].catch(function () { delete letterCardCache[key]; });
+    }
+    return letterCardCache[key];
+  }
+  // a hosted copy, only for Telegram Android's tg.downloadFile (it needs a real url, not a data: one)
+  function letterCardUrl(n, ownerName) {
+    var key = 'nlu:' + n + ':' + ownerName;
+    if (!letterCardCache[key]) { letterCardCache[key] = renderLetterCard(n, ownerName).then(function (d) { return api.image(d); }); letterCardCache[key].catch(function () { delete letterCardCache[key]; }); }
+    return letterCardCache[key];
+  }
+  function letterShotView(link, img, copied, file, n, ownerName) {
+    var ua = navigator.userAgent;
+    var ios = (tg && tg.platform === 'ios') || /iPhone|iPad|iPod/.test(ua);
+    var igAndroid = !tg && /Android/.test(ua) && /Instagram|FBAN|FBAV/.test(ua);
+    var v = document.createElement('div'); v.className = 'shot';
+    v.innerHTML = '<div class="shot-pic"><img src="' + esc(img.path || img.url) + '" alt=""></div><div class="shot-card" id="shc"></div>';
+    document.body.appendChild(v);
+    requestAnimationFrame(function () { v.classList.add('in'); });
+    var card = $('#shc', v);
+    var close = function () { v.classList.remove('in'); setTimeout(function () { v.remove(); }, 220); };
+    function step1() {
+      card.innerHTML = (igAndroid ? '<p class="shot-note">' + t('insta.holdHint') + '</p>' : '') +
+        '<button class="btn insta" id="shs">' + (igAndroid ? t('insta.savedBtn') : t('insta.saveBtn')) + '</button>' +
+        '<button class="link" id="shx">' + t('insta.close') + '</button>';
+      $('#shx', v).onclick = close;
+      $('#shs', v).onclick = function () {
+        S.tap(); haptic(); api.event('nl_story_save');
+        if (igAndroid) { return step2(); }
+        if (ios && file && navigator.canShare && navigator.share && navigator.canShare({ files: [file] })) {
+          return navigator.share({ files: [file], title: '' }).then(step2, function () {});
+        }
+        if (tg) {
+          var b = this; b.disabled = true;
+          return letterCardUrl(n, ownerName).then(function (x) { b.disabled = false; saveImage(x.url); step2(); }).catch(function (e) { b.disabled = false; fail(e); });
+        }
+        var a = document.createElement('a'); a.href = img.path || img.url; a.download = 'archa-letters.jpg';
+        document.body.appendChild(a); a.click(); a.remove();
+        step2();
+      };
+    }
+    function step2() {
+      haptic('ok');
+      card.classList.add('swap');
+      setTimeout(function () {
+        card.innerHTML = '<p class="shot-done">' + t('insta.savedToast') + '</p>' +
+          '<ol class="insta-steps"><li>' + t('insta.s2') + '</li><li>' + t('insta.s3') + '</li></ol>' +
+          '<button class="shot-link" id="shl"><span>' + esc(link) + '</span><b>' + (copiedOk ? t('insta.copied') : t('insta.copy')) + '</b></button>' +
+          '<button class="btn insta" id="sho">' + t('insta.open') + '</button>' +
+          '<button class="link" id="shx">' + t('insta.done') + '</button>';
+        card.classList.remove('swap');
+        $('#shx', v).onclick = close;
+        $('#shl', v).onclick = function () {
+          var el = this;
+          silentCopy(link).then(function (y) { el.querySelector('b').textContent = y ? t('insta.copied') : t('insta.copy'); if (y) { haptic('ok'); toast(t('copied')); } });
+        };
+        $('#sho', v).onclick = function () {
+          haptic(); silentCopy(link); api.event('nl_story_open');
+          var ig = location.origin + '/ig';
+          if (tg) { tg.openLink(ig); } else { location.href = ig; }
+        };
+      }, 160);
+    }
+    var copiedOk = false;
+    copied.then(function (y) { copiedOk = !!y; });
+    step1();
+  }
+  /** box: the /api/letters response (box() in src/letters.js): box.n is the count, box.link the bot's own t.me
+   *  link, which we don't use here (archa.site/?t=ny<id> works for everyone, in Telegram or not). */
+  function shareLetters(box, btn) {
+    var link = location.origin + '/?t=ny' + (me.user && me.user.id);
+    var ownerName = (me.user && me.user.name) || '';
+    var copied = silentCopy(link);
+    if (btn) { btn.disabled = true; }
+    api.event('nl_story', null, { n: box.n });
+    letterStoryFile(box.n, ownerName).then(function (got) {
+      if (btn) { btn.disabled = false; }
+      letterShotView(link, { path: got.dataUrl }, copied, got.file, box.n, ownerName);
+    }).catch(function (e) { if (btn) { btn.disabled = false; } fail(e); });
+  }
+
   // file: the story picture when the phone's share sheet works (the button sends it straight into
   // Instagram's story editor again); null when it was saved to the gallery instead.
   function instaSteps(d, copied, file, shot) {
@@ -2122,7 +2265,8 @@
     // the buttons under a tree posted in a channel: "<code>_k<n>" (play) and "ch_<n>" (make your own). The game is
     // counted for that channel, and the player shows in that post's top 10
     // a shared New Year letter box: "ny<id>" writes that person a letter, "nlbox" opens your own box (public/moments.js)
-    var nlParam = param && /^(ny\d{3,15}|nlbox)$/.test(param) ? param : null;
+    // a writer's own id can be negative (a website/Instagram visitor): -12 is as valid here as 12
+    var nlParam = param && /^(ny-?\d{3,15}|nlbox)$/.test(param) ? param : null;
     if (nlParam) { param = null; }
     // "w<token>-pay-<item>" / "pay-<item>": the website's pay button sent them here, so the checkout opens in Telegram
     // (where the bot can tell them whether the receipt was accepted)
