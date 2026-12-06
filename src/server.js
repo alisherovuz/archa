@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const zlib = require('zlib');
 const assets = require('./assets');
 const { migrate, q, sideQuery, dbStats, buildIndexes, indexReady, pool, dbLag } = require('./db');
+const exporter = require('./export');
 const tg = require('./telegram');
 const QUESTIONS = require('../public/questions.js');
 
@@ -2537,6 +2538,7 @@ const server = http.createServer(async (req, res) => {
         && [...url.searchParams.keys()].every((k) => k === 'lang' || k === 'million' || /^(utm_|fbclid|gclid|igsh|li_)/.test(k))) {
       return assets.serve(req, res, landingLive || ASSETS.landing);
     }
+    if (exporter.on && req.method === 'GET' && await exporter.handle(req, res, url)) { return; }
     if (req.method === 'GET' && url.pathname === MJS_PATH) { return assets.serve(req, res, MJS); }
     if (req.method === 'GET' && url.pathname === BJS_PATH) { return assets.serve(req, res, BJS); }
     if (req.method === 'GET' && url.pathname === '/m3.js') { return assets.serve(req, res, BJS_APP); }
