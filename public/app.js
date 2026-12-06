@@ -726,8 +726,9 @@
         p.innerHTML = '<button class="grip" id="grip" aria-label="more"></button>' +
           '<button class="btn sendmain" id="share">' + sendLabel(d) + '</button>' +
           '<div class="quick">' + quick('insta', 'ig', '📸', t('q.story')) + quick('chpost', 'ch', '📢', t('q.chan')) + quick('mkcard', '', '🎁', t('q.card')) + quick('mail', 'nl', '💌', t('q.mail'), d.letters) + '</div>' +
-          '<div class="cards" id="cards">' + Mo.wrapCard(d) + levelMini(d) + topMini() + (rgCanPick() ? rgMini() : '') + skinMini(d) + '</div><div class="dots" id="cdots"></div>' +
-          qbButton() + roundHtml(d) +
+          roundHtml(d) + // Round 2 / swap / the newer round: in sight without scrolling (6 Dec)
+          '<div class="cards" id="cards">' + Mo.wrapCard(d) + levelMini(d) + (TOP_CARD ? topMini() : '') + (rgCanPick() ? rgMini() : '') + skinMini(d) + '</div><div class="dots" id="cdots"></div>' +
+          qbButton() +
           '<div class="board-title">' + t('owner.board') + roundChip(d) + '</div>' + boardHtml(d) +
           '<div class="links"><button id="story">' + t('owner.story') + '</button><button id="copy">' + t('owner.copy') + '</button><button id="onweb">' + t('owner.web') + '</button></div>' +
           '<div class="links"><button id="edit">' + t('owner.edit') + '</button><button id="down">' + t('owner.down') + '</button></div>';
@@ -737,8 +738,8 @@
         p.innerHTML = (tg ? shareBtn + instaBtn + (api.chans ? '<button class="btn ghost-card' + (d.board.length >= 3 ? ' glow' : '') + '" id="chpost">' + t('ch.btn') + '</button>' : '') +
             '<div class="minor"><button id="story">' + t('owner.story') + '</button><span>·</span><button id="copy">' + t('owner.copy') + '</button><span>·</span><button id="onweb">' + t('owner.web') + '</button></div>'
           : instaBtn + '<div class="row2"><button class="btn half" id="share">📤 ' + t('web.sendShort') + '</button><button class="btn ghost-card half" id="copy">🔗 ' + t('web.copyShort') + '</button></div>') +
-          rgCardHtml() +
-          roundHtml(d) + levelCard(d) + (Pay && (tg || webAccount()) ? Pay.skinCard(d) : '') +
+          roundHtml(d) + rgCardHtml() +
+          levelCard(d) + (Pay && (tg || webAccount()) ? Pay.skinCard(d) : '') +
           '<div class="board-title">' + t('owner.board') + roundChip(d) + '</div>' + boardHtml(d) +
           tgConnectHtml('owner', d.board.length) +
           '<button class="btn ghost-card" id="mkcard">' + t('home.card') + '</button>' + qbButton() +
@@ -1796,6 +1797,7 @@
     return viaEarly(early('top'), function () { return http('GET', '/api/top'); }).then(function (d) { TOPD = d; TOPAT = Date.now(); return d; });
   }
   function topNum(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' '); }
+  var TOP_CARD = false; // the global top card in the carousel: off for now (6 Dec)
   function topMini() {
     return '<button class="cd topc" id="topcard"><h4><span>' + t('cd.top') + '</span><span>🏆</span></h4><div class="big" id="topbig">…</div><div class="sm" id="topsm">' + t('top.sub') + '</div></button>';
   }
