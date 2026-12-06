@@ -826,15 +826,22 @@ route('POST', '/api/trees', async (req) => {
   const lang = ['uz', 'ru', 'en'].includes(body.lang) ? body.lang : me.lang;
   const qs = treeQuestions(body.answers);
   if (!name) { throw new HttpError(400, 'name required'); }
-  const existing = (await q('SELECT id, code, round FROM trees WHERE owner_id=$1 AND deleted_at IS NULL ORDER BY id DESC LIMIT 1', [me.id])).rows[0];
+  // SELECT *: works before the round columns exist too (6 Dec: the migration couldn't get its lock and every new tree failed)
+  const existing = (await q('SELECT * FROM trees WHERE owner_id=$1 AND deleted_at IS NULL ORDER BY id DESC LIMIT 1', [me.id])).rows[0];
   // round 2 (and 3, …): a new tree with new questions for the same owner; the round before stays as it was
   const round2 = body.round2 && existing ? existing : null;
   if (existing && !round2) { throw new HttpError(409, 'you already have a tree'); }
   for (let i = 0; i < 5; i++) {
     const code = newCode();
     try {
-      await q('INSERT INTO trees (code, owner_id, owner_name, lang, questions, short_code, prev_id, round) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
-        [code, me.id, name, lang, JSON.stringify(qs), await newShortCode(), round2 ? round2.id : null, round2 ? (Number(round2.round) || 1) + 1 : 1]);
+      // only round 2+ names the round columns, so a first tree never depends on them
+      if (round2) {
+        await q('INSERT INTO trees (code, owner_id, owner_name, lang, questions, short_code, prev_id, round) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+          [code, me.id, name, lang, JSON.stringify(qs), await newShortCode(), round2.id, (Number(round2.round) || 1) + 1]);
+      } else {
+        await q('INSERT INTO trees (code, owner_id, owner_name, lang, questions, short_code) VALUES ($1,$2,$3,$4,$5,$6)',
+          [code, me.id, name, lang, JSON.stringify(qs), await newShortCode()]);
+      }
       if (round2) {
         await q('UPDATE trees SET next_code=$2 WHERE id=$1', [round2.id, code]);
         treeCache.delete(round2.code);

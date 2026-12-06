@@ -203,6 +203,7 @@ CREATE TABLE IF NOT EXISTS wrap_wait (user_id BIGINT PRIMARY KEY, at TIMESTAMPTZ
 /** Runs the schema one statement at a time. Anything already in place is skipped without touching the table
  *  (ALTER TABLE takes a lock even when the column exists, and with the old version still serving traffic
  *  that wait stopped new versions from starting). Each statement waits at most 3 s for a lock. */
+let migrateTries = 0;
 async function migrate() {
   const c = await pool.connect();
   try {
@@ -222,6 +223,8 @@ async function migrate() {
       }
       todo = failed;
     }
+    // a new column that couldn't get its lock (a long count was reading the table) is tried again every minute
+    if (todo.length && ++migrateTries < 120) { setTimeout(() => migrate().catch((e) => console.warn('[migrate]', e.message)), 60000); }
   } finally { c.release(); }
 }
 
