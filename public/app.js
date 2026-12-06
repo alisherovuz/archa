@@ -2110,6 +2110,9 @@
     // (so someone new is remembered as coming from the game), and is counted.
     var fromGame = param === 'qorbobo', startRaw = param;
     if (fromGame) { param = null; }
+    // an ad click ("adUZ", "adRU", "adEN", ...): 4-5 chars, never a real tree code (always 7), so it's safe to
+    // recognize here; startRaw still carries it to the server, which remembers it as the user's `source`
+    if (param && /^ad[A-Za-z0-9]{2,3}$/.test(param)) { param = null; }
     // the buttons under a tree posted in a channel: "<code>_k<n>" (play) and "ch_<n>" (make your own). The game is
     // counted for that channel, and the player shows in that post's top 10
     // a shared New Year letter box: "ny<id>" writes that person a letter, "nlbox" opens your own box (public/moments.js)
