@@ -82,10 +82,12 @@
     reveal: function (c) { return http('POST', '/api/trees/' + c + '/reveal'); },
     retry: function (c) { return http('POST', '/api/trees/' + c + '/retry'); },
     answer: function (c, i, o) { return http('POST', '/api/trees/' + c + '/answer', { i: i, o: o }); },
+    finish: function (c) { return http('POST', '/api/trees/' + c + '/finish', {}); },
     wish: function (c, text) { return http('POST', '/api/trees/' + c + '/wish', { text: text }); },
     del: function (c) { return http('DELETE', '/api/trees/' + c); },
     reply: function (c, playId, text) { return http('POST', '/api/trees/' + c + '/reply', { playId: playId, text: text }); },
     setAnswers: function (c, a) { return http('POST', '/api/trees/' + c + '/answers', { answers: a }); },
+    swapQs: function (c, a) { return http('POST', '/api/trees/' + c + '/questions', { answers: a }); },
     // a picture is hundreds of KB: on a bad connection one more try, not five (each try sent the whole picture again)
     image: function (data) { return http('POST', '/api/image', { data: data }, 1); },
     share: function (b) { return http('POST', '/api/share', b); },
@@ -182,6 +184,11 @@
     v.className = 'verdict ' + (ok ? 'ok' : 'no'); v.textContent = t(ok ? 'right' : 'wrong');
     void v.offsetWidth; v.classList.add('show');
   }
+  // A tree can have 10–30 questions; the tree itself always has 10 light rows. branchOf turns right answers into a row,
+  // the same way the server does (all right = the star, none = the box, 10 questions = unchanged).
+  function branchOf(s, n) { return !n || n === 10 ? s : s >= n ? 10 : s <= 0 ? 0 : Math.min(9, Math.max(1, Math.round(s * 10 / n))); }
+  function ofOf(d) { return (d && d.tree && d.tree.of) || 10; }
+  function ptsOf(r) { return r.pts != null ? r.pts : r.score; }
   function band(score) { return score >= 10 ? 'star' : score >= 7 ? 'upper' : score >= 4 ? 'mid' : score >= 1 ? 'low' : 'box'; }
 
   function fail(e) {
@@ -319,22 +326,49 @@
       if (!name) { $('#nm').focus(); return; }
       // a new web visitor: the tree's name is their name too, so there's no extra step
       if (me.user.anon) { var b = $('#next'); b.disabled = true; return webJoin(name).then(go).catch(function (e) { b.disabled = false; fail(e); }); }
-      // 10 questions from the sections (questions.js pick): 2 New Year + 8 everyday, never the same quiz twice
-      var pk = QUESTIONS.pick(10);
-      draft = { name: name, ids: pk.ids, left: pk.left, skipped: pk.skipped, answers: [] };
-      S.tap(); haptic(); createAsk(0);
+      S.tap(); haptic(); createCount({ name: name, mode: 'new' });
     };
     $('#next').onclick = go;
     $('#nm').onkeydown = function (e) { if (e.key === 'Enter') { go(); } };
   }
 
-  function createAsk(i) {
-    current = function () { createAsk(i); }; back(home);
+  /** How many questions: 10, 15, 20, or their own number (10–30). More questions, a fairer score, a longer quiz for friends.
+   *  o.mode: 'new' (a first tree), 'round' (round 2+ on the same tree: o.code, o.exclude), 'swap' (new questions, nobody played yet). */
+  var Q_MIN = 10, Q_MAX = 30;
+  function createCount(o) {
+    current = function () { createCount(o); };
+    back(o.mode === 'new' ? function () { createName(); } : function () { ownerView(o.code); });
     var p = frame('quiz');
-    for (var k = 0; k < i; k++) { tree.decorate(k, false); tree.light(k + 1, true); }
+    var title = o.mode === 'round' ? t('round.title', { r: o.round }) : o.mode === 'swap' ? t('swap.title') : t('count.title');
+    p.innerHTML = '<h2>' + title + '</h2><p class="sub">' + t(o.mode === 'round' ? 'round.sub' : o.mode === 'swap' ? 'swap.sub' : 'count.sub') + '</p>' +
+      '<div class="opts n3 count-opts">' + [10, 15, 20].map(function (n) {
+        return '<button class="opt" data-n="' + n + '"><span class="em">' + n + '</span><span class="tx">' + t('count.n' + n) + '</span></button>';
+      }).join('') + '</div>' +
+      '<div class="count-own"><input class="input" id="qn" type="number" inputmode="numeric" min="' + Q_MIN + '" max="' + Q_MAX + '" placeholder="' + esc(t('count.own', { a: Q_MIN, b: Q_MAX })) + '">' +
+      '<button class="btn" id="qgo" aria-label="' + esc(t('name.next')) + '">→</button></div>';
+    function go(n) {
+      n = Math.round(Number(n));
+      if (!(n >= Q_MIN && n <= Q_MAX)) { toast(t('count.range', { a: Q_MIN, b: Q_MAX })); $('#qn').focus(); return; }
+      var pk = QUESTIONS.pick(n, Math.random, o.exclude || []);
+      draft = { name: o.name, mode: o.mode, code: o.code, ids: pk.ids, left: pk.left, skipped: pk.skipped, answers: [] };
+      if (o.exclude) { o.exclude.forEach(function (id) { draft.skipped.push(id); }); } // swap never brings back a past round's question
+      api.event('q_count', o.mode + ':' + n);
+      S.tap(); haptic(); createAsk(0);
+    }
+    [].forEach.call(p.querySelectorAll('.count-opts .opt'), function (b) { b.onclick = function () { S.unlock(); go(b.getAttribute('data-n')); }; });
+    $('#qgo').onclick = function () { go($('#qn').value); };
+    $('#qn').onkeydown = function (e) { if (e.key === 'Enter') { go(this.value); } };
+  }
+
+  function createAsk(i) {
+    var N = draft.ids.length;
+    current = function () { createAsk(i); }; back(draft.mode === 'new' ? home : function () { var c = draft.code; draft = null; ownerView(c); });
+    var p = frame('quiz');
+    var lit = branchOf(i, N);
+    for (var k = 0; k < lit; k++) { tree.decorate(k, false); tree.light(k + 1, true); }
     var id = draft.ids[i], q = qText(id, draft.name);
     var sec = QUESTIONS.secOf(id);
-    p.innerHTML = '<div class="ribbon">' + t('create.badge', { i: i + 1 }) + '</div>' +
+    p.innerHTML = '<div class="ribbon">' + t('create.badge', { i: i + 1, n: N }) + '</div>' +
       (sec ? '<div class="sec-chip">' + t('sec.' + sec) + '</div>' : '') +
       '<div class="qtext">' + q.q + '</div>' + optsHtml(q.o) +
       '<p class="small">' + t('create.hint') + '</p>' +
@@ -342,10 +376,10 @@
     bindOpts(p, function (o, btn) {
       $('.opts', p).classList.add('locked'); btn.classList.add('is-picked');
       draft.answers[i] = { q: id, a: o };
-      S.bell(i + 1); haptic('medium');
-      tree.decorate(i, true);
-      setTimeout(function () { tree.lightSeq(i + 1); }, 420);
-      setTimeout(function () { if (i < 9) { createAsk(i + 1); } else { createFinish(); } }, 1250);
+      var row = branchOf(i + 1, N);
+      S.bell(Math.max(1, row)); haptic('medium');
+      if (row > lit) { tree.decorate(row - 1, true); setTimeout(function () { tree.lightSeq(row); }, 420); }
+      setTimeout(function () { if (i < N - 1) { createAsk(i + 1); } else { createFinish(); } }, row > lit ? 1250 : 700);
     });
     if ($('#swap')) {
       // the next one from the same section; a skipped question doesn't come back (questions.js swap)
@@ -372,14 +406,17 @@
     p.innerHTML = '<h2>' + t('create.done') + '</h2><p class="sub">' + t('create.done2') + '</p>';
     tree.lightAll(90);
     setTimeout(function () { tree.star(true); S.star(); haptic('ok'); tree.sparkle(180, 44); }, 1000);
-    var saved = api.create({ name: draft.name, lang: I18N.get(), answers: draft.answers });
+    var mode = draft.mode || 'new';
+    var saved = mode === 'swap' ? api.swapQs(draft.code, draft.answers).then(function () { return { code: draft.code }; })
+      : api.create({ name: draft.name, lang: I18N.get(), answers: draft.answers, round2: mode === 'round' || undefined });
     Promise.all([saved, wait(2600)]).then(function (r) {
-      me.tree = r[0].code; draft = null; rememberTree(me.tree);
+      if (mode === 'swap') { var sc = draft.code; draft = null; cardCache = {}; toast(t('swap.done')); return ownerView(sc, null, true); }
+      me.tree = r[0].code; draft = null; rememberTree(me.tree); cardCache = {};
       madeNow = true; if (WA) { WA.done('m'); }
       askNotify();
       ownerView(me.tree, null, true);
     }).catch(function (e) {
-      if (e.status === 409) { return api.me().then(function (m) { me = m; ownerView(me.tree); }); }
+      if (e.status === 409) { draft = null; if (mode === 'swap') { toast(t('swap.late')); } return api.me().then(function (m) { me = m; ownerView(me.tree); }); }
       if (e.status === 428) { createName.ok = false; return joinGate(createFinish); } // left the channel in the meantime
       fail(e);
       p.innerHTML += '<button class="btn" id="retry">↻</button>';
@@ -401,6 +438,7 @@
     return (preloaded ? Promise.resolve(preloaded) : api.tree(code)).then(function (d) {
       if (!me.user.langSet && !d.isOwner) { I18N.set(d.tree.lang); }
       if (d.isOwner) { return ownerView(code, d); }
+      if (d.tree.next && !d.you) { return openTree(d.tree.next); } // never played this round: the newest one
       if (d.you && d.you.finished) { return friendResult(d, false); }
       friendInvite(d);
     }).catch(fail);
@@ -443,7 +481,7 @@
     return '<div class="board">' + d.board.map(function (r) {
       var medal = r.rank === 1 ? '👑' : r.rank === 2 ? '🥈' : r.rank === 3 ? '🥉' : r.rank;
       return '<div class="prow' + (r.you ? ' you' : '') + '" data-id="' + r.id + '"><span class="rk">' + medal + '</span><span class="nm">' + esc(r.name) + (r.you ? ' (' + t('you') + ')' : '') + '</span>' +
-        (r.hasWish ? '<span class="wi">' + (r.reply ? '💬' : '💌') + '</span>' : '') + '<span class="sc">' + (r.re ? '<i class="re" title="' + esc(t('retry.mark')) + '">🔁</i>' : '') + r.score + '/10</span></div>';
+        (r.hasWish ? '<span class="wi">' + (r.reply ? '💬' : '💌') + '</span>' : '') + '<span class="sc">' + (r.re ? '<i class="re" title="' + esc(t('retry.mark')) + '">🔁</i>' : '') + ptsOf(r) + '/' + ofOf(d) + '</span></div>';
     }).join('') + '</div>';
   }
   function bindBoard(p, d) {
@@ -455,8 +493,8 @@
   function showGroup(list, n, d) {
     S.pop(); haptic();
     var m = document.createElement('div'); m.className = 'modal';
-    m.innerHTML = '<div class="sheet"><h2>' + t(n >= 10 ? 'group.star' : 'group.title', { n: n }) + '</h2><div class="board" style="max-height:50vh;overflow:auto">' +
-      list.map(function (r) { return '<div class="prow' + (r.you ? ' you' : '') + '" data-id="' + r.id + '"><span class="rk">' + r.rank + '</span><span class="nm">' + esc(r.name) + '</span>' + (r.hasWish ? '<span class="wi">💌</span>' : '') + '<span class="sc">' + (r.re ? '<i class="re">🔁</i>' : '') + r.score + '/10</span></div>'; }).join('') +
+    m.innerHTML = '<div class="sheet"><h2>' + t(n >= 10 ? 'group.star' : 'group.title', { n: n, of: ofOf(d) }) + '</h2><div class="board" style="max-height:50vh;overflow:auto">' +
+      list.map(function (r) { return '<div class="prow' + (r.you ? ' you' : '') + '" data-id="' + r.id + '"><span class="rk">' + r.rank + '</span><span class="nm">' + esc(r.name) + '</span>' + (r.hasWish ? '<span class="wi">💌</span>' : '') + '<span class="sc">' + (r.re ? '<i class="re">🔁</i>' : '') + ptsOf(r) + '/' + ofOf(d) + '</span></div>'; }).join('') +
       '</div><div style="height:14px"></div><button class="btn green" id="ok">OK</button></div>';
     m.onclick = function (e) {
       var row = e.target.closest && e.target.closest('.prow');
@@ -471,7 +509,7 @@
     var zoneEm = { star: '👑', upper: '🔴', mid: '🔵', low: '🟠', box: '📦' }[band(pl.score)];
     var m = document.createElement('div'); m.className = 'modal';
     m.innerHTML = '<div class="sheet"><div class="big-ball">' + zoneEm + '</div><h2>' + esc(pl.name) + '</h2>' +
-      '<p class="score-big">' + t(pl.score ? 'r.score' : 'r.scoreBox', { s: pl.score, r: pl.rank }) + '</p>' +
+      '<p class="score-big">' + t(pl.score ? 'r.score' : 'r.scoreBox', { s: ptsOf(pl), b: pl.score, of: ofOf(d), r: pl.rank }) + '</p>' +
       (pl.wish ? '<div class="wish">💌 ' + esc(pl.wish) + '</div>' : (d.isOwner && !pl.hasWish ? '<p class="small">' + t('noWish') + '</p>' : '')) +
       (pl.reply ? '<div class="wish reply">💬 ' + esc(pl.reply) + '</div>' : '') +
       (d.isOwner && pl.wish ? '<textarea class="input" id="rp" maxlength="300" placeholder="' + esc(t(pl.reply ? 'reply.again' : 'reply.ph', { n: pl.name.split(' ')[0] })) + '" style="height:76px"></textarea><div style="height:10px"></div><button class="btn" id="rps">' + t('reply.send') + '</button><div style="height:10px"></div>' : '') +
@@ -689,8 +727,8 @@
           '<button class="btn sendmain" id="share">' + sendLabel(d) + '</button>' +
           '<div class="quick">' + quick('insta', 'ig', '📸', t('q.story')) + quick('chpost', 'ch', '📢', t('q.chan')) + quick('mkcard', '', '🎁', t('q.card')) + quick('mail', 'nl', '💌', t('q.mail'), d.letters) + '</div>' +
           '<div class="cards" id="cards">' + Mo.wrapCard(d) + levelMini(d) + topMini() + (rgCanPick() ? rgMini() : '') + skinMini(d) + '</div><div class="dots" id="cdots"></div>' +
-          qbButton() +
-          '<div class="board-title">' + t('owner.board') + '</div>' + boardHtml(d) +
+          qbButton() + roundHtml(d) +
+          '<div class="board-title">' + t('owner.board') + roundChip(d) + '</div>' + boardHtml(d) +
           '<div class="links"><button id="story">' + t('owner.story') + '</button><button id="copy">' + t('owner.copy') + '</button><button id="onweb">' + t('owner.web') + '</button></div>' +
           '<div class="links"><button id="edit">' + t('owner.edit') + '</button><button id="down">' + t('owner.down') + '</button></div>';
         ownerV2Bind(p, d, code);
@@ -700,14 +738,15 @@
             '<div class="minor"><button id="story">' + t('owner.story') + '</button><span>·</span><button id="copy">' + t('owner.copy') + '</button><span>·</span><button id="onweb">' + t('owner.web') + '</button></div>'
           : instaBtn + '<div class="row2"><button class="btn half" id="share">📤 ' + t('web.sendShort') + '</button><button class="btn ghost-card half" id="copy">🔗 ' + t('web.copyShort') + '</button></div>') +
           rgCardHtml() +
-          levelCard(d) + (Pay && (tg || webAccount()) ? Pay.skinCard(d) : '') +
-          '<div class="board-title">' + t('owner.board') + '</div>' + boardHtml(d) +
+          roundHtml(d) + levelCard(d) + (Pay && (tg || webAccount()) ? Pay.skinCard(d) : '') +
+          '<div class="board-title">' + t('owner.board') + roundChip(d) + '</div>' + boardHtml(d) +
           tgConnectHtml('owner', d.board.length) +
           '<button class="btn ghost-card" id="mkcard">' + t('home.card') + '</button>' + qbButton() +
           '<button class="link" id="edit">' + t('owner.edit') + '</button>' +
           '<button class="link" id="down" style="margin-top:8px">' + t('owner.down') + '</button>';
       }
       bindBoard(p, d);
+      roundBind(d);
       $('#edit').onclick = function () { S.tap(); editAnswers(d); };
       $('#share').onclick = function () { S.tap(); haptic(); shareTree(d); };
       if ($('#story')) { $('#story').onclick = function () { S.tap(); haptic(); storyTree(d); }; }
@@ -747,7 +786,31 @@
     }, 2500);
   }
 
-  /** The owner fixes their answers: same 10 questions, friends are re-scored and keep their wishes. */
+  // ── rounds and swapping ────────────────────────────────────────────────────
+  // Nobody played yet: the owner can swap the questions (same link). Someone played: Round 2 is a new tree with new
+  // questions under the same owner; the old round keeps its board and its link leads new friends to the new round.
+  function roundNo(d) { return Number(d.tree.round) || 1; }
+  function roundChip(d) { return roundNo(d) > 1 || d.tree.next ? ' <span class="rchip">' + t('round.chip', { r: roundNo(d) }) + '</span>' : ''; }
+  function roundHtml(d) {
+    var r = roundNo(d), h = '';
+    if (d.tree.next) {
+      return '<div class="round-box old"><p>' + t('round.old', { r: r, n: r + 1 }) + '</p><button class="btn green" id="rnext">' + t('round.toNew', { n: r + 1 }) + '</button></div>';
+    }
+    if (d.tree.canSwap) { h += '<button class="btn ghost-card" id="rswap">' + t('swap.btn') + '</button>'; }
+    else if (d.board.length) { h += '<button class="btn ghost-card glow" id="rnew">' + t('round.btn', { r: r + 1 }) + '</button>'; }
+    if (d.tree.prev) { h += '<button class="link" id="rprev">' + t('round.prev', { r: r - 1 }) + '</button>'; }
+    return h ? '<div class="round-box">' + h + '</div>' : '';
+  }
+  function roundBind(d) {
+    var r = roundNo(d), seen = (d.tree.used || []).concat(d.tree.questions || []);
+    var o = { name: d.tree.ownerName, code: d.tree.code, exclude: seen };
+    if ($('#rnext')) { $('#rnext').onclick = function () { S.tap(); haptic(); ownerView(d.tree.next); }; }
+    if ($('#rprev')) { $('#rprev').onclick = function () { S.tap(); ownerView(d.tree.prev); }; }
+    if ($('#rswap')) { $('#rswap').onclick = function () { S.tap(); haptic(); api.event('swap_open'); o.mode = 'swap'; createCount(o); }; }
+    if ($('#rnew')) { $('#rnew').onclick = function () { S.tap(); haptic(); api.event('round_open', String(r + 1)); o.mode = 'round'; o.round = r + 1; createCount(o); }; }
+  }
+
+  /** The owner fixes their answers: same questions, friends are re-scored and keep their wishes. */
   function editAnswers(d) {
     current = function () { editAnswers(d); }; back(function () { ownerView(d.tree.code); });
     var picked = d.tree.mine.slice();
@@ -1047,10 +1110,10 @@
           x.restore();
         }
         if (L.pill && !friend) { pill(Wc / 2, L.pill, 360, 66, 'rgba(255,201,60,.12)', '#ffc93c'); x.fillStyle = '#ffc93c'; x.font = '800 34px ' + F; x.fillText(t('story.badge'), Wc / 2, L.pill + 12); }
-        if (friend) { x.fillStyle = '#ffc93c'; x.font = '900 120px ' + F; x.fillText(d.you.score + '/10', Wc / 2, L.pill + 30); }
+        if (friend) { x.fillStyle = '#ffc93c'; x.font = '900 120px ' + F; x.fillText(ptsOf(d.you) + '/' + ofOf(d), Wc / 2, L.pill + 30); }
         x.fillStyle = '#fff'; x.font = '900 ' + (story ? 92 : 80) + 'px ' + F;
         x.shadowColor = 'rgba(0,0,0,.35)'; x.shadowOffsetY = 5; x.shadowBlur = 0;
-        x.fillText(friend ? t('fstory.title', { n: d.tree.ownerName, s: d.you.score }) : t('owner.title', { n: d.tree.ownerName }), Wc / 2, L.title, Wc - 90);
+        x.fillText(friend ? t('fstory.title', { n: d.tree.ownerName, s: ptsOf(d.you), of: ofOf(d) }) : t('owner.title', { n: d.tree.ownerName }), Wc / 2, L.title, Wc - 90);
         x.shadowColor = 'transparent';
         x.fillStyle = '#ffc93c'; x.font = '800 ' + (story ? 48 : 42) + 'px ' + F;
         x.fillText(friend ? t('fstory.sub') : t('storyText'), Wc / 2, L.sub, Wc - 90);
@@ -1425,6 +1488,10 @@
   // a website visitor with an account (also one who just typed their name): Monetag zones, when ads are on
   function waInit(m) { if (WA && m) { WA.init(m.wads, function (type) { api.event(type); }); } }
 
+  /** A first-time web visitor on an old round's link sees the newest round (each round points at the next one). */
+  function peekNewest(code, hops) {
+    return api.peek(code).then(function (d) { return d.tree.next && hops > 0 ? peekNewest(d.tree.next, hops - 1) : d; });
+  }
   function friendInvite(d) {
     viewCode = d.tree.code;
     current = function () { friendInvite(d); }; back(null);
@@ -1432,7 +1499,7 @@
     fullTree(d, { stagger: 80 });
     var top = d.board[0];
     p.innerHTML = '<h2>' + t('friend.invite', { n: esc(d.tree.ownerName) }) + '</h2>' +
-      '<p class="sub">' + t('friend.sub', { n: esc(d.tree.ownerName) }) + '</p>' +
+      '<p class="sub">' + t('friend.sub', { n: esc(d.tree.ownerName), q: ofOf(d) }) + '</p>' +
       '<p class="top-holder">' + (top ? t('friend.top', { p: esc(top.name) }) : t('friend.nobody')) + '</p>' +
       (me.user.anon ? '<input class="input" id="fn" maxlength="24" autocomplete="given-name" enterkeyhint="go" placeholder="' + esc(t('web.name')) + '"><div style="height:12px"></div>' : '') +
       '<button class="btn" id="go">' + t('friend.start') + '</button><p class="small">' + t(me && me.joinGate ? 'trust.gate' : 'trust') + '</p>';
@@ -1461,28 +1528,33 @@
     var p = frame('quiz'), marks = [], climb = score || 0;
     tree.level(levelOf(d.board.length)); tree.skin(d.tree.skin || 0);
     tree.placeFriends(d.board, { dim: true });
-    for (var k = 1; k <= climb; k++) { tree.light(k, true); }
-    var ball = tree.climber(me.user.name, climb);
+    var N = qs.length, row = branchOf(climb, N);
+    for (var k = 1; k <= row; k++) { tree.light(k, true); }
+    var ball = tree.climber(me.user.name, row);
     function ask(i) {
       current = function () { ask(i); };
       var q = qText(qs[i], d.tree.ownerName);
       p.classList.remove('fade-in'); void p.offsetWidth; p.classList.add('fade-in');
-      p.innerHTML = '<div class="ribbon">' + t('q.badge', { i: i + 1 }) + '</div>' +
+      p.innerHTML = '<div class="ribbon">' + t('q.badge', { i: i + 1, n: N }) + '</div>' +
         '<div class="progress">' + qs.map(function (_, k) { return '<span class="' + (k < i ? (marks[k] || 'cur') : k === i ? 'cur' : '') + '"></span>'; }).join('') + '</div>' +
-        '<div class="qtext">' + q.q + '</div>' + optsHtml(q.o, true);
+        '<div class="qtext">' + q.q + '</div>' + optsHtml(q.o, true) +
+        // a long quiz (more than 10 questions): after 10 answers they may stop; the rest count as wrong, for good
+        (N > 10 && i >= 10 ? '<button class="link" id="fin">' + t('fin.btn') + '</button>' : '');
+      if ($('#fin', p)) { $('#fin', p).onclick = function () { S.tap(); finishSheet(N - i); }; }
       bindOpts(p, function (o, btn) {
         var box = $('.opts', p); box.classList.add('locked'); btn.classList.add('is-picked'); S.tap(); haptic();
         Promise.all([api.answer(d.tree.code, i, o), wait(480)]).then(function (r) {
           var res = r[0]; btn.classList.remove('is-picked');
           if (res.correct) {
             climb++; marks[i] = 'ok';
-            btn.classList.add('is-right'); verdict(true); S.right(climb); haptic('ok');
-            tree.lightSeq(climb); ball.up(climb); tree.punch();
+            var to = branchOf(climb, N);
+            btn.classList.add('is-right'); verdict(true); S.right(Math.max(1, to)); haptic('ok');
+            if (to > row) { tree.lightSeq(to); ball.up(to); row = to; } tree.punch();
           } else {
             marks[i] = 'no';
             btn.classList.add('is-wrong'); verdict(false); S.wrong(); haptic('error');
             [].forEach.call(box.querySelectorAll('.opt'), function (b) { if (b !== btn) { b.classList.add('is-dim'); } });
-            tree.fizzle(climb + 1); ball.sway();
+            tree.fizzle(Math.min(10, row + 1)); ball.sway();
           }
           var dots = p.querySelectorAll('.progress span'); if (dots[i]) { dots[i].className = marks[i]; }
           return wait(1400).then(function () {
@@ -1491,6 +1563,19 @@
           });
         }).catch(function (e) { if (e.status === 409) { return openTree(d.tree.code); } fail(e); box.classList.remove('locked'); btn.classList.remove('is-picked'); });
       });
+    }
+    function finishSheet(left) {
+      var m = document.createElement('div'); m.className = 'modal';
+      m.innerHTML = '<div class="sheet"><div class="big-ball">🏁</div><h2>' + t('fin.title') + '</h2><p class="sub">' + t('fin.sub', { k: left }) + '</p>' +
+        '<button class="btn" id="finno">' + t('fin.no') + '</button><button class="link" id="finyes">' + t('fin.yes') + '</button></div>';
+      document.body.appendChild(m);
+      m.onclick = function (e) { if (e.target === m) { m.remove(); } };
+      $('#finno', m).onclick = function () { S.tap(); m.remove(); };
+      $('#finyes', m).onclick = function () {
+        var b = this; b.disabled = true; haptic('medium');
+        api.finish(d.tree.code).then(function () { return api.tree(d.tree.code); }).then(function (d2) { m.remove(); friendResult(d2, 'climbed'); })
+          .catch(function (e) { m.remove(); if (e.status === 409) { return openTree(d.tree.code); } fail(e); });
+      };
     }
     ask(progress);
   }
@@ -1520,9 +1605,10 @@
     }
     var z = band(you.score);
     p.innerHTML = '<h2>' + t('r.' + z) + '</h2><p class="sub">' + t('r.' + z + 'Sub', { n: n }) + '</p>' +
-      '<p class="score-big">' + t(you.score ? 'r.score' : 'r.scoreBox', { s: you.score, r: you.rank }) + '</p>' +
+      '<p class="score-big">' + t(you.score ? 'r.score' : 'r.scoreBox', { s: ptsOf(you), b: you.score, of: ofOf(d), r: you.rank }) + '</p>' +
       (you.rescored ? '<p class="small" style="margin:-8px 0 14px">' + t('rescored', { n: n }) + '</p>' : '') +
       avgLine(d) +
+      (d.tree.next ? '<div class="cta-box cta-now"><p>' + t('round.friend', { n: n }) + '</p><button class="btn" id="rplay">' + t('round.play') + '</button></div>' : '') +
       // someone without a tree: their own tree is the one thing we want next, right under the score
       // (41% of the friends who played never made one while this sat below a story box, a wish box and the regions)
       (me.tree ? '' : ownCta()) +
@@ -1537,6 +1623,7 @@
       return '<div class="cta-box' + (me.tree ? '' : ' cta-now') + '"><p>' + (me.tree ? t('cta.own') : you.score >= 8 ? t('cta.hi', { n: esc(d.tree.ownerName) }) : you.score <= 3 ? t('cta.lo', { n: esc(d.tree.ownerName) }) : t('cta.own')) + '</p><button class="btn" id="own">' + (me.tree ? t('cta.mine') : t('cta.now')) + '</button></div>';
     }
     bindBoard(p, d);
+    if ($('#rplay')) { $('#rplay').onclick = function () { S.tap(); haptic(); openTree(d.tree.next); }; }
     $('#own').onclick = function () { S.tap(); haptic(); if (me.tree) { ownerView(me.tree); } else { createName(); } };
     $('#chal').onclick = function () { S.tap(); haptic(); shareChallenge(d); };
     $('#fig').onclick = function () { S.tap(); haptic(); instaShare(d, this, true); };
@@ -1582,8 +1669,8 @@
   /** "Average on this tree: 3.8" — a 3/10 feels fair once you see everyone else got about the same. */
   function avgLine(d) {
     var b = d.board || []; if (b.length < 3) { return ''; }
-    var a = b.reduce(function (s, r) { return s + r.score; }, 0) / b.length;
-    return '<p class="small" style="margin:-8px 0 14px">' + t('r.avg', { a: (Math.round(a * 10) / 10).toString(), c: b.length }) + '</p>';
+    var a = b.reduce(function (s, r) { return s + ptsOf(r); }, 0) / b.length;
+    return '<p class="small" style="margin:-8px 0 14px">' + t('r.avg', { a: (Math.round(a * 10) / 10).toString(), c: b.length, of: ofOf(d) }) + '</p>';
   }
 
   /** The second try is not free: 3 friends through your invite link (dots fill as they come), or Pro. */
@@ -1634,14 +1721,14 @@
   /** A finished friend passes the owner's tree on: "I got 6/10, think you know them better?" */
   function shareChallenge(d) {
     var link = d.link;
-    if (!tg) { return webShare(t('challenge.text', { n: d.tree.ownerName, s: d.you.score }), link); }
+    if (!tg) { return webShare(t('challenge.text', { n: d.tree.ownerName, s: ptsOf(d.you), of: ofOf(d) }), link); }
     var btn = $('#chal'); if (btn) { btn.disabled = true; }
     cardFor(d, false).catch(function () { return null; }).then(function (img) {
       return api.share({ code: d.tree.code, imageId: img && img.id, lang: I18N.get(), kind: 'challenge' });
     }).then(function (s) {
       if (tg.shareMessage) { tg.shareMessage(s.id); } else { tg.openTelegramLink('https://t.me/share/url?url=' + encodeURIComponent(s.link) + '&text=' + encodeURIComponent(s.text)); }
     }).catch(function () {
-      tg.openTelegramLink('https://t.me/share/url?url=' + encodeURIComponent(link) + '&text=' + encodeURIComponent(t('challenge.text', { n: d.tree.ownerName, s: d.you.score })));
+      tg.openTelegramLink('https://t.me/share/url?url=' + encodeURIComponent(link) + '&text=' + encodeURIComponent(t('challenge.text', { n: d.tree.ownerName, s: ptsOf(d.you), of: ofOf(d) })));
     }).then(function () { if (btn) { btn.disabled = false; } });
   }
 
@@ -2117,7 +2204,7 @@
       if (param === 'tabrik') { home(); return cardMaker(); }
       if (param && /^[A-Za-z0-9]{4,12}$/.test(param)) {
         app.innerHTML = '<div class="loading">' + t('loading') + '</div>';
-        return api.peek(param).then(function (d) { I18N.set(d.tree.lang); me.user.lang = d.tree.lang; friendInvite(d); }).catch(function (e) { if (e && e.status === 404) { return notFound(); } home(); });
+        return peekNewest(param, 5).then(function (d) { I18N.set(d.tree.lang); me.user.lang = d.tree.lang; friendInvite(d); }).catch(function (e) { if (e && e.status === 404) { return notFound(); } home(); });
       }
       home();
     }

@@ -594,12 +594,16 @@
     optionCount: function (id) { var q = api.byId(id); return q ? q.uz[1].length : 0; },
     sections: ORDER,
     secOf: function (id) { return SEC_OF[id] || null; },
-    /** A new tree's 10 questions: { ids, left: {section: [unused ids]}, skipped: [] } (see swap). */
-    pick: function (n, rnd) {
+    /** A new tree's n questions (10 by default): { ids, left: {section: [unused ids]}, skipped: [] } (see swap).
+     *  exclude: ids to leave out (questions of earlier rounds); if too few are left they come back, oldest last. */
+    pick: function (n, rnd, exclude) {
       n = n || 10; rnd = rnd || Math.random;
-      var left = {}; ORDER.forEach(function (k) { left[k] = mix(SEC[k].filter(function (id) { return !RETIRED[id]; }), rnd); });
-      var ids = left[SEASON].splice(0, SEASON_N), rest = mix(ORDER.filter(function (k) { return k !== SEASON; }), rnd), i = 0;
-      while (ids.length < n) { var k = rest[i % rest.length]; if (left[k].length) { ids.push(left[k].shift()); } i++; if (i > 200) { break; } }
+      var no = {}; (exclude || []).forEach(function (id) { no[id] = 1; });
+      var fresh = 0; ORDER.forEach(function (k) { SEC[k].forEach(function (id) { if (!RETIRED[id] && !no[id]) { fresh++; } }); });
+      if (fresh < n) { no = {}; } // a 6th round: everything is fair again
+      var left = {}; ORDER.forEach(function (k) { left[k] = mix(SEC[k].filter(function (id) { return !RETIRED[id] && !no[id]; }), rnd); });
+      var ids = left[SEASON].splice(0, Math.max(1, Math.round(n * SEASON_N / 10))), rest = mix(ORDER.filter(function (k) { return k !== SEASON; }), rnd), i = 0;
+      while (ids.length < n) { var k = rest[i % rest.length]; if (left[k].length) { ids.push(left[k].shift()); } i++; if (i > 400) { break; } }
       return { ids: mix(ids, rnd), left: left, skipped: [] };
     },
     /** "Another question" for slot i: the next unused one from the same section; a skipped question never comes back
