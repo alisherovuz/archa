@@ -2111,8 +2111,10 @@
   // Over the last 10,000 players a small countdown sits at the top of the app. At the moment everyone in the app sees the
   // show, and everyone who was a player before the moment sees it once on their next visit (for two days).
   // The count comes with /api/me; near the end the app asks the public numbers again every few seconds.
-  // ?m2=demo (countdown, then the moment), ?m2=done (a later visit), ?m2=who (the 2,000,000th): nothing counted or saved.
+  // ?m2=demo (countdown, then the moment), ?m2=done (a later visit), ?m2=who (the milestone-th): nothing counted or saved.
   var m2 = { s: null, t0: 0, chip: null, shown: Infinity, text: '', tick: null, polls: 0, playing: false, demo: null };
+  // "already seen" is kept per milestone: with one key for all, everyone who saw the two million would skip the three
+  function m2Key() { return 'archa_m2_' + ((m2.s && m2.s.n) || 3000000); }
   function m2Num(n) { return String(Math.max(0, Math.round(n))).replace(/\B(?=(\d{3})+(?!\d))/g, ' '); }
   function m2Left() { var s = m2.s; return s.n - (s.u + (s.r || 0) * Math.min(45, (Date.now() - m2.t0) / 1000)); }
   function m2Start(s) {
@@ -2120,13 +2122,13 @@
     if (!m2.s && (demo === 'demo' || demo === 'done' || demo === 'who')) {
       m2.demo = demo;
       if (demo === 'demo') {
-        s = { n: 2000000, near: 10000, u: 1999957, r: 3.1 };
+        s = { n: 3000000, near: 10000, u: 2999957, r: 3.1 };
         setTimeout(function () { if (m2.s && !m2.s.at) { m2.s.at = Date.now(); m2Reached(); } }, 14000);
-      } else { s = { n: 2000000, near: 10000, at: Date.now() - 3600000, in: true, who: demo === 'who' || undefined }; }
+      } else { s = { n: 3000000, near: 10000, at: Date.now() - 3600000, in: true, who: demo === 'who' || undefined }; }
     }
     if (!s || m2.s) { return; }
     m2.s = s; m2.t0 = Date.now();
-    if (s.at) { if (s.in && (m2.demo || !stored('archa_m2'))) { setTimeout(function () { m2Show({ who: s.who }); }, 1300); } return; }
+    if (s.at) { if (s.in && (m2.demo || !stored(m2Key()))) { setTimeout(function () { m2Show({ who: s.who }); }, 1300); } return; }
     m2.tick = setInterval(m2Tick, 500); m2Tick(); m2Next();
   }
   function m2Tick() {
@@ -2155,16 +2157,36 @@
   function m2Reached() {
     var s = m2.s, from = s.n - (isFinite(m2.shown) ? m2.shown : 0);
     clearInterval(m2.tick); if (m2.chip) { m2.chip.remove(); m2.chip = null; }
-    if (!m2.demo && stored('archa_m2')) { return; }
+    if (!m2.demo && stored(m2Key())) { return; }
     var go = function (who) { m2Show({ live: true, from: from < s.n ? from : 0, who: who }); };
     // someone who joined in the last minutes may be the 2,000,000th: one more question to the server settles it
     if (s.new && !m2.demo) { return api.me().then(function (m) { go(!!(m && m.m2 && m.m2.who)); }, function () { go(false); }); }
     go(false);
   }
+  // the three million (Dec 2026): first the big film (public/m3.js, fetched only now, so nobody downloads it before), then
+  // the gold tree with its buttons. A phone that can't do 3D, or a script that doesn't arrive, goes straight to the gold tree.
+  function m3Load(cb) {
+    if (window.ArchaM3) { return cb(true); }
+    var s = document.createElement('script'), fin = function (v) { if (cb) { var c = cb; cb = null; c(v); } };
+    s.async = true; s.src = '/m3.js'; s.onload = function () { fin(true); }; s.onerror = function () { fin(false); };
+    setTimeout(function () { fin(!!window.ArchaM3); }, 6000);
+    document.head.appendChild(s);
+  }
   function m2Show(o) {
+    if (m2.playing || m2.film) { return; } m2.film = true;
+    var gold = function () { if (m2.film) { m2.film = false; m2Gold(o); } };
+    m3Load(function (ok) {
+      if (!ok || !window.ArchaM3 || !ArchaM3.ok()) { return gold(); }
+      ArchaM3.unlock();
+      var el = ArchaM3.play({ n: (m2.s && m2.s.n) || 3000000, fmt: m2Num, label: t('m2.lbl'), done: String(t(o.who ? 'm2.l1who' : 'm2.l1')).replace(/<br>/g, ' '),
+        again: t('m2.again'), play: t('m2.close'), onClose: gold });
+      if (!el) { gold(); }
+    });
+  }
+  function m2Gold(o) {
     if (m2.playing) { return; } m2.playing = true;
-    var demo = !!m2.demo, N = (m2.s && m2.s.n) || 2000000;
-    if (!demo) { store('archa_m2', '1'); api.event(o.live ? 'm2_live' : 'm2_show'); }
+    var demo = !!m2.demo, N = (m2.s && m2.s.n) || 3000000;
+    if (!demo) { store(m2Key(), '1'); api.event(o.live ? 'm2_live' : 'm2_show'); }
     var from = Math.min(N - 1, Math.max(N - 9999, o.from || N - 13 - Math.floor(Math.random() * 60)));
     var a = String(from), b = String(N), odo = '', turns = [1, 1, 1, 2, 2, 3, 3], steps = [];
     while (a.length < b.length) { a = '0' + a; }

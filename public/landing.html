@@ -226,19 +226,19 @@
         lead: "O'zing haqingda 10 ta savolga javob ber, archangni do'stlaringga yubor. Kim seni yaxshiroq bilsa, o'sha tepada turadi.",
         play: "Brauzerda o'ynash", tg: "Telegramda o'ynash",
         'st.unit': 'kishi', 'st.insta': 'Instagramdan', 'st.users': "o'ynadi", by: 'Yaratuvchi',
-        m: { wait: ['{N} ga yana', 'kishi qoldi'], fill: ['yana', 'kishi!'], done: "{N} kishi o'ynadi! Rahmat!", again: 'Yana bir bor', show: "▶ Shouni ko'rish" },
+        m: { wait: ['{N} ga yana', 'kishi qoldi'], fill: ['yana', 'kishi!'], done: "{N} kishi o'ynadi! Rahmat!", lbl: "har bir o'yinchoq — bitta o'yinchi", again: 'Yana bir bor', show: "▶ Shouni ko'rish" },
         since: function (d, h, m) { return '<b>' + (d ? d + ' kun ' : '') + h + ' soat ' + m + ' daqiqada</b> o\'ynadi'; } },
       ru: { title: 'Кто на верхушке<br><em>твоей ёлки?</em>',
         lead: 'Ответь на 10 вопросов о себе и отправь ёлку друзьям. Кто знает тебя лучше всех, тот и наверху.',
         play: 'Играть в браузере', tg: 'Играть в Telegram',
         'st.unit': 'человек', 'st.insta': 'из Instagram', 'st.users': 'уже сыграли', by: 'Автор',
-        m: { wait: ['До {N} осталось', ''], fill: ['осталось всего', ''], done: 'Нас уже {N}! Спасибо!', again: 'Ещё раз', show: '▶ Посмотреть шоу' },
+        m: { wait: ['До {N} осталось', ''], fill: ['осталось всего', ''], done: 'Нас уже {N}! Спасибо!', lbl: 'каждый шарик — один игрок', again: 'Ещё раз', show: '▶ Посмотреть шоу' },
         since: function (d, h, m) { return 'сыграли за <b>' + (d ? d + ' дн. ' : '') + h + ' ч ' + m + ' мин</b>'; } },
       en: { title: "Who's at the top of<br><em>your New Year tree?</em>",
         lead: 'Answer 10 questions about yourself and send your tree to friends. Whoever knows you best ends up on top.',
         play: 'Play in browser', tg: 'Play in Telegram',
         'st.unit': 'people', 'st.insta': 'from Instagram', 'st.users': 'played already', by: 'Made by',
-        m: { wait: ['', 'more to reach {N}'], fill: ['only', 'to go!'], done: '{N} players! Thank you!', again: 'Again', show: '▶ Watch the show' },
+        m: { wait: ['', 'more to reach {N}'], fill: ['only', 'to go!'], done: '{N} players! Thank you!', lbl: 'every bauble is a player', again: 'Again', show: '▶ Watch the show' },
         since: function (d, h, m) { var p = function (n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); };
           return 'played in <b>' + (d ? p(d, 'day') + ' ' : '') + p(h, 'hour') + ' ' + p(m, 'minute') + '</b>'; } }
     };
@@ -263,9 +263,9 @@
     //   filling (the last 1,000): ornaments fall on, bottom to top
     //   one million: the star lights up. The server says when (mAt); the page never decides that from its own ticking.
     // ?million=demo plays the whole thing in half a minute; =wait, =done and =party show single states. For trying it out.
-    // the number it counts to comes from the server (one million the first time, two million now)
+    // the number it counts to comes from the server (one million the first time, then two million, three million now)
     var root = document.documentElement, mDemo = qs.get('million'), stageEl = document.getElementById('stage');
-    var MN = Number(root.getAttribute('data-mn')) || 2000000, MSEEN = 'archa_ml' + MN;
+    var MN = Number(root.getAttribute('data-mn')) || 3000000, MSEEN = 'archa_ml' + MN;
     var M = { on: (root.getAttribute('data-m') === 'on' || !!mDemo) && !matchMedia('(prefers-reduced-motion: reduce)').matches, api: null, popped: false, started: false, first: false, demoLeft: null,
       reached: mDemo === 'demo' || mDemo === 'wait' ? false : (Number(root.getAttribute('data-mat')) > 0 || mDemo === 'party' || mDemo === 'done') };
     var mEl = { box: document.getElementById('m3d'), count: document.getElementById('mcount'), pre: document.getElementById('mpre'), num: document.getElementById('mnum'), post: document.getElementById('mpost'), canvas: document.getElementById('mcanvas') };
@@ -278,23 +278,24 @@
     function mRender() {
       if (!M.on || !T[lang]) { return; }
       var d = T[lang].m, left = mLeft(), big = function (x) { return x.replace('{N}', mFmt(MN)); };
-      if (M.reached) { mEl.count.className = M.popped ? 'mcount gold' : 'mcount'; mEl.pre.textContent = ''; mEl.num.textContent = mFmt(MN); mEl.post.textContent = M.popped ? big(d.done) : ''; mShow.textContent = d.show; mShow.hidden = !(M.popped && window.ArchaBig && ArchaBig.ok()); return; }
+      if (M.reached) { mEl.count.className = M.popped ? 'mcount gold' : 'mcount'; mEl.pre.textContent = ''; mEl.num.textContent = mFmt(MN); mEl.post.textContent = M.popped ? big(d.done) : ''; mShow.textContent = d.show; mShow.hidden = !(M.popped && window.ArchaM3 && ArchaM3.ok()); return; }
       if (left == null) { return; }
       var w = left <= 1000 ? d.fill : d.wait;
       mEl.count.className = 'mcount'; mEl.pre.textContent = big(w[0]); mEl.num.textContent = mFmt(left); mEl.post.textContent = big(w[1]);
     }
-    // the big show (big.js): the whole screen, a hundred thousand lights building one tree. Played once at the moment,
+    // the big show (m3.js for the three million: every bauble is a player, the camera pulls back from one bauble to a galaxy
+    // that falls into the number; big.js was the two million's). Played once at the moment,
     // and again from the button under the number. A device that can't do it just keeps the tree above.
     var mShow = document.getElementById('mshow');
     function bigPlay() {
-      if (!window.ArchaBig) { M.bigWant = true; return; }
+      if (!window.ArchaM3) { M.bigWant = true; return; }
       M.bigWant = false;
-      if (!ArchaBig.ok() || !T[lang]) { return; }
+      if (!ArchaM3.ok() || !T[lang]) { return; }
       var d = T[lang].m;
-      ArchaBig.play({ n: MN, fmt: mFmt, done: d.done.replace('{N}', mFmt(MN)), again: d.again, play: T[lang].tg, playHref: '/go' });
+      ArchaM3.play({ n: MN, fmt: mFmt, done: d.done.replace('{N}', mFmt(MN)), label: d.lbl, again: d.again, play: T[lang].tg, playHref: '/go' });
     }
-    mShow.onclick = function () { if (window.ArchaBig) { ArchaBig.unlock(); } bigPlay(); };
-    document.addEventListener('pointerdown', function () { if (window.ArchaBig) { ArchaBig.unlock(); } }, { passive: true }); // sound needs one touch first
+    mShow.onclick = function () { if (window.ArchaM3) { ArchaM3.unlock(); } bigPlay(); };
+    document.addEventListener('pointerdown', function () { if (window.ArchaM3) { ArchaM3.unlock(); } }, { passive: true }); // sound needs one touch first
     function mUpdate() {
       if (!M.on) { return; }
       if (M.api && M.reached && !M.started) {

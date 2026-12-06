@@ -506,19 +506,23 @@ const PUB_EVERY = 60 * 1000; // four counts over whole tables: once a minute is 
 let landingLive = null;
 const LANDING_SRC = fs.readFileSync(path.join(PUBLIC, 'landing.html'), 'utf8');
 // ── the 3D tree on the landing page: it fills with ornaments over the last 1,000 players and lights its star at the
-// number. It ran for the first million; now it runs for the two million, on the same moment as the app's show (M2 below).
-// By itself it comes on over the last 10,000 players and goes away two days after the moment. An admin can show it
-// earlier with /million on, or hide it with /million off.
+// number. It ran for the first million, then the two million; now the three million, on the same moment as the app's
+// show (M2 below). By itself it comes on over the last 10,000 players and goes away two days after the moment. An
+// admin can show it earlier with /million on, or hide it with /million off.
 const MILLION = { mode: 'auto' }; // 'auto' | 'on' | 'off', kept in settings
 // the 3D tree is a 530 KB script every new visitor downloads: after the moment it stays 12 hours, not two days
-const MILLION_N = 2000000, MILLION_STAYS = 12 * 3600 * 1000;
+const MILLION_N = 3000000, MILLION_STAYS = 12 * 3600 * 1000;
 const millionAt = () => M2._state.at || 0;
 const millionOn = () => MILLION.mode !== 'off' && (millionAt() ? Date.now() - millionAt() < MILLION_STAYS : MILLION.mode === 'on' || M2.near());
 const MJS = assets.entry(fs.readFileSync(path.join(PUBLIC, 'million.js')), 'text/javascript; charset=utf-8', 'public, max-age=31536000, immutable');
 const MJS_PATH = '/m/' + MJS.etag.replace(/"/g, '') + '.js';
-// the big show for the two-million moment (public/big.js), served the same way
-const BJS = assets.entry(fs.readFileSync(path.join(PUBLIC, 'big.js')), 'text/javascript; charset=utf-8', 'public, max-age=31536000, immutable');
+// the big show for the milestone moment, served the same way. Each milestone gets its own: public/big.js was the
+// two million (lights building a tree), public/m3.js is the three million (every bauble is a player).
+const BJS_SRC = fs.readFileSync(path.join(PUBLIC, 'm3.js'));
+const BJS = assets.entry(BJS_SRC, 'text/javascript; charset=utf-8', 'public, max-age=31536000, immutable');
 const BJS_PATH = '/m/' + BJS.etag.replace(/"/g, '') + '.js';
+// the Mini App asks for it by a fixed name, only at the moment (it isn't in the app's bundle: nobody downloads it before)
+const BJS_APP = assets.entry(BJS_SRC, 'text/javascript; charset=utf-8', 'public, max-age=600');
 function buildLanding(st) {
   const f = (n) => (n ? Number(n).toLocaleString('en-US') : '—');
   const html = LANDING_SRC.replace('<head>', '<head>' + WebAds.meta()).replace('__USERS__', f(st.users)).replace('__INSTA__', f(st.insta))
@@ -907,7 +911,7 @@ async function treeView(me, code) {
     tree: { code: t.code, short: t.short_code, ownerName: t.owner_name, lang: t.lang, questions: t.questions.map((x) => x.q), mine: isOwner ? t.questions.map((x) => x.a) : undefined,
       of: N, round: Number(t.round) || 1, next: t.next_code || undefined, prev: prev ? prev.code : undefined, canSwap: fresh || undefined,
       used: isOwner && prev ? prev.used : undefined, // questions already asked in earlier rounds: round 2 picks others
-      crown: M2.isWho(t.owner_id) || undefined, // the 2,000,000th player's tree
+      crown: M2.isWho(t.owner_id) || undefined, // the milestone player's tree (MILLION_N)
       skin: Pay.skinOf(t.owner_id) || undefined }, // the style the owner picked (src/pay.js)
     isOwner, letters,
     link: me.web ? `${SHARE_URL}/t/${t.code}` : deepLink(t.code),
@@ -2368,11 +2372,12 @@ async function onUpdate(u) {
   if (isAdmin && msg.chat.type === 'private' && /^\/m2\b/.test(msg.text)) {
     const arg = (/^\/m2(?:@\w+)?\s+(on|off)\b/i.exec(msg.text) || [])[1];
     if (arg) { await M2.setOff(arg.toLowerCase() === 'off'); }
-    await tg.call('sendMessage', { chat_id: msg.chat.id, text: `🎄 Two million\n\n${M2.status()}\n\n/m2 off · end the show for everyone now · /m2 on\nSee it yourself (nothing is counted or saved):`,
+    const m2big = MILLION_N.toLocaleString('en-US');
+    await tg.call('sendMessage', { chat_id: msg.chat.id, text: `🎄 ${m2big}\n\n${M2.status()}\n\n/m2 off · end the show for everyone now · /m2 on\nSee it yourself (nothing is counted or saved):`,
       reply_markup: { inline_keyboard: [
         [{ text: '▶️ The countdown, then the moment', web_app: { url: `${APP_URL}/?m2=demo` } }],
         [{ text: '🎉 What people see when they open later', web_app: { url: `${APP_URL}/?m2=done` } }],
-        [{ text: '👑 What the 2,000,000th player sees', web_app: { url: `${APP_URL}/?m2=who` } }]] } });
+        [{ text: `👑 What the ${m2big}th player sees`, web_app: { url: `${APP_URL}/?m2=who` } }]] } });
     return;
   }
   const ic = isAdmin && msg.chat.type === 'private' && /^\/igfollow(?:@\w+)?\s*(\S*)/.exec(msg.text);
@@ -2534,6 +2539,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'GET' && url.pathname === MJS_PATH) { return assets.serve(req, res, MJS); }
     if (req.method === 'GET' && url.pathname === BJS_PATH) { return assets.serve(req, res, BJS); }
+    if (req.method === 'GET' && url.pathname === '/m3.js') { return assets.serve(req, res, BJS_APP); }
     if (req.method === 'GET' && ASSETS.files.has(url.pathname)) { return assets.serve(req, res, ASSETS.files.get(url.pathname)); }
     // short web link for Instagram's Link sticker (shows our name instead of T.ME), forwards to the tree in Telegram
     // straight to Instagram's story camera (Telegram only opens web links, so this page makes the jump)

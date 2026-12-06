@@ -1,4 +1,4 @@
-// The two-million moment on archa.site. The whole screen goes dark, about a hundred thousand lights fly in from every
+// The milestone moment on archa.site (3,000,000 as of 6 Dec). The whole screen goes dark, about a hundred thousand lights fly in from every
 // side and build one giant tree while the counter runs up; then the star ignites (a flash, a wave of light down the
 // tree, the number in gold) and fireworks go off across the page. The tree turns with the mouse.
 // Plain WebGL, points only, no library. If the device can't do it, ArchaBig.ok() says so and the page keeps its usual tree.
@@ -156,7 +156,7 @@
   function play(o) {
     if (playing) { return playing; }
     o = o || {};
-    var N = o.n || 2000000, fmt = o.fmt || function (x) { return String(Math.floor(x)).replace(/\B(?=(\d{3})+(?!\d))/g, ' '); };
+    var N = o.n || 3000000, fmt = o.fmt || function (x) { return String(Math.floor(x)).replace(/\B(?=(\d{3})+(?!\d))/g, ' '); };
     if (!document.getElementById('big2css')) { var st = document.createElement('style'); st.id = 'big2css'; st.textContent = CSS; document.head.appendChild(st); }
     var el = document.createElement('div'); el.className = 'big2';
     el.innerHTML = '<div class="in2"><canvas></canvas><div class="vg"></div><div class="top"><div class="num">0</div><div class="sub"></div></div></div><div class="flash"></div>' +
