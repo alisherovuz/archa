@@ -724,11 +724,22 @@ route('POST', '/api/pay/receipt', async (req) => {
   try { return await Pay.receipt(me, b); } catch (e) { throw new HttpError(e.status || 500, e.message); }
 });
 // ── Yangi yil maktublari in the app (src/letters.js; the same letters as in the bot) ──
+// :id in the path can't carry a web visitor's negative id (the router only matches [A-Za-z0-9] there), so the app
+// passes it as ?id= instead; the old path form is kept for the bot's own links, which are always positive Telegram ids.
 route('GET', '/api/letters/to/:id', async (req, m) => {
   const me = await auth(req);
-  const u = (await q('SELECT first_name FROM users WHERE id=$1', [Number(m.id) || 0])).rows[0];
+  const to = Number(m.id) || 0;
+  const u = (await q('SELECT first_name FROM users WHERE id=$1', [to])).rows[0];
   if (!u) { throw new HttpError(404, 'nobody'); }
-  Letters.visit(me.id, Number(m.id));
+  Letters.visit(me.id, to);
+  return { name: u.first_name };
+});
+route('GET', '/api/letters/to', async (req) => {
+  const me = await auth(req);
+  const to = Number(new URL(req.url, 'http://x').searchParams.get('id')) || 0;
+  const u = (await q('SELECT first_name FROM users WHERE id=$1', [to])).rows[0];
+  if (!u) { throw new HttpError(404, 'nobody'); }
+  Letters.visit(me.id, to);
   return { name: u.first_name };
 });
 route('GET', '/api/letters', async (req) => {
@@ -738,7 +749,9 @@ route('GET', '/api/letters', async (req) => {
 route('POST', '/api/letters', async (req) => {
   const me = await auth(req);
   const b = await readBody(req);
-  const to = b.to === 'me' ? me.id : /^u\d{3,15}$/.test(String(b.to)) ? Number(String(b.to).slice(1)) : Number((await getTree(String(b.to || ''))).owner_id);
+  // "u<id>": writeTo() in public/moments.js. A website/Instagram recipient's own id is negative, same as nlParam
+  // in public/app.js's boot() - both need the optional '-' or a web box owner's own link can't be written to.
+  const to = b.to === 'me' ? me.id : /^u-?\d{3,15}$/.test(String(b.to)) ? Number(String(b.to).slice(1)) : Number((await getTree(String(b.to || ''))).owner_id);
   try { return await Letters.write({ id: me.id, first_name: me.name }, to, b.text, { peek: b.peek !== false }); } catch (e) { throw new HttpError(e.status || 500, e.code || e.message); }
 });
 // the box owner: take a letter out of the box, or report it (out of the box, and the admins are told)
