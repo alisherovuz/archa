@@ -110,11 +110,11 @@
           (state.on ? '<button class="btn paygo" id="pgo"><span class="pay-cardico"></span>' + t(x.tg ? 'pay.go' : 'pay.goTg', { n: som(priceOf(pick)) }) + '</button>' +
             (x.tg ? '' : '<p class="pay-note">' + t('pay.goTgSub') + '</p>')
             : '<p class="pay-note">' + t('pay.off') + '</p>') +
-          '<div class="pay-or"><span>' + t('pay.or') + '</span></div>' +
-          (x.tg ? '<div class="pay-fr"><div class="pay-frt">👥 ' + t(rt ? 'pay.retryFriends' : 'pay.friends', { k: k }) + '</div>' +
+          // the free way (friends through your invite link) is offered in Telegram only; the website just sells
+          (x.tg ? '<div class="pay-or"><span>' + t('pay.or') + '</span></div>' + '<div class="pay-fr"><div class="pay-frt">👥 ' + t(rt ? 'pay.retryFriends' : 'pay.friends', { k: k }) + '</div>' +
             '<div class="pay-dots">' + Array.apply(null, Array(k)).map(function (_, i) { return '<i class="' + (i < have ? 'on' : '') + '">' + (i < have ? '✓' : i + 1) + '</i>'; }).join('') + '</div>' +
             '<button class="btn green" id="pinv">' + t('pay.invite') + '</button></div>'
-          : '<div class="pay-fr"><div class="pay-frt">👥 ' + t('pay.webFree', { k: k }) + '</div><button class="btn tg" id="pinv">' + t('card.lockTg') + '</button></div>');
+          : '');
         [].forEach.call(sheet.querySelectorAll('.pay-opt'), function (b) {
           b.onclick = function () { x.S.tap(); x.haptic(); pick = b.getAttribute('data-it'); offer(); };
         });
@@ -128,7 +128,7 @@
             location.href = '/go?pay=' + encodeURIComponent(pick); // same tab, like the other Telegram buttons: in-app browsers block new windows
           };
         }
-        sheet.querySelector('#pinv').onclick = function () { x.S.tap(); x.haptic(); if (x.tg) { invite(rt && rt.link); } else { x.openOut('https://t.me/' + (x.bot() || 'archa_ai')); } };
+        if (sheet.querySelector('#pinv')) { sheet.querySelector('#pinv').onclick = function () { x.S.tap(); x.haptic(); invite(rt && rt.link); }; }
       }
 
       // ── 2 · the card: copy the number, pay, come back ──
@@ -309,7 +309,7 @@
             var item = 'tree';
             cta.hidden = false;
             cta.innerHTML = (s.on ? '<button class="btn paygo" id="stbuy">' + t('skin.unlock', { n: som(priceOf(item)) }) + '</button>' : '') +
-              '<small>' + t('skin.orFriends', { k: s.need.tree }) + '</small>';
+              (x.tg ? '<small>' + t('skin.orFriends', { k: s.need.tree }) + '</small>' : '');
             var bb = cta.querySelector('#stbuy');
             if (bb) { bb.onclick = function () { x.S.tap(); x.haptic(); open(item, { preview: true, onClose: function () { markOpen(m); if (treeOpen(pick)) { apply(pick).catch(function () {}); } } }); }; }
             if (!s.on) { cta.onclick = function () { open(item); }; }
