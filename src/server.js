@@ -5,7 +5,7 @@ const path = require('path');
 const crypto = require('crypto');
 const zlib = require('zlib');
 const assets = require('./assets');
-const { migrate, q, dbStats, buildIndexes, indexReady, pool, dbLag } = require('./db');
+const { migrate, q, sideQuery, dbStats, buildIndexes, indexReady, pool, dbLag } = require('./db');
 const tg = require('./telegram');
 const QUESTIONS = require('../public/questions.js');
 
@@ -1585,7 +1585,7 @@ async function nudgeSweep() {
   // Each recent player is looked up on their own (OFFSET 0 keeps the planner from turning the lookups into a walk over
   // all of users or trees, which is what it chose on 2 December: 430k rows a minute, cut off at 15 s), and with no
   // final sort the database stops as soon as it has a batch.
-  const due = (await q(`WITH recent AS MATERIALIZED (
+  const due = (await sideQuery(`WITH recent AS MATERIALIZED (
         SELECT DISTINCT ON (user_id) user_id, tree_id, score, finished_at FROM plays
         WHERE finished_at IS NOT NULL AND finished_at < now() - make_interval(mins => $1) AND finished_at > now() - interval '2 hours'
         ORDER BY user_id, finished_at DESC)
@@ -1693,7 +1693,7 @@ async function runBroadcast(id) {
       const to = Math.min(from + BCAST_STEP, maxId);
       // the next people in this window, in id order, who haven't been sent this broadcast yet
       // only people who were already here when the broadcast started (it used to keep messaging every new arrival)
-      const page = (await q(`SELECT u.id, u.lang FROM users u WHERE u.id > $2 AND u.id <= $4 AND u.created_at <= $3 AND u.can_notify AND ${AUDIENCES[b.audience] || 'FALSE'}
+      const page = (await sideQuery(`SELECT u.id, u.lang FROM users u WHERE u.id > $2 AND u.id <= $4 AND u.created_at <= $3 AND u.can_notify AND ${AUDIENCES[b.audience] || 'FALSE'}
                              AND NOT EXISTS (SELECT 1 FROM broadcast_sends s WHERE s.broadcast_id=$1 AND s.user_id=u.id)
                              ORDER BY u.id LIMIT 2000`, [id, from, b.created_at, to])).rows;
       from = page.length === 2000 ? Number(page[page.length - 1].id) : to; // a full page: the rest of this window next
@@ -1748,18 +1748,9 @@ const audCounts = new Map(); // audience → { at, p }
 function audienceCount(aud) {
   const c = audCounts.get(aud);
   if (c && (c.busy || Date.now() - c.at < 600000)) { return c.p; }
-  const p = (async () => {
-    const cl = await pool.connect();
-    try {
-      await cl.query("SET statement_timeout = '120s'"); await cl.query('SET max_parallel_workers_per_gather = 0');
-      return (await cl.query(`SELECT count(*)::int AS total, count(*) FILTER (WHERE u.can_notify)::int AS reachable,
+  const p = (async () => (await sideQuery(`SELECT count(*)::int AS total, count(*) FILTER (WHERE u.can_notify)::int AS reachable,
                    count(*) FILTER (WHERE u.lang='uz')::int AS uz, count(*) FILTER (WHERE u.lang='ru')::int AS ru, count(*) FILTER (WHERE u.lang='en')::int AS en
-                   FROM users u WHERE u.id > 0 AND ${AUDIENCES[aud]}`)).rows[0];
-    } finally {
-      await cl.query('RESET statement_timeout').catch(() => {}); await cl.query('RESET max_parallel_workers_per_gather').catch(() => {});
-      cl.release();
-    }
-  })();
+                   FROM users u WHERE u.id > 0 AND ${AUDIENCES[aud]}`)).rows[0])();
   const e = { at: Date.now(), p, busy: true };
   audCounts.set(aud, e);
   p.then(() => { e.busy = false; e.at = Date.now(); }, () => { audCounts.delete(aud); });

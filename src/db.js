@@ -278,4 +278,27 @@ async function buildIndexes() {
 }
 const indexReady = (name) => ready.has(name);
 
-module.exports = { pool, migrate, q, dbStats, dbLag: () => Math.round(lagAvg), buildIndexes, indexReady };
+// A second connection, outside the pool that serves requests, for the handful of jobs that read a lot of rows
+// in one go (the nudge sweep, a broadcast's recipient pages, counting an audience): on 6 December these kept
+// losing the race for one of the pool's slots behind thousands of per-request queries, then timing out anyway
+// once they got one. One connection, lazily made and remade if it drops, with room to actually finish.
+let sidePromise = null;
+function sideConnect() {
+  const { Client } = require('pg');
+  const c = new Client({ connectionString: process.env.DATABASE_URL, ssl: process.env.PGSSL === '1' ? { rejectUnauthorized: false } : undefined });
+  c.on('error', (e) => { console.warn('[db] side connection:', e.message); if (sidePromise && sidePromise.c === c) { sidePromise = null; } });
+  const p = c.connect()
+    .then(() => c.query("SET statement_timeout = '90s'")) // the heaviest of these (counting "everyone") used to get 120s of its own
+    .then(() => c.query('SET max_parallel_workers_per_gather = 0'))
+    .then(() => c);
+  p.c = c;
+  return p;
+}
+async function sideQuery(text, params) {
+  if (!sidePromise) { sidePromise = sideConnect(); }
+  let c;
+  try { c = await sidePromise; } catch (e) { sidePromise = null; throw e; }
+  try { return await c.query(text, params); } catch (e) { if (/ECONNRESET|terminat|Client has encountered|connection/i.test(e.message || '')) { sidePromise = null; } throw e; }
+}
+
+module.exports = { pool, migrate, q, sideQuery, dbStats, dbLag: () => Math.round(lagAvg), buildIndexes, indexReady };
