@@ -203,6 +203,25 @@ function create(opts) {
     return lines.join('\n');
   }
 
+  // ── /funcs: one line per function, Telegram vs Instagram, so the admin panel's heavy overview isn't needed just to
+  // check this. All-time totals from stat_days (tiny, bump()'d on every event, never scans the big events table) plus
+  // two cheap counts against ny_letters (small table of its own).
+  async function funcs() {
+    const types = ['share', 'copy_link', 'story', 'insta', 'nl_story', 'nl_story_save', 'nl_story_open'];
+    const rows = (await q('SELECT type, sum(n)::bigint AS n FROM stat_days WHERE type = ANY($1) GROUP BY type', [types])).rows;
+    const T = (type) => Number((rows.find((r) => r.type === type) || {}).n || 0);
+    const letters = (await q(`SELECT count(*)::int AS n, count(*) FILTER (WHERE from_id < 0)::int AS web
+                               FROM ny_letters`)).rows[0];
+    const lines = ['📊 <b>Functions, all-time</b>', ''];
+    lines.push('🎄 <b>Trees</b>',
+      `· Shared on Telegram: ${fmt(T('share') + T('copy_link'))} · Telegram Story used: ${fmt(T('story'))}`,
+      `· Shared to Instagram Story: ${fmt(T('insta'))}`);
+    lines.push('', '💌 <b>Letters</b>',
+      `· Written: ${fmt(letters.n)} (${fmt(letters.web)} from web/Instagram visitors)`,
+      `· Instagram Story: triggered ${fmt(T('nl_story'))} · saved ${fmt(T('nl_story_save'))} · opened Instagram ${fmt(T('nl_story_open'))}`);
+    return lines.join('\n');
+  }
+
   async function toAdmins(text) {
     for (const id of admins) { await tg.call('sendMessage', { chat_id: Number(id), text, parse_mode: 'HTML', disable_web_page_preview: true }).catch(() => {}); }
   }
@@ -457,6 +476,7 @@ function create(opts) {
   async function command(msg) {
     const chat = msg.chat.id, say = (text) => tg.call('sendMessage', { chat_id: chat, text, parse_mode: 'HTML', disable_web_page_preview: true });
     if (/^\/today(@\w+)?$/.test(msg.text)) { await say(await report().catch((e) => 'Could not count right now: ' + e.message)); return true; }
+    if (/^\/funcs(@\w+)?$/.test(msg.text)) { await say(await funcs().catch((e) => 'Could not count right now: ' + e.message)); return true; }
     const rc = /^\/recap(?:@\w+)?(?:\s+([\s\S]*))?$/.exec(msg.text);
     if (rc) { return recapCommand(msg, (rc[1] || '').trim()); }
     const m = /^\/morning(?:@\w+)?(?:\s+([\s\S]*))?$/.exec(msg.text);
@@ -491,12 +511,13 @@ function create(opts) {
       '/morning 08:00 · the time',
       '/morning news uz Bugun yangi: ... · one line about what you shipped (also ru, en; /morning news off)',
       '/morning test · see it yourself, in three languages',
-      '/today · the day in numbers'
+      '/today · the day in numbers',
+      '/funcs · Trees and Letters, Telegram vs Instagram, all-time'
     ].join('\n'));
     return true;
   }
 
-  return { load, tick, report, command, _overnight: overnight, _state: () => ({ cfg, run, reportDay, running, recap, recapRunning }) };
+  return { load, tick, report, funcs, command, _overnight: overnight, _state: () => ({ cfg, run, reportDay, running, recap, recapRunning }) };
 }
 
 module.exports = { create, TEXT, RECAP, recapText };
