@@ -11,7 +11,7 @@ const Base = require('../public/questions.js');
 const Extra = require('./qorbobo-questions.js');
 const TEXT = require('./qorbobo-text.js');
 
-const BANK = Base.list.filter((x) => x.id !== 17).concat(Extra); // 17 is about money: not for groups with teachers and parents
+const BANK = Base.list.filter((x) => x.id !== 17 && x.id !== 196).concat(Extra); // 17 and 196 are about money: not for groups with teachers and parents
 const QBY = new Map(BANK.map((x) => [x.id, x]));
 const LETTERS = ['A', 'B', 'C', 'D'];
 
