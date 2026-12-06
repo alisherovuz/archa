@@ -3,6 +3,7 @@
 // changes. Players get a short "back in a few minutes" page. Telegram keeps the bot's updates while nobody fetches
 // them, and the new server picks them up when it starts. Start: set MOVING=1; the new server takes over after.
 const http = require('http');
+if (!process.env.EXPORT_CONNS) { process.env.EXPORT_CONNS = '4'; } // nothing else uses the database now
 const exporter = require('./export');
 
 const PORT = Number(process.env.PORT || 3000);

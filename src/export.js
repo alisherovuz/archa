@@ -1,36 +1,27 @@
 // Copying the database to another server (December 2026, the move off Livops). Livops gives its Postgres no outside
 // port and its SSH tunnel did not answer, so the app hands its own tables over HTTPS instead: the new server asks for
 // one table a page at a time, in primary-key order, and gets the rows as JSON lines (scripts/import-from.js).
-// Off unless EXPORT_TOKEN is set (32+ characters); every request must carry it. One connection of its own, outside the
-// pool that serves players, closed again after a minute without requests. Remove EXPORT_TOKEN once the move is done.
+// Off unless EXPORT_TOKEN is set (32+ characters); every request must carry it. Connections of its own, outside the pool
+// that serves players, closed again after a minute without requests. Remove EXPORT_TOKEN once the move is done.
 const crypto = require('crypto');
 const zlib = require('zlib');
-const { Client } = require('pg');
+const { Pool } = require('pg');
 
 const TOKEN = process.env.EXPORT_TOKEN || '';
 const ON = TOKEN.length >= 32;
 const MAX_ROWS = 20000;
 
-let conn = null, idle = null, busy = Promise.resolve();
-function client() {
-  if (!conn) {
-    const c = new Client({ connectionString: process.env.DATABASE_URL, ssl: process.env.PGSSL === '1' ? { rejectUnauthorized: false } : undefined });
-    c.on('error', (e) => { console.warn('[export] connection:', e.message); if (conn && conn.c === c) { conn = null; } });
-    conn = c.connect().then(() => c.query("SET statement_timeout = '60s'")).then(() => c.query('SET max_parallel_workers_per_gather = 0')).then(() => c);
-    conn.c = c;
-    conn.catch(() => { conn = null; });
-  }
-  clearTimeout(idle);
-  idle = setTimeout(() => { const p = conn; conn = null; if (p) { p.then((c) => c.end()).catch(() => {}); } }, 60000);
-  idle.unref();
-  return conn;
-}
-// one query at a time on the one connection; the importer asks for several tables at once
-function query(text, params) {
-  const run = busy.then(() => client()).then((c) => c.query(text, params));
-  busy = run.catch(() => {});
-  return run;
-}
+// One connection while the game runs (it must not take players' database slots); MOVING=1 (src/maintenance.js) sets
+// EXPORT_CONNS higher, since then nothing else uses the database and the copy is the downtime.
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  ssl: process.env.PGSSL === '1' ? { rejectUnauthorized: false } : undefined,
+  max: Math.max(1, Math.min(8, Number(process.env.EXPORT_CONNS || 1))),
+  idleTimeoutMillis: 60000,
+  options: '-c statement_timeout=60000 -c max_parallel_workers_per_gather=0'
+});
+pool.on('error', (e) => console.warn('[export] connection:', e.message));
+const query = (text, params) => pool.query(text, params);
 
 let tables = null; // name → { pk: [[col, type]], cols: [[col, type, notnull, default]], rows, bytes }
 async function loadTables() {
