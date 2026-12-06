@@ -178,7 +178,8 @@
           }).then(function (r) {
             state.wait = r.wait; x.haptic('ok'); x.S.star && x.S.star(); waiting(true);
             if (x.tg && x.askNotify) { x.askNotify(); } // the answer comes as a bot message: only if they let the bot write
-            if (!x.tg) { try { localStorage.setItem('archa_paywait', String(r.id)); } catch (e) {} } // the website shows the answer next time
+            // remembered on this phone: if the bot can't tell them the answer (or on the website), the app shows it next time
+            try { localStorage.setItem('archa_paywait', String(r.id)); } catch (e) {}
           }).catch(function (e) {
             send.disabled = false; send.classList.remove('busy'); send.textContent = t('pay.upload');
             x.haptic('error'); x.toast(e && e.status === 429 ? t('pay.many') : t('pay.err'));

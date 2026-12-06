@@ -1394,7 +1394,8 @@
     if (!id) { return; }
     Pay.load().then(function (s) {
       if (s.wait && String(s.wait.id) === id) { return; } // still being checked
-      if (s.last && String(s.last.id) === id) { setTimeout(function () { toast(t(s.last.ok ? 'pay.okWeb' : 'pay.noWeb')); }, 1200); }
+      // in Telegram only when the bot couldn't tell them; on the website always
+      if (s.last && String(s.last.id) === id && (!tg || !s.last.told)) { setTimeout(function () { toast(t(s.last.ok ? 'pay.okWeb' : 'pay.noWeb')); }, 1200); }
       try { localStorage.removeItem('archa_paywait'); } catch (e) {}
     }).catch(function () {});
   }
@@ -2076,7 +2077,7 @@
     function start(m) {
       me = m; payOpen();
       waInit(m);
-      if (!tg && Pay && webAccount()) { payAnswer(); }
+      if (Pay && (tg || webAccount())) { payAnswer(); }
       m2Start(m.m2);
       if (fromGame) { fromGame = false; api.event('qb_tree'); }
       // opened from the morning message: counted, so the report can say how many came back with it

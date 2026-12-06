@@ -172,6 +172,8 @@ CREATE TABLE IF NOT EXISTS pay_orders (id SERIAL PRIMARY KEY, user_id BIGINT NOT
 CREATE INDEX IF NOT EXISTS pay_orders_user ON pay_orders (user_id);
 CREATE INDEX IF NOT EXISTS pay_orders_wait ON pay_orders (status) WHERE status = 'wait';
 CREATE INDEX IF NOT EXISTS pay_orders_hash ON pay_orders (hash);
+-- did the bot manage to tell them the answer to their receipt? if not, the app tells them on its next open
+ALTER TABLE pay_orders ADD COLUMN IF NOT EXISTS told BOOLEAN;
 CREATE TABLE IF NOT EXISTS pay_owned (user_id BIGINT NOT NULL, item TEXT NOT NULL, via TEXT NOT NULL, at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (user_id, item));
 CREATE TABLE IF NOT EXISTS tree_skins (user_id BIGINT PRIMARY KEY, skin SMALLINT NOT NULL, at TIMESTAMPTZ NOT NULL DEFAULT now());
 -- Yangi yil maktublari (src/letters.js): letters sealed until New Year, and who is writing one right now

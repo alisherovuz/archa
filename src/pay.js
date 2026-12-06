@@ -118,7 +118,7 @@ function create({ q, tg, adminIds = new Set(), appUrl = '', inviteLink = () => '
     const [p, n, w, last] = await Promise.all([paid(userId), friends(userId),
       q("SELECT id, item, created_at FROM pay_orders WHERE user_id=$1 AND status='wait' ORDER BY id DESC LIMIT 1", [userId]),
       // the latest answer (3 days): the website shows it, since nobody can be told in the bot there
-      q("SELECT id, item, status FROM pay_orders WHERE user_id=$1 AND status IN ('ok','no') AND decided_at > now() - interval '3 days' ORDER BY id DESC LIMIT 1", [userId])]);
+      q("SELECT id, item, status, told FROM pay_orders WHERE user_id=$1 AND status IN ('ok','no') AND decided_at > now() - interval '3 days' ORDER BY id DESC LIMIT 1", [userId])]);
     const owned = { pro: p.has('pro'), tree: p.has('pro') || p.has('tree'), card: p.has('pro') || p.has('card'), trees: [], cards: [] };
     Shop.TREES.forEach((x, i) => { if (i && Shop.opens('tree:' + x.id, p, n)) { owned.trees.push(x.id); } });
     Shop.CARDS.forEach((x) => { if (x.tier && Shop.opens('card:' + x.id, p, n)) { owned.cards.push(x.id); } });
@@ -128,7 +128,7 @@ function create({ q, tg, adminIds = new Set(), appUrl = '', inviteLink = () => '
       prices: cfg.prices, need: FRIENDS, friends: n, freeTier: Shop.FREE_TIER,
       owned,
       wait: w.rows[0] ? { id: w.rows[0].id, item: w.rows[0].item, at: w.rows[0].created_at } : null,
-      last: last.rows[0] ? { id: last.rows[0].id, item: last.rows[0].item, ok: last.rows[0].status === 'ok' } : null,
+      last: last.rows[0] ? { id: last.rows[0].id, item: last.rows[0].item, ok: last.rows[0].status === 'ok', told: last.rows[0].told === true } : null,
       skin: skinOf(userId), link: inviteLink(userId)
     };
   }
@@ -236,19 +236,27 @@ function create({ q, tg, adminIds = new Set(), appUrl = '', inviteLink = () => '
     await tg.call('answerCallbackQuery', { callback_query_id: cb.id, text: yes ? '✅ Approved' : '❌ Rejected' });
     const u = (await q('SELECT lang FROM users WHERE id=$1', [o.user_id])).rows[0] || {};
     const lang = u.lang || 'uz', t = tx(lang);
-    if (o.user_id < 0) { // a website visitor: nothing to send, the site shows it on its next open
-      if (yes) { await grant(o.user_id, o.item, 'card#' + id); }
-    } else if (yes) {
-      await grant(o.user_id, o.item, 'card#' + id);
+    // the answer goes to them as a bot message; a network hiccup is tried once more. If the bot can't reach them
+    // (never pressed Start, blocked it) or they are a website visitor, told stays false and the app shows the answer
+    // on their next open (payAnswer in public/app.js)
+    const tell = async (body) => {
+      let r = await tg.call('sendMessage', body);
+      if (r && !r.ok && !/Forbidden|chat not found|initiate/i.test(r.description || '')) { r = await tg.call('sendMessage', body); }
+      return !!(r && r.ok);
+    };
+    let told = false;
+    if (yes) { await grant(o.user_id, o.item, 'card#' + id); }
+    if (o.user_id > 0 && yes) {
       const rows = [], it = Shop.parse(o.item) || {}, kind = it.kind === 'bundle' ? o.item : it.kind;
       if (kind !== 'tree') { rows.push([{ text: t.cardBtn, callback_data: 'cpay' }]); }
       if (kind !== 'card') { rows.push([{ text: t.treeBtn, web_app: { url: `${appUrl}/?pay=skin` } }]); }
-      await tg.call('sendMessage', { chat_id: o.user_id, text: t.ok(escH(nameOf(o.item, lang))), parse_mode: 'HTML', reply_markup: { inline_keyboard: rows } });
-    } else {
-      await tg.call('sendMessage', { chat_id: o.user_id, text: t.no, reply_markup: { inline_keyboard: [[{ text: t.again, web_app: { url: `${appUrl}/?pay=${encodeURIComponent(o.item)}` } }]] } });
+      told = await tell({ chat_id: o.user_id, text: t.ok(escH(nameOf(o.item, lang))), parse_mode: 'HTML', reply_markup: { inline_keyboard: rows } });
+    } else if (o.user_id > 0) {
+      told = await tell({ chat_id: o.user_id, text: t.no, reply_markup: { inline_keyboard: [[{ text: t.again, web_app: { url: `${appUrl}/?pay=${encodeURIComponent(o.item)}` } }]] } });
     }
+    await q('UPDATE pay_orders SET told=$2 WHERE id=$1', [id, told]).catch(() => {});
     const when = new Date(Date.now() + 5 * 3600000).toISOString().slice(11, 16);
-    closeMsgs(o.msgs, `${yes ? '✅ Approved' : '❌ Rejected'} by ${cb.from.first_name || who} · ${when}`);
+    closeMsgs(o.msgs, `${yes ? '✅ Approved' : '❌ Rejected'} by ${cb.from.first_name || who} · ${when}` + (told ? ' · 📩 told' : o.user_id < 0 ? ' · 🌐 website: shown on next visit' : ' · ⚠️ bot can\'t reach them: shown in the app on next open'));
     log({ id: o.user_id }, yes ? 'pay_ok' : 'pay_no', null, { item: o.item, amount: o.amount, id });
     return true;
   }
