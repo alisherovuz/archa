@@ -1232,20 +1232,10 @@ route('GET', '/api/admin/stats', async (req) => {
 // recount at most every 10 minutes, and only while the admin panel was opened in the last 5 minutes
 setInterval(() => { if (Date.now() - statsWanted < 5 * 60000 && Date.now() - statsAt > 595000) { refreshStats().catch(() => {}); } }, 30000); // every 10 minutes at most
 async function adminStats() {
-  // these read whole tables (2M+ users, millions of plays): with the pool's 15 s limit the first count after a restart
-  // failed every time and the overview stayed on "Counting". One connection of its own, with two minutes of room.
-  const c = await pool.connect();
-  try {
-    await c.query("SET statement_timeout = '120s'");
-    // no parallel workers: they need shared memory the database's container doesn't have, and on 6 December the
-    // overview failed with "could not resize shared memory segment ... No space left on device"
-    await c.query('SET max_parallel_workers_per_gather = 0');
-    return await adminStatsOn((sql, p) => c.query(sql, p));
-  } finally {
-    await c.query('RESET statement_timeout').catch(() => {});
-    await c.query('RESET max_parallel_workers_per_gather').catch(() => {});
-    c.release();
-  }
+  // these read whole tables (2M+ users, millions of plays) and can take up to two minutes: run them on the
+  // dedicated side connection (see sideQuery in db.js), not a slot from the 26-connection pool that serves
+  // real traffic — the same fix PR #78 made for nudgeSweep/runBroadcast/audienceCount.
+  return await adminStatsOn((sql, p) => sideQuery(sql, p));
 }
 async function adminStatsOn(q) {
   const one = async (sql, p) => (await q(sql, p)).rows[0];

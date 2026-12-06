@@ -1,6 +1,9 @@
 // Admin panel (only for ADMIN_IDS; the server checks every request): overview, live feed, users, trees.
 (function (root) {
-  var ctx, el, timer = null, tab = 'overview', lastId = 0, filter = 'main';
+  var TABS = ['overview', 'live', 'users', 'trees', 'send'];
+  // deep link: /admin#send jumps straight to a tab, skipping the heavy overview fetch entirely
+  var startTab = (function () { var h = (location.hash || '').slice(1); return TABS.indexOf(h) >= 0 ? h : 'overview'; })();
+  var ctx, el, timer = null, tab = startTab, lastId = 0, filter = 'main';
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function num(n) { return n == null ? '—' : Number(n).toLocaleString('en-US'); }
@@ -96,7 +99,12 @@
     el = document.getElementById('admBody');
     document.getElementById('admBack').onclick = close;
     [].forEach.call(app.querySelectorAll('[data-tab]'), function (b) {
-      b.onclick = function () { tab = b.getAttribute('data-tab'); [].forEach.call(app.querySelectorAll('[data-tab]'), function (x) { x.classList.toggle('on', x === b); }); show(); };
+      b.onclick = function () {
+        tab = b.getAttribute('data-tab');
+        try { location.hash = tab; } catch (e) {}
+        [].forEach.call(app.querySelectorAll('[data-tab]'), function (x) { x.classList.toggle('on', x === b); });
+        show();
+      };
     });
     show();
   }
