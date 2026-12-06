@@ -82,6 +82,7 @@
     reveal: function (c) { return http('POST', '/api/trees/' + c + '/reveal'); },
     retry: function (c) { return http('POST', '/api/trees/' + c + '/retry'); },
     answer: function (c, i, o) { return http('POST', '/api/trees/' + c + '/answer', { i: i, o: o }); },
+    finish: function (c) { return http('POST', '/api/trees/' + c + '/finish', {}); },
     wish: function (c, text) { return http('POST', '/api/trees/' + c + '/wish', { text: text }); },
     del: function (c) { return http('DELETE', '/api/trees/' + c); },
     reply: function (c, playId, text) { return http('POST', '/api/trees/' + c + '/reply', { playId: playId, text: text }); },
@@ -1536,7 +1537,10 @@
       p.classList.remove('fade-in'); void p.offsetWidth; p.classList.add('fade-in');
       p.innerHTML = '<div class="ribbon">' + t('q.badge', { i: i + 1, n: N }) + '</div>' +
         '<div class="progress">' + qs.map(function (_, k) { return '<span class="' + (k < i ? (marks[k] || 'cur') : k === i ? 'cur' : '') + '"></span>'; }).join('') + '</div>' +
-        '<div class="qtext">' + q.q + '</div>' + optsHtml(q.o, true);
+        '<div class="qtext">' + q.q + '</div>' + optsHtml(q.o, true) +
+        // a long quiz (more than 10 questions): after 10 answers they may stop; the rest count as wrong, for good
+        (N > 10 && i >= 10 ? '<button class="link" id="fin">' + t('fin.btn') + '</button>' : '');
+      if ($('#fin', p)) { $('#fin', p).onclick = function () { S.tap(); finishSheet(N - i); }; }
       bindOpts(p, function (o, btn) {
         var box = $('.opts', p); box.classList.add('locked'); btn.classList.add('is-picked'); S.tap(); haptic();
         Promise.all([api.answer(d.tree.code, i, o), wait(480)]).then(function (r) {
@@ -1559,6 +1563,19 @@
           });
         }).catch(function (e) { if (e.status === 409) { return openTree(d.tree.code); } fail(e); box.classList.remove('locked'); btn.classList.remove('is-picked'); });
       });
+    }
+    function finishSheet(left) {
+      var m = document.createElement('div'); m.className = 'modal';
+      m.innerHTML = '<div class="sheet"><div class="big-ball">🏁</div><h2>' + t('fin.title') + '</h2><p class="sub">' + t('fin.sub', { k: left }) + '</p>' +
+        '<button class="btn" id="finno">' + t('fin.no') + '</button><button class="link" id="finyes">' + t('fin.yes') + '</button></div>';
+      document.body.appendChild(m);
+      m.onclick = function (e) { if (e.target === m) { m.remove(); } };
+      $('#finno', m).onclick = function () { S.tap(); m.remove(); };
+      $('#finyes', m).onclick = function () {
+        var b = this; b.disabled = true; haptic('medium');
+        api.finish(d.tree.code).then(function () { return api.tree(d.tree.code); }).then(function (d2) { m.remove(); friendResult(d2, 'climbed'); })
+          .catch(function (e) { m.remove(); if (e.status === 409) { return openTree(d.tree.code); } fail(e); });
+      };
     }
     ask(progress);
   }

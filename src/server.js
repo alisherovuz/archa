@@ -1017,28 +1017,47 @@ route('POST', '/api/trees/:code/answer', async (req, m) => {
   if (!r.rows[0]) { qorders.delete(key); throw new HttpError(409, 'already answered'); }
   const out = { correct }; // the right answer is never revealed, so it can't be passed on
   // single answers aren't logged anymore (10 rows per game); the play row already holds every answer
-  if (r.rows[0].n === t.questions.length) {
-    qorders.delete(key);
-    dropBoard(t.id);
-    const rows = await board(t.id);
-    let meRow = rows.find((x) => Number(x.user_id) === me.id);
-    if (!meRow) { meRow = (await boardFresh(t.id).catch(() => [])).find((x) => Number(x.user_id) === me.id); }
-    if (!meRow) {
-      // database stumbling: place them from the score we already have (a retry would be refused as answered twice)
-      const sc = r.rows[0].score, above = rows.filter((x) => x.score > sc).length;
-      meRow = { score: sc, rank: above + 1 };
-      rows.push(meRow);
-    }
-    out.result = { score: meRow.score, rank: meRow.rank, total: rows.length };
-    Top.set(t.id, rows.length);
-    // the third friend: the owner is shown their tree as a channel post, one tap from posting it (src/channels.js)
-    if (rows.length === 3) { Channels.nudge(t); }
-    log(me, 'play_finish', t.code, { owner: t.owner_name, score: meRow.score, rank: meRow.rank, of: rows.length });
-    notifyOwner(r.rows[0].id).catch((e) => console.warn('[notify]', e.message));
-    Channels.playFinished(t.id);
-    if (!r.rows[0].retried) { Regions.credit(me.id); } // a second go on the same tree lights nothing new
-  }
+  if (r.rows[0].n === t.questions.length) { qorders.delete(key); out.result = await playDone(t, me, r.rows[0]); }
   return out;
+});
+
+/** A finished play: the board, the owner's message, channels and regions (the last answer, or Finish on a long quiz). */
+async function playDone(t, me, play) {
+  dropBoard(t.id);
+  const rows = await board(t.id);
+  let meRow = rows.find((x) => Number(x.user_id) === me.id);
+  if (!meRow) { meRow = (await boardFresh(t.id).catch(() => [])).find((x) => Number(x.user_id) === me.id); }
+  if (!meRow) {
+    // database stumbling: place them from the score we already have (a retry would be refused as answered twice)
+    const sc = play.score, above = rows.filter((x) => x.score > sc).length;
+    meRow = { score: sc, rank: above + 1 };
+    rows.push(meRow);
+  }
+  const result = { score: meRow.score, rank: meRow.rank, total: rows.length };
+  Top.set(t.id, rows.length);
+  // the third friend: the owner is shown their tree as a channel post, one tap from posting it (src/channels.js)
+  if (rows.length === 3) { Channels.nudge(t); }
+  log(me, 'play_finish', t.code, { owner: t.owner_name, score: meRow.score, rank: meRow.rank, of: rows.length });
+  notifyOwner(play.id).catch((e) => console.warn('[notify]', e.message));
+  Channels.playFinished(t.id);
+  if (!play.retried) { Regions.credit(me.id); } // a second go on the same tree lights nothing new
+  return result;
+}
+
+// Finish early on a long quiz (more than 10 questions) once 10 are answered: the questions left count as wrong, and the
+// play is closed for good (no coming back to the rest), so stopping early never scores better than going on.
+const FINISH_AFTER = 10;
+route('POST', '/api/trees/:code/finish', async (req, m) => {
+  const me = await auth(req);
+  const t = await getTree(m.code);
+  const N = t.questions.length;
+  if (N <= FINISH_AFTER) { throw new HttpError(400, 'answer them all'); }
+  const r = await q(`UPDATE plays SET finished_at=now() WHERE tree_id=$1 AND user_id=$2 AND finished_at IS NULL AND jsonb_array_length(answers) >= $3
+                     RETURNING id, score, jsonb_array_length(answers) AS n, retried`, [t.id, me.id, FINISH_AFTER]);
+  if (!r.rows[0]) { throw new HttpError(409, 'not yet'); }
+  qorders.delete(t.id + '|' + me.id);
+  log(me, 'play_early', t.code, { n: r.rows[0].n, of: N });
+  return { result: await playDone(t, me, r.rows[0]) };
 });
 
 route('POST', '/api/trees/:code/wish', async (req, m) => {
