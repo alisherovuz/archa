@@ -406,9 +406,10 @@ function sendOwner(t, text, parseMode) {
 /** Tells the owner the moment a friend lands on the tree: which branch, which place. */
 /** A player from the website gets a tag after the name in the owner's notes: (Instagram) or (sayt orqali). */
 async function tagName(userId, name, lang) {
-  if (Number(userId) >= 0) { return name; }
   const v = (await q('SELECT via FROM users WHERE id=$1', [userId]).catch(() => ({ rows: [] }))).rows[0];
-  if (v && /^instagram/.test(v.via || '')) { return name + ' (Instagram)'; }
+  const via = (v && v.via) || '';
+  if (Number(userId) >= 0) { return /^instagram/.test(via) ? name + ' (Instagram)' : via && !/^telegram/.test(via) ? name + ' (' + (({ uz: 'sayt orqali', ru: 'через сайт', en: 'via the website' })[lang] || 'sayt orqali') + ')' : name; }
+  if (/^instagram/.test(via)) { return name + ' (Instagram)'; }
   return name + ' (' + (({ uz: 'sayt orqali', ru: 'через сайт', en: 'via the website' })[lang] || 'sayt orqali') + ')';
 }
 async function notifyOwner(playId) {
@@ -636,6 +637,9 @@ function uaKind(req) {
 /** A web visitor who opens the bot brings their tree and games along into their Telegram account. */
 async function adoptWeb(me, webId) {
   if (!webId || webId >= 0 || me.id <= 0) { return null; }
+  // so a payment or a friend's play still shows "came in through Instagram/the website" long after they've
+  // become a normal Telegram user (their own via, from /start, would otherwise overwrite this with nothing useful)
+  await q('UPDATE users SET via = COALESCE(via, (SELECT via FROM users WHERE id=$2)) WHERE id=$1', [me.id, webId]).catch(() => {});
   const has = (await q('SELECT 1 FROM trees WHERE owner_id=$1 AND deleted_at IS NULL LIMIT 1', [me.id])).rows[0];
   const moved = has ? [] : (await q('UPDATE trees SET owner_id=$1 WHERE owner_id=$2 RETURNING id, code', [me.id, webId])).rows;
   const plays = (await q(`UPDATE plays SET user_id=$1 WHERE user_id=$2 AND tree_id NOT IN (SELECT tree_id FROM plays WHERE user_id=$1) RETURNING tree_id`, [me.id, webId])).rows;
