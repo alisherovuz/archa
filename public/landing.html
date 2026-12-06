@@ -313,8 +313,12 @@ footer { padding: 70px 0 50px; }
 .mcount.gold b { background: linear-gradient(180deg, #fff1b8 10%, #ffd23f 45%, #f39c12 90%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 4px 24px rgba(245,184,46,.45)); }
 .mcount.gold #mpost { color: #fff; font-size: 19px; }
 .mcanvas { flex: 1; width: 100%; min-height: 0; -webkit-mask-image: linear-gradient(to right, transparent, #000 9%, #000 91%, transparent); mask-image: linear-gradient(to right, transparent, #000 9%, #000 91%, transparent); }
-.lang button { font: inherit; border: 0; background: none; cursor: pointer; font-family: var(--disp); font-weight: 900; font-size: 13px; padding: 8px 11px; border-radius: 9px; color: rgba(255,255,255,.6); }
-.lang button.on { background: #fff; color: var(--navy); }
+/* the language switch: just the three words, the current one lit with a small gold mark under it */
+.lang { display: flex; align-items: center; gap: 2px; padding: 0; border: 0; background: none; border-radius: 0; }
+.lang button { position: relative; font: inherit; border: 0; background: none; cursor: pointer; font-family: var(--disp); font-weight: 800; font-size: 15px; letter-spacing: .02em; padding: 10px 10px; color: rgba(255,255,255,.45); transition: color .2s; }
+.lang button:hover { color: rgba(255,255,255,.85); }
+.lang button.on { color: #fff; }
+.lang button.on::after { content: ''; position: absolute; left: 50%; bottom: 3px; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 10px rgba(245,184,46,.8); }
 .count.open b { font-size: 26px; }
 @media (max-width: 760px) { .stage.m-on { height: 540px; } .mcount { min-height: 92px; font-size: 15.5px; } .mcount b { font-size: 42px; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
@@ -328,7 +332,7 @@ footer { padding: 70px 0 50px; }
   <div class="wrap">
     <nav class="nav">
       <a class="logo" href="/"><img src="/mark.svg" alt="">Archa</a>
-      <div class="right"><div class="lang" id="flags" role="group" aria-label="Til / Язык / Language"><button type="button" data-l="uz">UZ</button><button type="button" data-l="ru">RU</button><button type="button" data-l="en">EN</button></div></div>
+      <div class="right"><div class="lang" id="flags" role="group" aria-label="Til / Язык / Language"><button type="button" data-l="uz" lang="uz">O’zb</button><button type="button" data-l="ru" lang="ru">Рус</button><button type="button" data-l="en" lang="en">Eng</button></div></div>
     </nav>
     <div class="heroin">
       <div>
