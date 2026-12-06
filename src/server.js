@@ -1,4 +1,6 @@
 // Archa: "Where's your spot on my New Year tree?" — Telegram Mini App server + bot webhook.
+// MOVING=1 while the app is moved to another server: only the database export runs (src/maintenance.js)
+if (process.env.MOVING === '1') { require('./maintenance'); return; }
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
