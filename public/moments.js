@@ -160,7 +160,7 @@
     }
     function friendBind(root, d) {
       var b = root.querySelector('#lwrite'); if (!b) { return; }
-      b.onclick = function () { x.S.tap(); x.haptic(); compose(d.tree.code, d.tree.ownerName); };
+      b.onclick = function () { x.S.tap(); x.haptic(); x.needName(function () { compose(d.tree.code, d.tree.ownerName); }); };
     }
 
     // ── 3 · New Year's night: the box opens, one letter at a time ──
