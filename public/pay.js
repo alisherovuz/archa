@@ -107,7 +107,8 @@
               '<span class="pay-price">' + (save > 0 ? '<s>' + som(both) + '</s>' : '') + '<b>' + som(priceOf(it)) + '</b>' + (save > 0 ? '<em>' + t('pay.save', { n: som(save) }) + '</em>' : '') + '</span>' +
               '</button>';
           }).join('') + '</div>' +
-          (state.on ? '<button class="btn paygo" id="pgo"><span class="pay-cardico"></span>' + t('pay.go', { n: som(priceOf(pick)) }) + '</button>'
+          (state.on ? '<button class="btn paygo" id="pgo"><span class="pay-cardico"></span>' + t(x.tg ? 'pay.go' : 'pay.goTg', { n: som(priceOf(pick)) }) + '</button>' +
+            (x.tg ? '' : '<p class="pay-note">' + t('pay.goTgSub') + '</p>')
             : '<p class="pay-note">' + t('pay.off') + '</p>') +
           '<div class="pay-or"><span>' + t('pay.or') + '</span></div>' +
           (x.tg ? '<div class="pay-fr"><div class="pay-frt">👥 ' + t(rt ? 'pay.retryFriends' : 'pay.friends', { k: k }) + '</div>' +
@@ -117,7 +118,16 @@
         [].forEach.call(sheet.querySelectorAll('.pay-opt'), function (b) {
           b.onclick = function () { x.S.tap(); x.haptic(); pick = b.getAttribute('data-it'); offer(); };
         });
-        if (sheet.querySelector('#pgo')) { sheet.querySelector('#pgo').onclick = function () { x.S.tap(); x.haptic(); card(); }; }
+        if (sheet.querySelector('#pgo')) {
+          sheet.querySelector('#pgo').onclick = function () {
+            x.S.tap(); x.haptic();
+            if (x.tg) { return card(); }
+            // the website can't tell anyone their receipt was accepted: paying happens in the mini app, and the
+            // website account (tree, games) moves along with the same link (/go in src/server.js)
+            x.http('POST', '/api/event', { type: 'pay_to_tg', data: { item: pick } }).catch(function () {});
+            location.href = '/go?pay=' + encodeURIComponent(pick); // same tab, like the other Telegram buttons: in-app browsers block new windows
+          };
+        }
         sheet.querySelector('#pinv').onclick = function () { x.S.tap(); x.haptic(); if (x.tg) { invite(rt && rt.link); } else { x.openOut('https://t.me/' + (x.bot() || 'archa_ai')); } };
       }
 
@@ -167,6 +177,7 @@
             return x.http('POST', '/api/pay/receipt', { item: pick, img: img.data, hash: img.hash }, 1);
           }).then(function (r) {
             state.wait = r.wait; x.haptic('ok'); x.S.star && x.S.star(); waiting(true);
+            if (x.tg && x.askNotify) { x.askNotify(); } // the answer comes as a bot message: only if they let the bot write
             if (!x.tg) { try { localStorage.setItem('archa_paywait', String(r.id)); } catch (e) {} } // the website shows the answer next time
           }).catch(function (e) {
             send.disabled = false; send.classList.remove('busy'); send.textContent = t('pay.upload');

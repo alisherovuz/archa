@@ -97,7 +97,7 @@
   // 💵 Monetag on the website only (public/webads.js); null inside Telegram
   var WA = !tg && window.ArchaWebAds && !window.ARCHA_DEMO ? window.ArchaWebAds : null, madeNow = false;
   var Pay = window.ArchaPay && !window.ARCHA_DEMO ? window.ArchaPay({ http: http, t: t, esc: esc, haptic: haptic, toast: toast, tg: tg, S: S, tree: function () { return tree; },
-    openOut: function (u) { openOut(u); }, bot: function () { return me && me.bot; } }) : null;
+    openOut: function (u) { openOut(u); }, bot: function () { return me && me.bot; }, askNotify: function () { askNotify(); } }) : null;
   // New Year letters in the app and the Archa 2026 teaser (public/moments.js)
   var Mo = window.ArchaMoments && !window.ARCHA_DEMO ? window.ArchaMoments({ http: http, t: t, esc: esc, haptic: haptic, toast: toast, tg: tg, S: S, tree: function () { return tree; }, me: function () { return me; } }) : null;
 
@@ -2025,6 +2025,10 @@
     // a shared New Year letter box: "ny<id>" writes that person a letter, "nlbox" opens your own box (public/moments.js)
     var nlParam = param && /^(ny\d{3,15}|nlbox)$/.test(param) ? param : null;
     if (nlParam) { param = null; }
+    // "w<token>-pay-<item>" / "pay-<item>": the website's pay button sent them here, so the checkout opens in Telegram
+    // (where the bot can tell them whether the receipt was accepted)
+    var payStart = param && /(?:^|-)pay-(card|tree|pro)$/.exec(param);
+    if (payStart) { param = null; payStart = payStart[1]; }
     var chm = param && /^(?:([A-Za-z0-9]{4,12})_k|ch_)(\d{1,9})$/.exec(param);
     if (chm) { chFrom = { code: chm[1] || null, cid: Number(chm[2]) }; param = chFrom.code; }
     // report errors with enough context to find them: where the person was, which file and line, which Telegram app
@@ -2048,7 +2052,7 @@
     });
     function boot2() { return api.me(startRaw).then(start); }
     // ?pay=card|tree|pro|tree:olov|card:salyut: the checkout (from the bot's buttons), ?pay=skin: the owner's tree styles
-    var payParam = new URLSearchParams(location.search).get('pay');
+    var payParam = new URLSearchParams(location.search).get('pay') || payStart || null;
     // ?go=regions · ?go=chan: from the broadcast's buttons, straight into the regions' race or "post my tree to a channel"
     var goParam = new URLSearchParams(location.search).get('go');
     function payOpen() {

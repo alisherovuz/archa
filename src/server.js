@@ -648,7 +648,10 @@ async function adoptWeb(me, webId) {
 route('POST', '/api/me', async (req) => {
   const me = await auth(req);
   const body = await readBody(req);
-  const raw = String(body.start || me.start || '');
+  let raw = String(body.start || me.start || '');
+  // "…-pay-<item>" / "pay-<item>": sent from the website's pay button; the app opens the checkout (public/app.js)
+  const payTail = /(?:^|-)pay-(card|tree|pro)$/.exec(raw);
+  if (payTail) { raw = raw.slice(0, payTail.index); log(me, 'pay_from_web', null, { item: payTail[1] }); }
   // "w<token>": a web visitor came over to Telegram; their tree and games move with them
   if (raw[0] === 'w') { await adoptWeb(me, hopCheck(raw.slice(1), true)).catch((e) => console.warn('[adopt]', e.message)); }
   // "<code>_k<n>" / "ch_<n>": the buttons under a tree posted in a channel (src/channels.js)
@@ -2463,7 +2466,10 @@ location.href='instagram://story-camera';
       const t = url.searchParams.get('t');
       let target = deepLink(t && /^[A-Za-z0-9]{4,12}$/.test(t) ? t : '');
       const w = await webUser(req).catch(() => null);
-      if (w && w.id < 0) { target = deepLink('w' + hopToken(w.id)); }
+      // ?pay=card|tree|pro: the website's pay button. Paying happens in the mini app, where the bot can tell them the
+      // answer to their receipt; their website account (tree, games, purchases) comes along in the same link
+      const pay = /^(card|tree|pro)$/.test(url.searchParams.get('pay') || '') ? '-pay-' + url.searchParams.get('pay') : '';
+      if (w && w.id < 0) { target = deepLink('w' + hopToken(w.id) + pay); } else if (pay) { target = deepLink(pay.slice(1)); }
       res.writeHead(302, { location: target, 'cache-control': 'no-store' }); return res.end();
     }
     const wl = req.method === 'GET' && /^\/w\/([0-9a-z_]{10,40})$/.exec(url.pathname);
