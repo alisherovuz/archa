@@ -101,7 +101,9 @@
   var Pay = window.ArchaPay && !window.ARCHA_DEMO ? window.ArchaPay({ http: http, t: t, esc: esc, haptic: haptic, toast: toast, tg: tg, S: S, tree: function () { return tree; },
     openOut: function (u) { openOut(u); }, bot: function () { return me && me.bot; }, askNotify: function () { askNotify(); } }) : null;
   // New Year letters in the app and the Archa 2026 teaser (public/moments.js)
-  var Mo = window.ArchaMoments && !window.ARCHA_DEMO ? window.ArchaMoments({ http: http, t: t, esc: esc, haptic: haptic, toast: toast, tg: tg, S: S, tree: function () { return tree; }, me: function () { return me; } }) : null;
+  var Mo = window.ArchaMoments && !window.ARCHA_DEMO ? window.ArchaMoments({ http: http, t: t, esc: esc, haptic: haptic, toast: toast, tg: tg, S: S, tree: function () { return tree; }, me: function () { return me; },
+    // off Telegram, a first-time writer needs a real name before compose() can sign with it; lettersGo asks for one
+    needName: function (fn) { lettersGo(fn); } }) : null;
 
   // ── small helpers ─────────────────────────────────────────────────────────
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -742,6 +744,7 @@
           levelCard(d) + (Pay && (tg || webAccount()) ? Pay.skinCard(d) : '') +
           '<div class="board-title">' + t('owner.board') + roundChip(d) + '</div>' + boardHtml(d) +
           tgConnectHtml('owner', d.board.length) +
+          (Mo ? '<button class="btn ghost-card" id="mail">💌 ' + t('q.mail') + (d.letters ? ' · ' + d.letters : '') + '</button>' : '') +
           '<button class="btn ghost-card" id="mkcard">' + t('home.card') + '</button>' + qbButton() +
           '<button class="link" id="edit">' + t('owner.edit') + '</button>' +
           '<button class="link" id="down" style="margin-top:8px">' + t('owner.down') + '</button>';
@@ -765,7 +768,7 @@
       qbBind();
       $('#lvcard').onclick = function () { S.tap(); haptic(); levelSheet(d); };
       topMiniBind(d, function () { ownerView(code); });
-      if ($('#mail')) { $('#mail').onclick = function () { S.tap(); haptic(); Mo.letterBox(); }; }
+      if ($('#mail')) { $('#mail').onclick = function () { S.tap(); haptic(); lettersGo(function () { Mo.letterBox(); }); }; }
       if (Pay) { Pay.skinBind(p, d); }
       levelUpCheck(d);
       if (fresh) { setTimeout(function () { freshShare(d); }, 900); }
@@ -1488,6 +1491,9 @@
   }
   // a website visitor with an account (also one who just typed their name): Monetag zones, when ads are on
   function waInit(m) { if (WA && m) { WA.init(m.wads, function (type) { api.event(type); }); } }
+  // Letters, off Telegram: ask for a name first if this visitor doesn't have one yet (compose() signs with it,
+  // and src/letters.js never accepts an anonymous writer), then run fn. In Telegram, the profile name is already there.
+  function lettersGo(fn) { if (!tg && (!me.user || me.user.anon)) { return needAccount(null, fn); } fn(); }
 
   /** A first-time web visitor on an old round's link sees the newest round (each round points at the next one). */
   function peekNewest(code, hops) {
@@ -1614,7 +1620,7 @@
       // (41% of the friends who played never made one while this sat below a story box, a wish box and the regions)
       (me.tree ? '' : ownCta()) +
       '<div class="challenge"><p>' + t('challenge.sub', { n: n }) + '</p><button class="btn insta" id="fig" style="margin:0 0 12px">' + t('fstory.btn') + '</button><button class="btn green" id="chal">' + t('challenge.btn') + '</button></div>' +
-      '<div id="wishBox"></div>' + (tg && Mo ? Mo.friendCard(d) : '') +
+      '<div id="wishBox"></div>' + (Mo ? Mo.friendCard(d) : '') +
       (me.tree ? ownCta() : '') +
       tgConnectHtml('friend') +
       revealHtml(d) +
@@ -1629,7 +1635,7 @@
     $('#chal').onclick = function () { S.tap(); haptic(); shareChallenge(d); };
     $('#fig').onclick = function () { S.tap(); haptic(); instaShare(d, this, true); };
     bindTgConnect('friend', d.tree.code);
-    if (tg && Mo) { Mo.friendBind(p, d); }
+    if (Mo) { Mo.friendBind(p, d); }
     rgCardBind(function () { friendResult(d, false); }, animate === 'climbed' && !you.retried);
     if (animate && webAccount()) { setTimeout(function () { tgPushSheet(d.tree.code); }, 3200); }
     if (WA) { if (animate) { WA.done('f'); } setTimeout(function () { WA.place('result'); }, 1800); }
@@ -2154,8 +2160,10 @@
         if (g === 'regions' && rgCanPick()) { setTimeout(function () { regionsView(); }, 900); }
         if (g === 'chan' && tg && api.chans) { setTimeout(function () { if (me.tree) { chanSheet(); } else { toast(t('ch.noTree')); } }, 900); }
       }
-      if ((new URLSearchParams(location.search).get('letters') || nlParam === 'nlbox') && Mo && tg) { setTimeout(function () { Mo.letterBox(); }, 900); }
-      if (nlParam && nlParam !== 'nlbox' && Mo && tg) { var nlTo = nlParam.slice(2); setTimeout(function () { Mo.writeTo(nlTo); }, 900); }
+      // Instagram/website visitors get Letters too (Dec 2026): same box, same write flow, just not auto-opened until
+      // they have a real name (a letter always carries the writer's name, anon or not: see src/letters.js's note on why)
+      if ((new URLSearchParams(location.search).get('letters') || nlParam === 'nlbox') && Mo) { setTimeout(function () { lettersGo(function () { Mo.letterBox(); }); }, 900); }
+      if (nlParam && nlParam !== 'nlbox' && Mo) { var nlTo = nlParam.slice(2); setTimeout(function () { lettersGo(function () { Mo.writeTo(nlTo); }); }, 900); }
       if (!Pay || !tg || !/^(card|tree|pro|skin|(tree|card):[a-z]+)$/.test(payParam || '')) { return; }
       var what = payParam; payParam = null;
       setTimeout(function () {
