@@ -52,11 +52,11 @@ const DM = {
 };
 
 const POST = {
-  uz: { head: '<b>meni qanchalik yaxshi bilasizlar?</b> 🎄', sub: "10 ta savol, men haqimda. kim ko'p topsa, archamning tepasida turadi ;)",
+  uz: { head: '<b>meni qanchalik yaxshi bilasizlar?</b> 🎄', sub: (k) => `${k} ta savol, men haqimda. kim ko'p topsa, archamning tepasida turadi ;)`,
     top: '🏆 <b>kim tepada</b>', played: (n) => `👥 ${n} kishi o'ynadi`, empty: "hali hech kim o'ynamadi. birinchi bo'ling ;)", play: "🎄 o'ynash", own: "✨ o'z archamni yasash" },
-  ru: { head: '<b>насколько хорошо вы меня знаете?</b> 🎄', sub: '10 вопросов обо мне. кто угадает больше всех, тот на верхушке моей ёлки ;)',
+  ru: { head: '<b>насколько хорошо вы меня знаете?</b> 🎄', sub: (k) => `${k} вопросов обо мне. кто угадает больше всех, тот на верхушке моей ёлки ;)`,
     top: '🏆 <b>на верхушке</b>', played: (n) => `👥 сыграли: ${n}`, empty: 'пока никто не играл. будьте первыми ;)', play: '🎄 играть', own: '✨ сделать свою ёлку' },
-  en: { head: '<b>how well do you know me?</b> 🎄', sub: '10 questions about me. whoever gets the most sits at the top of my tree ;)',
+  en: { head: '<b>how well do you know me?</b> 🎄', sub: (k) => `${k} questions about me. whoever gets the most sits at the top of my tree ;)`,
     top: '🏆 <b>top of the tree</b>', played: (n) => `👥 ${n} played`, empty: 'nobody played yet. be the first ;)', play: '🎄 play', own: '✨ make my own tree' }
 };
 
@@ -137,16 +137,18 @@ function create(opts) {
   async function board(p) {
     const r = await q(`SELECT name, score, retried, count(*) OVER () AS n FROM plays
         WHERE tree_id = $1 AND finished_at IS NOT NULL ORDER BY score DESC, finished_at ASC LIMIT 10`, [p.tree]);
-    return { rows: r.rows, n: r.rows.length ? Number(r.rows[0].n) : 0 };
+    // how many questions the tree has (10 for every tree before 6 Dec; 10-30 since), read once per post
+    if (!p.qn) { p.qn = Number((await q('SELECT jsonb_array_length(questions) AS k FROM trees WHERE id=$1', [p.tree])).rows[0]?.k) || 10; }
+    return { rows: r.rows, n: r.rows.length ? Number(r.rows[0].n) : 0, of: p.qn };
   }
   function caption(p, b, withName) {
     const t = POST[p.lang] || POST.uz;
     const lines = [];
     if (withName) { lines.push(`🎄 <b>${esc(short(p.name, 40))}</b>`, ''); }
-    lines.push(t.head, '', t.sub, '');
+    lines.push(t.head, '', t.sub((b && b.of) || p.qn || 10), '');
     if (b.n) {
       lines.push(t.top);
-      b.rows.forEach((r, i) => lines.push(`${MEDALS[i] || (i + 1) + '.'} ${esc(short(r.name, 20))} · ${r.score}/10${r.retried ? ' 🔁' : ''}`));
+      b.rows.forEach((r, i) => lines.push(`${MEDALS[i] || (i + 1) + '.'} ${esc(short(r.name, 20))} · ${r.score}/${b.of || 10}${r.retried ? ' 🔁' : ''}`));
       lines.push('', t.played(fmt(b.n)));
     } else { lines.push(t.empty); }
     return lines.join('\n');
@@ -165,6 +167,7 @@ function create(opts) {
     posting.add(cid);
     try {
       const p = { id: 0, cid, chat: c.chat_id, msg: 0, tree: Number(tree.id), code: tree.code, lang: POST[tree.lang] ? tree.lang : 'uz', photo: true, name: tree.owner_name, last: '', dirty: false, at: now(), fails: 0 };
+      p.qn = Number((await q('SELECT jsonb_array_length(questions) AS k FROM trees WHERE id=$1', [p.tree]).catch(() => ({ rows: [] }))).rows[0]?.k) || 10;
       const text = caption(p, { rows: [], n: 0 }, false);
       let r = null;
       const kept = photoIds.get(p.tree);

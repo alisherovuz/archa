@@ -174,6 +174,11 @@ CREATE INDEX IF NOT EXISTS pay_orders_wait ON pay_orders (status) WHERE status =
 CREATE INDEX IF NOT EXISTS pay_orders_hash ON pay_orders (hash);
 -- did the bot manage to tell them the answer to their receipt? if not, the app tells them on its next open
 ALTER TABLE pay_orders ADD COLUMN IF NOT EXISTS told BOOLEAN;
+-- rounds (6 Dec): an owner can start round 2 with new questions; round 1 stays, with its friends and wishes.
+-- prev_id: the round before; next_code: the round after (friends who open an old round's link are offered the new one)
+ALTER TABLE trees ADD COLUMN IF NOT EXISTS prev_id INT;
+ALTER TABLE trees ADD COLUMN IF NOT EXISTS round SMALLINT NOT NULL DEFAULT 1;
+ALTER TABLE trees ADD COLUMN IF NOT EXISTS next_code TEXT;
 CREATE TABLE IF NOT EXISTS pay_owned (user_id BIGINT NOT NULL, item TEXT NOT NULL, via TEXT NOT NULL, at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (user_id, item));
 CREATE TABLE IF NOT EXISTS tree_skins (user_id BIGINT PRIMARY KEY, skin SMALLINT NOT NULL, at TIMESTAMPTZ NOT NULL DEFAULT now());
 -- Yangi yil maktublari (src/letters.js): letters sealed until New Year, and who is writing one right now

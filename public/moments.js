@@ -200,7 +200,7 @@
       var n = document.createElement('div'); n.className = 'teaser';
       var sp = ''; for (var k = 0; k < 40; k++) { sp += '<i class="spark" style="left:' + (k * 53 % 100) + '%;top:' + (k * 29 % 100) + '%;animation-delay:' + (k * 0.21 % 3).toFixed(2) + 's"></i>'; }
       n.innerHTML = sp + '<button class="pay-round ny-x" aria-label="close">✕</button><div class="tt">' + t('wr.soon') + '</div><h1>' + t('wr.title') + '</h1><p class="ts">' + t('wr.sub') + '</p>' +
-        '<div class="fan"><div class="sl"><b>' + t('wr.s2') + '</b><div class="n">👑</div><div class="l">' + (top ? esc(top.name) + ' · ' + top.score + '/10' : '???') + '</div></div>' +
+        '<div class="fan"><div class="sl"><b>' + t('wr.s2') + '</b><div class="n">👑</div><div class="l">' + (top ? esc(top.name) + ' · ' + (top.pts != null ? top.pts : top.score) + '/' + ((d.tree && d.tree.of) || 10) : '???') + '</div></div>' +
         '<div class="sl"><b>' + t('wr.s3') + '</b><div class="n">🕵️</div><div class="l">' + t('wr.s3l') + '</div></div>' +
         '<div class="sl"><b>' + t('wr.s1') + '</b><div class="n">' + d.board.length + '</div><div class="l">' + t('wr.s1l') + '</div><span class="lk">🔒</span></div></div>' +
         '<div class="cdown" id="wcd"></div><button class="btn" id="wnot">' + t(asked ? 'wr.notified' : 'wr.notify') + '</button><p class="hint">' + t('wr.hint') + '</p>';

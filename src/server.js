@@ -28,7 +28,11 @@ let storageTurn = 0;
 // Telegram ids allowed into the admin panel (comma separated)
 const ADMIN_IDS = new Set(String(process.env.ADMIN_IDS || '').split(',').map((x) => x.trim()).filter(Boolean));
 const PUBLIC = path.join(__dirname, '..', 'public');
-const ROUNDS = 10;
+// a tree has 10 to 30 questions (6 Dec: the owner picks 10, 15, 20 or types a number); 10 is the default
+const Q_MIN = 10, Q_MAX = 30;
+// the tree always has 10 strings of lights: a score becomes a branch. All right is the star, none is the box, and
+// with 10 questions the branch is the score itself (every tree made before 6 Dec looks exactly the same)
+const branchOf = (s, n) => (!n || n === 10 ? s : s >= n ? 10 : s <= 0 ? 0 : Math.min(9, Math.max(1, Math.round(s * 10 / n))));
 const NAME_MAX = 24;
 const WISH_MAX = 120;
 
@@ -39,57 +43,57 @@ const T = {
     noCode: 'Bunday kodli archa topilmadi. Raqamlarni tekshirib ko\'r.',
     startFriend: (n) => `${n} seni archasiga chaqirdi.\nUni qanchalik bilasan? Ko'ramiz ;)`,
     open: '🎄 Archani ochish', play: '🎄 O\'ynash',
-    joined: (n, r, s) => s > 0 ? `${n} archangga chiqdi: ${s}-shox, ${s}/10. Hozir ${r}-o'rinda.` : `${n} archangga chiqa olmadi, qutida qoldi. 0/10 ;)`,
+    joined: (n, r, s, of = 10) => s > 0 ? `${n} archangga chiqdi: ${branchOf(s, of)}-shox, ${s}/${of}. Hozir ${r}-o'rinda.` : `${n} archangga chiqa olmadi, qutida qoldi. 0/${of} ;)`,
     level: { 3: "🥈 archang <b>Kumush archa</b> bo'ldi! qor bosgandek yaltirab turibdi ;) 10 ta do'st bo'lsa, Oltin bo'ladi", 10: "🥇 archang <b>Oltin archa</b> bo'ldi! 25 ta do'st bo'lsa, Olmos bo'ladi 💎", 25: "💎 archang <b>Olmos archa</b> bo'ldi! eng zo'rlaridan birisan ;)" },
     wished: (n, w) => `💌 ${n} archangga tilak ildi:\n«${w}»`,
     replied: (n, r) => `💬 ${n} tilagingga javob yozdi:\n«${r}»`,
     replySent: 'Javobing yuborildi.', replyStored: 'Saqlandi. Do\'sting archani ochganda ko\'radi.', seeTree: (n) => `🎄 ${n}ning archasi`,
-    nudge: (o, sc) => sc >= 8 ? `${o}ni zo'r bilarkansan, ${sc}/10 ;)\nDo'stlaring seni shunchalik biladimi? Archangni bezab, tekshirib ko'r.` : sc > 0 ? `${o}ning archasida ${sc}-shoxga chiqding ;)\nEndi o'zingnikini bezat. Ko'ramiz, seni kim yaxshiroq biladi.` : `${o}ning archasida qutida qolding 📦\nHech qisi yo'q. O'z archangni bezat, alamingni do'stlaringdan olasan ;)`,
+    nudge: (o, sc, of = 10) => branchOf(sc, of) >= 8 ? `${o}ni zo'r bilarkansan, ${sc}/${of} ;)\nDo'stlaring seni shunchalik biladimi? Archangni bezab, tekshirib ko'r.` : sc > 0 ? `${o}ning archasida ${branchOf(sc, of)}-shoxga chiqding ;)\nEndi o'zingnikini bezat. Ko'ramiz, seni kim yaxshiroq biladi.` : `${o}ning archasida qutida qolding 📦\nHech qisi yo'q. O'z archangni bezat, alamingni do'stlaringdan olasan ;)`,
     nudgeBtn: '🎄 Archamni bezash',
     replyBtn: '💬 Javob yozish', replyPrompt: (n) => `${n}ga javobingni yoz 👇`, replyPh: 'Javob…', replyLost: 'Qaysi tilakka javob ekanini topolmadim. Tilak ostidagi «💬 Javob yozish» tugmasini bos.',
     see: '🎄 Archamni ko\'rish',
     shareCaption: (n) => `${n}ning Yangi yil archasi 🎄\nKim meni eng yaxshi biladi? Tepaga chiqa olasanmi? ;)`,
     shareApp: 'O\'z archangni bezab, do\'stlaringni tekshirib ko\'r ;)',
     shareBtn: '🎄 Archaga chiqish', shareAppBtn: '🎄 Archa yasash',
-    challenge: (o, sc) => `${o}ning archasida ${sc}/10 topdim.\nSen uni mendan yaxshiroq bilasanmi? ;)`
+    challenge: (o, sc, of = 10) => `${o}ning archasida ${sc}/${of} topdim.\nSen uni mendan yaxshiroq bilasanmi? ;)`
   },
   ru: {
     start: 'Наряжаешь свою ёлку и кидаешь друзьям.\nКто знает тебя лучше всех, тот и наверху ;)\n\nЕсть код ёлки друга? Пришли его сюда.',
     noCode: 'Ёлки с таким кодом нет. Проверь цифры.',
     startFriend: (n) => `${n} зовёт тебя на свою ёлку.\nНасколько хорошо ты знаешь ${n}? Посмотрим ;)`,
     open: '🎄 Открыть ёлку', play: '🎄 Играть',
-    joined: (n, r, s) => s > 0 ? `${n} теперь на твоей ёлке: ветка ${s}, ${s}/10. Сейчас ${r}-е место.` : `${n} не попал(а) на ёлку и остался(ась) в коробке. 0/10 ;)`,
+    joined: (n, r, s, of = 10) => s > 0 ? `${n} теперь на твоей ёлке: ветка ${branchOf(s, of)}, ${s}/${of}. Сейчас ${r}-е место.` : `${n} не попал(а) на ёлку и остался(ась) в коробке. 0/${of} ;)`,
     level: { 3: '🥈 твоя ёлка стала <b>Серебряной</b>! блестит, как под снегом ;) 10 друзей, и будет Золотой', 10: '🥇 твоя ёлка стала <b>Золотой</b>! 25 друзей, и будет Алмазной 💎', 25: '💎 твоя ёлка стала <b>Алмазной</b>! ты среди лучших ;)' },
     wished: (n, w) => `💌 ${n} повесил(а) пожелание на твою ёлку:\n«${w}»`,
     replied: (n, r) => `💬 ${n} ответил(а) на твоё пожелание:\n«${r}»`,
     replySent: 'Ответ отправлен.', replyStored: 'Сохранено. Друг увидит, когда откроет ёлку.', seeTree: (n) => `🎄 Ёлка ${n}`,
-    nudge: (o, sc) => sc >= 8 ? `Ты отлично знаешь ${o}: ${sc}/10 ;)\nА твои друзья знают тебя так же? Наряди свою ёлку и проверь.` : sc > 0 ? `Ты на ${sc}-й ветке ёлки ${o} ;)\nТеперь наряди свою. Посмотрим, кто знает тебя лучше.` : `Ты остался(ась) в коробке на ёлке ${o} 📦\nНичего страшного. Наряди свою и отыграйся на друзьях ;)`,
+    nudge: (o, sc, of = 10) => branchOf(sc, of) >= 8 ? `Ты отлично знаешь ${o}: ${sc}/${of} ;)\nА твои друзья знают тебя так же? Наряди свою ёлку и проверь.` : sc > 0 ? `Ты на ${branchOf(sc, of)}-й ветке ёлки ${o} ;)\nТеперь наряди свою. Посмотрим, кто знает тебя лучше.` : `Ты остался(ась) в коробке на ёлке ${o} 📦\nНичего страшного. Наряди свою и отыграйся на друзьях ;)`,
     nudgeBtn: '🎄 Нарядить свою ёлку',
     replyBtn: '💬 Ответить', replyPrompt: (n) => `Напиши ответ для ${n} 👇`, replyPh: 'Ответ…', replyLost: 'Не понял, на какое пожелание это ответ. Нажми «💬 Ответить» под пожеланием.',
     see: '🎄 Моя ёлка',
     shareCaption: (n) => `Новогодняя ёлка ${n} 🎄\nКто знает меня лучше всех? Доберёшься до верхушки? ;)`,
     shareApp: 'Наряди свою ёлку и проверь друзей ;)',
     shareBtn: '🎄 На ёлку', shareAppBtn: '🎄 Сделать ёлку',
-    challenge: (o, sc) => `Я угадал(а) ${sc}/10 на ёлке ${o}.\nА ты знаешь ${o} лучше меня? ;)`
+    challenge: (o, sc, of = 10) => `Я угадал(а) ${sc}/${of} на ёлке ${o}.\nА ты знаешь ${o} лучше меня? ;)`
   },
   en: {
     start: 'you decorate your New Year tree and send it to friends.\nwhoever knows you best ends up on top ;)\n\ngot a friend\'s tree code? send it here.',
     noCode: 'no tree with that code. check the digits.',
     startFriend: (n) => `${n} invited you to their tree.\nhow well do you know them? let's see ;)`,
     open: '🎄 Open the tree', play: '🎄 Play',
-    joined: (n, r, s) => s > 0 ? `${n} is on your tree: branch ${s}, ${s}/10. #${r} right now.` : `${n} didn't make it onto your tree. stuck in the box, 0/10 ;)`,
+    joined: (n, r, s, of = 10) => s > 0 ? `${n} is on your tree: branch ${branchOf(s, of)}, ${s}/${of}. #${r} right now.` : `${n} didn't make it onto your tree. stuck in the box, 0/${of} ;)`,
     level: { 3: "🥈 your tree is now <b>Silver</b>! sparkling like fresh snow ;) 10 friends and it turns Gold", 10: '🥇 your tree is now <b>Gold</b>! 25 friends and it turns Diamond 💎', 25: "💎 your tree is now <b>Diamond</b>! one of the very best ;)" },
     wished: (n, w) => `💌 ${n} hung a wish on your tree:\n"${w}"`,
     replied: (n, r) => `💬 ${n} replied to your wish:\n"${r}"`,
     replySent: 'reply sent.', replyStored: 'saved. your friend will see it when they open the tree.', seeTree: (n) => `🎄 ${n}'s tree`,
-    nudge: (o, sc) => sc >= 8 ? `you know ${o} really well: ${sc}/10 ;)\ndo your friends know you this well? make your tree and find out.` : sc > 0 ? `you made it to branch ${sc} on ${o}'s tree ;)\nnow decorate your own. let's see who knows you best.` : `you ended up in the box on ${o}'s tree 📦\nno worries. make your own tree and take it out on your friends ;)`,
+    nudge: (o, sc, of = 10) => branchOf(sc, of) >= 8 ? `you know ${o} really well: ${sc}/${of} ;)\ndo your friends know you this well? make your tree and find out.` : sc > 0 ? `you made it to branch ${branchOf(sc, of)} on ${o}'s tree ;)\nnow decorate your own. let's see who knows you best.` : `you ended up in the box on ${o}'s tree 📦\nno worries. make your own tree and take it out on your friends ;)`,
     nudgeBtn: '🎄 Decorate my tree',
     replyBtn: '💬 Reply', replyPrompt: (n) => `write your reply to ${n} 👇`, replyPh: 'reply…', replyLost: 'not sure which wish this is for. tap «💬 Reply» under the wish.',
     see: '🎄 My tree',
     shareCaption: (n) => `${n}'s New Year tree 🎄\nwho knows me best? can you reach the top? ;)`,
     shareApp: 'decorate your own tree and test your friends ;)',
     shareBtn: '🎄 Get on the tree', shareAppBtn: '🎄 Make a tree',
-    challenge: (o, sc) => `i got ${sc}/10 on ${o}'s tree.\nthink you know them better? ;)`
+    challenge: (o, sc, of = 10) => `i got ${sc}/${of} on ${o}'s tree.\nthink you know them better? ;)`
   }
 };
 const L = (lang) => T[lang] || T.uz;
@@ -381,7 +385,7 @@ const ownerCache = new Map(); // treeId → { row, at }
 async function ownerFor(treeId) {
   const k = String(treeId), c = ownerCache.get(k);
   if (c && Date.now() - c.at < 120000) { return c.row; }
-  const row = (await q(`SELECT t.code, t.owner_id, u.lang, u.can_notify FROM trees t JOIN users u ON u.id=t.owner_id WHERE t.id=$1 AND t.deleted_at IS NULL`, [treeId])).rows[0];
+  const row = (await q(`SELECT t.code, t.owner_id, u.lang, u.can_notify, jsonb_array_length(t.questions) AS qn FROM trees t JOIN users u ON u.id=t.owner_id WHERE t.id=$1 AND t.deleted_at IS NULL`, [treeId])).rows[0];
   trim(ownerCache, 20000);
   ownerCache.set(k, { row, at: Date.now() });
   return row;
@@ -415,7 +419,7 @@ async function notifyOwner(playId) {
   const rows = await board(p.tree_id);
   const me = rows.find((x) => Number(x.user_id) === Number(p.user_id));
   const tx = L(t.lang), lv = tx.level && tx.level[rows.length]; // 3, 10, 25 friends: a new tree level (Kumush, Oltin, Olmos)
-  const line = tx.joined(await tagName(p.user_id, p.name, t.lang), me ? me.rank : rows.length, p.score);
+  const line = tx.joined(await tagName(p.user_id, p.name, t.lang), me ? me.rank : rows.length, p.score, Number(t.qn) || 10);
   await sendOwner(t, lv ? escH(line) + '\n\n' + lv : line, lv ? 'HTML' : undefined);
 }
 async function notifyWish(treeId, name, wish, playId) {
@@ -800,6 +804,19 @@ route('POST', '/api/channels/post', async (req) => {
   return Channels.postFromApp(me.id, Number(b.id));
 });
 
+/** A tree's questions from the app: Q_MIN..Q_MAX different questions, each with one of its options picked. */
+function treeQuestions(answers) {
+  answers = Array.isArray(answers) ? answers : [];
+  if (answers.length < Q_MIN || answers.length > Q_MAX) { throw new HttpError(400, `need ${Q_MIN}-${Q_MAX} answers`); }
+  const seen = new Set();
+  return answers.map((x) => {
+    const id = Number(x && x.q), a = Number(x && x.a);
+    const n = QUESTIONS.optionCount(id);
+    if (!n || seen.has(id) || !Number.isInteger(a) || a < 0 || a >= n) { throw new HttpError(400, 'bad answer'); }
+    seen.add(id); return { q: id, a };
+  });
+}
+
 route('POST', '/api/trees', async (req) => {
   const me = await auth(req);
   const body = await readBody(req);
@@ -807,23 +824,24 @@ route('POST', '/api/trees', async (req) => {
   if (!j.ok) { throw new HttpError(428, 'join the channel first'); }
   const name = clean(body.name || me.name, NAME_MAX);
   const lang = ['uz', 'ru', 'en'].includes(body.lang) ? body.lang : me.lang;
-  const answers = Array.isArray(body.answers) ? body.answers : [];
+  const qs = treeQuestions(body.answers);
   if (!name) { throw new HttpError(400, 'name required'); }
-  if (answers.length !== ROUNDS) { throw new HttpError(400, `need ${ROUNDS} answers`); }
-  const seen = new Set();
-  const qs = answers.map((x) => {
-    const id = Number(x && x.q), a = Number(x && x.a);
-    const n = QUESTIONS.optionCount(id);
-    if (!n || seen.has(id) || !Number.isInteger(a) || a < 0 || a >= n) { throw new HttpError(400, 'bad answer'); }
-    seen.add(id); return { q: id, a };
-  });
-  const existing = (await q('SELECT code FROM trees WHERE owner_id=$1 AND deleted_at IS NULL', [me.id])).rows[0];
-  if (existing) { throw new HttpError(409, 'you already have a tree'); }
+  const existing = (await q('SELECT id, code, round FROM trees WHERE owner_id=$1 AND deleted_at IS NULL ORDER BY id DESC LIMIT 1', [me.id])).rows[0];
+  // round 2 (and 3, …): a new tree with new questions for the same owner; the round before stays as it was
+  const round2 = body.round2 && existing ? existing : null;
+  if (existing && !round2) { throw new HttpError(409, 'you already have a tree'); }
   for (let i = 0; i < 5; i++) {
     const code = newCode();
     try {
-      await q('INSERT INTO trees (code, owner_id, owner_name, lang, questions, short_code) VALUES ($1,$2,$3,$4,$5,$6)', [code, me.id, name, lang, JSON.stringify(qs), await newShortCode()]);
-      log(me, 'tree_create', code, { name, lang });
+      await q('INSERT INTO trees (code, owner_id, owner_name, lang, questions, short_code, prev_id, round) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+        [code, me.id, name, lang, JSON.stringify(qs), await newShortCode(), round2 ? round2.id : null, round2 ? (Number(round2.round) || 1) + 1 : 1]);
+      if (round2) {
+        await q('UPDATE trees SET next_code=$2 WHERE id=$1', [round2.id, code]);
+        treeCache.delete(round2.code);
+        log(me, 'round_create', code, { round: (Number(round2.round) || 1) + 1, from: round2.code, n: qs.length });
+        return { code };
+      }
+      log(me, 'tree_create', code, { name, lang, n: qs.length });
       Channels.treeMade(me.id);
       Regions.credit(me.id);
       return { code };
@@ -834,6 +852,19 @@ route('POST', '/api/trees', async (req) => {
 
 route('GET', '/api/trees/:code', async (req, m) => treeView(await auth(req), m.code));
 
+// the round before this one (its code, and every question asked in it and the rounds before it)
+async function prevRound(id) {
+  const out = { code: null, used: [] };
+  for (let i = 0; id && i < 20; i++) {
+    const r = (await q('SELECT id, code, prev_id, questions, deleted_at FROM trees WHERE id=$1', [id])).rows[0];
+    if (!r) { break; }
+    if (!out.code && !r.deleted_at) { out.code = r.code; }
+    for (const x of r.questions) { out.used.push(x.q); }
+    id = r.prev_id;
+  }
+  return out;
+}
+
 async function treeView(me, code) {
   const t = await getTree(code);
   const isOwner = Number(t.owner_id) === me.id;
@@ -843,19 +874,26 @@ async function treeView(me, code) {
   const meRow = rows.find((r) => Number(r.user_id) === me.id);
   const letters = isOwner ? await Letters.count(me.id).catch(() => 0) : undefined; // the 📬 number on the owner's letter box
   if (!isOwner && me.id) { log(me, 'tree_view', t.code, { owner: t.owner_name, players: rows.length }); }
+  const N = t.questions.length;
+  // the owner may still swap questions while nobody has started the quiz (no scores to break)
+  const fresh = isOwner && !rows.length ? !(await q('SELECT 1 FROM plays WHERE tree_id=$1 LIMIT 1', [t.id])).rows[0] : false;
+  const prev = t.prev_id ? await prevRound(t.prev_id) : null;
+  // scores go out as branches (0-10, what the tree, the colours and the texts use); pts and of are the real count
   return {
     tree: { code: t.code, short: t.short_code, ownerName: t.owner_name, lang: t.lang, questions: t.questions.map((x) => x.q), mine: isOwner ? t.questions.map((x) => x.a) : undefined,
+      of: N, round: Number(t.round) || 1, next: t.next_code || undefined, prev: prev ? prev.code : undefined, canSwap: fresh || undefined,
+      used: isOwner && prev ? prev.used : undefined, // questions already asked in earlier rounds: round 2 picks others
       crown: M2.isWho(t.owner_id) || undefined, // the 2,000,000th player's tree
       skin: Pay.skinOf(t.owner_id) || undefined }, // the style the owner picked (src/pay.js)
     isOwner, letters,
     link: me.web ? `${SHARE_URL}/t/${t.code}` : deepLink(t.code),
     webLink: `${SHARE_URL}/t/${t.code}`,
-    you: mine ? { progress: mine.answers.length, answers: mine.answers, score: mine.score, finished: !!mine.finished_at, wish: mine.wish, reply: mine.reply, rank: meRow ? meRow.rank : null, rescored,
+    you: mine ? { progress: mine.answers.length, answers: mine.answers, score: branchOf(mine.score, N), pts: mine.score, finished: !!mine.finished_at, wish: mine.wish, reply: mine.reply, rank: meRow ? meRow.rank : null, rescored,
       // one retry, as long as they haven't looked at the owner's answers
       retried: mine.retried, canRetry: !!mine.finished_at && !mine.retried && !mine.revealed,
       reveal: mine.finished_at && mine.revealed ? revealOf(t, mine) : undefined } : null,
     board: rows.map((r) => ({
-      id: r.id, name: r.name, score: r.score, rank: r.rank, you: Number(r.user_id) === me.id, re: r.retried || undefined, // 🔁 second try
+      id: r.id, name: r.name, score: branchOf(r.score, N), pts: r.score, rank: r.rank, you: Number(r.user_id) === me.id, re: r.retried || undefined, // 🔁 second try
       hasWish: !!r.wish, wish: isOwner || Number(r.user_id) === me.id ? r.wish : undefined,
       reply: isOwner || Number(r.user_id) === me.id ? r.reply : undefined
     }))
@@ -958,7 +996,7 @@ route('POST', '/api/trees/:code/answer', async (req, m) => {
   const body = await readBody(req);
   const t = await getTree(m.code);
   const i = Number(body.i), o = Number(body.o);
-  if (!Number.isInteger(i) || i < 0 || i >= ROUNDS) { throw new HttpError(400, 'bad index'); }
+  if (!Number.isInteger(i) || i < 0 || i >= t.questions.length) { throw new HttpError(400, 'bad index'); }
   const key = t.id + '|' + me.id, kept = qorders.get(key);
   let ord = kept && Date.now() - kept.at < QO_TTL ? kept.o : null;
   if (!ord) {
@@ -975,11 +1013,11 @@ route('POST', '/api/trees/:code/answer', async (req, m) => {
   const r = await q(`UPDATE plays SET answers = answers || $3::jsonb, score = score + $4,
                        finished_at = CASE WHEN jsonb_array_length(answers) + 1 >= $6 THEN now() ELSE finished_at END
                      WHERE tree_id=$1 AND user_id=$2 AND finished_at IS NULL AND jsonb_array_length(answers)=$5
-                     RETURNING id, score, jsonb_array_length(answers) AS n, retried`, [t.id, me.id, JSON.stringify([o]), correct ? 1 : 0, i, ROUNDS]);
+                     RETURNING id, score, jsonb_array_length(answers) AS n, retried`, [t.id, me.id, JSON.stringify([o]), correct ? 1 : 0, i, t.questions.length]);
   if (!r.rows[0]) { qorders.delete(key); throw new HttpError(409, 'already answered'); }
   const out = { correct }; // the right answer is never revealed, so it can't be passed on
   // single answers aren't logged anymore (10 rows per game); the play row already holds every answer
-  if (r.rows[0].n === ROUNDS) {
+  if (r.rows[0].n === t.questions.length) {
     qorders.delete(key);
     dropBoard(t.id);
     const rows = await board(t.id);
@@ -1049,11 +1087,30 @@ route('POST', '/api/trees/:code/answers', async (req, m) => {
   return { ok: true, rescored: plays.length };
 });
 
+// the owner swaps questions (or changes how many there are) while nobody has started the quiz yet
+route('POST', '/api/trees/:code/questions', async (req, m) => {
+  const me = await auth(req);
+  const body = await readBody(req);
+  const t = await getTree(m.code);
+  if (Number(t.owner_id) !== me.id) { throw new HttpError(403, 'not yours'); }
+  const qs = treeQuestions(body.answers);
+  const r = await q(`UPDATE trees SET questions=$2, edited_at=now() WHERE id=$1 AND NOT EXISTS (SELECT 1 FROM plays WHERE tree_id=$1) RETURNING id`, [t.id, JSON.stringify(qs)]);
+  if (!r.rows[0]) { throw new HttpError(409, 'someone already played'); }
+  treeCache.delete(t.code); dropBoard(t.id);
+  log(me, 'questions_swap', t.code, { n: qs.length });
+  return { ok: true };
+});
+
 route('DELETE', '/api/trees/:code', async (req, m) => {
   const me = await auth(req);
   const t = await getTree(m.code);
   if (Number(t.owner_id) !== me.id) { throw new HttpError(403, 'not yours'); }
   await q('UPDATE trees SET deleted_at=now() WHERE id=$1', [t.id]);
+  // taking down round 2 opens round 1 again: its link no longer points at a round that is gone
+  if (t.prev_id) {
+    const pr = (await q('UPDATE trees SET next_code=NULL WHERE id=$1 AND next_code=$2 RETURNING code', [t.prev_id, t.code])).rows[0];
+    if (pr) { treeCache.delete(pr.code); }
+  }
   Top.drop(t.id);
   ownerCache.delete(String(t.id));
   treeCache.delete(t.code); dropBoard(t.id);
@@ -1389,7 +1446,7 @@ route('POST', '/api/share', async (req) => {
       // a friend who finished passes the owner's tree on as a challenge
       const pl = (await q('SELECT score FROM plays WHERE tree_id=$1 AND user_id=$2 AND finished_at IS NOT NULL', [t.id, me.id])).rows[0];
       if (!pl) { throw new HttpError(403, 'play it first'); }
-      caption = tx.challenge(t.owner_name, pl.score); kind = 'challenge';
+      caption = tx.challenge(t.owner_name, pl.score, t.questions.length); kind = 'challenge';
     }
     url = deepLink(t.code); btn = tx.shareBtn;
   } else if (kind === 'app') { caption = tx.shareApp; url = deepLink(); btn = tx.shareAppBtn; }
@@ -1506,18 +1563,18 @@ async function nudgeSweep() {
         SELECT DISTINCT ON (user_id) user_id, tree_id, score, finished_at FROM plays
         WHERE finished_at IS NOT NULL AND finished_at < now() - make_interval(mins => $1) AND finished_at > now() - interval '2 hours'
         ORDER BY user_id, finished_at DESC)
-      SELECT r.user_id AS id, u.first_name, u.lang, r.score, t.owner_name, t.code
+      SELECT r.user_id AS id, u.first_name, u.lang, r.score, t.owner_name, t.code, t.qn
       FROM recent r
       CROSS JOIN LATERAL (SELECT x.first_name, x.lang FROM users x WHERE x.id = r.user_id AND x.can_notify AND x.nudged_at IS NULL
                           AND NOT EXISTS (SELECT 1 FROM trees mine WHERE mine.owner_id = x.id) OFFSET 0) u
-      CROSS JOIN LATERAL (SELECT owner_name, code FROM trees WHERE id = r.tree_id OFFSET 0) t
+      CROSS JOIN LATERAL (SELECT owner_name, code, jsonb_array_length(questions) AS qn FROM trees WHERE id = r.tree_id OFFSET 0) t
       LIMIT ${NUDGE_BATCH}`, [NUDGE_AFTER_MIN])).rows;
   const one = async (u) => {
     // claim first, so two server instances never message the same person twice
     const claimed = (await q('UPDATE users SET nudged_at=now() WHERE id=$1 AND nudged_at IS NULL RETURNING id', [u.id])).rows[0];
     if (!claimed) { return; }
     const tx = L(u.lang);
-    const r = await sendUser({ chat_id: u.id, text: tx.nudge(u.owner_name, u.score), reply_markup: { inline_keyboard: [[{ text: tx.nudgeBtn, web_app: { url: `${APP_URL}/?make=1` } }]] } });
+    const r = await sendUser({ chat_id: u.id, text: tx.nudge(u.owner_name, u.score, Number(u.qn) || 10), reply_markup: { inline_keyboard: [[{ text: tx.nudgeBtn, web_app: { url: `${APP_URL}/?make=1` } }]] } });
     log({ id: Number(u.id), name: u.first_name }, r.ok ? 'nudge' : 'nudge_fail', u.code, r.ok ? { owner: u.owner_name, score: u.score } : { error: r.description });
     return r;
   };
