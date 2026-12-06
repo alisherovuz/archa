@@ -2111,7 +2111,7 @@
   // Over the last 10,000 players a small countdown sits at the top of the app. At the moment everyone in the app sees the
   // show, and everyone who was a player before the moment sees it once on their next visit (for two days).
   // The count comes with /api/me; near the end the app asks the public numbers again every few seconds.
-  // ?m2=demo (countdown, then the moment), ?m2=done (a later visit), ?m2=who (the 2,000,000th): nothing counted or saved.
+  // ?m2=demo (countdown, then the moment), ?m2=done (a later visit), ?m2=who (the milestone-th): nothing counted or saved.
   var m2 = { s: null, t0: 0, chip: null, shown: Infinity, text: '', tick: null, polls: 0, playing: false, demo: null };
   function m2Num(n) { return String(Math.max(0, Math.round(n))).replace(/\B(?=(\d{3})+(?!\d))/g, ' '); }
   function m2Left() { var s = m2.s; return s.n - (s.u + (s.r || 0) * Math.min(45, (Date.now() - m2.t0) / 1000)); }
@@ -2120,9 +2120,9 @@
     if (!m2.s && (demo === 'demo' || demo === 'done' || demo === 'who')) {
       m2.demo = demo;
       if (demo === 'demo') {
-        s = { n: 2000000, near: 10000, u: 1999957, r: 3.1 };
+        s = { n: 3000000, near: 10000, u: 2999957, r: 3.1 };
         setTimeout(function () { if (m2.s && !m2.s.at) { m2.s.at = Date.now(); m2Reached(); } }, 14000);
-      } else { s = { n: 2000000, near: 10000, at: Date.now() - 3600000, in: true, who: demo === 'who' || undefined }; }
+      } else { s = { n: 3000000, near: 10000, at: Date.now() - 3600000, in: true, who: demo === 'who' || undefined }; }
     }
     if (!s || m2.s) { return; }
     m2.s = s; m2.t0 = Date.now();
@@ -2163,7 +2163,7 @@
   }
   function m2Show(o) {
     if (m2.playing) { return; } m2.playing = true;
-    var demo = !!m2.demo, N = (m2.s && m2.s.n) || 2000000;
+    var demo = !!m2.demo, N = (m2.s && m2.s.n) || 3000000;
     if (!demo) { store('archa_m2', '1'); api.event(o.live ? 'm2_live' : 'm2_show'); }
     var from = Math.min(N - 1, Math.max(N - 9999, o.from || N - 13 - Math.floor(Math.random() * 60)));
     var a = String(from), b = String(N), odo = '', turns = [1, 1, 1, 2, 2, 3, 3], steps = [];

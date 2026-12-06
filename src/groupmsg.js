@@ -19,24 +19,24 @@ const short = (s, n) => { const a = [...String(s || '').replace(/[\u0000-\u001f]
 
 const TEXT = {
   uz: {
-    gYes: "🎉 <b>archa 2 000 000 kishiga yetdi!</b>\n\nrahmat hammaga ;) shu sharafiga bitta qorbobo o'yini? kim kimni yaxshiroq bilarkan, ko'ramiz 🎅\n\npastdagi tugmani bosing, o'yin shu yerda boshlanadi",
-    gNo: "🎄 <b>archa 2 000 000 kishiga yetay deb qoldi!</b>\n\nshu sharafiga bitta qorbobo o'yini? kim kimni yaxshiroq bilarkan, ko'ramiz 🎅\n\npastdagi tugmani bosing, o'yin shu yerda boshlanadi",
-    cYes: (n) => `🎉 <b>archa 2 000 000 kishiga yetdi!</b>\n\nbu kanalda ham archa bor 🎄 ${n ? `<b>${n}</b>ni qanchalik yaxshi bilasiz? 10 ta savol, 1 daqiqa ;)` : "o'z archangizni yasang, do'stlaringiz o'ynasin ;)"}`,
-    cNo: (n) => `🎄 <b>archa 2 000 000 kishiga yetay deb qoldi!</b>\n\nbu kanalda ham archa bor 🎄 ${n ? `<b>${n}</b>ni qanchalik yaxshi bilasiz? 10 ta savol, 1 daqiqa ;)` : "o'z archangizni yasang, do'stlaringiz o'ynasin ;)"}`,
+    gYes: "🎉 <b>archa 3 000 000 kishiga yetdi!</b>\n\nrahmat hammaga ;) shu sharafiga bitta qorbobo o'yini? kim kimni yaxshiroq bilarkan, ko'ramiz 🎅\n\npastdagi tugmani bosing, o'yin shu yerda boshlanadi",
+    gNo: "🎄 <b>archa 3 000 000 kishiga yetay deb qoldi!</b>\n\nshu sharafiga bitta qorbobo o'yini? kim kimni yaxshiroq bilarkan, ko'ramiz 🎅\n\npastdagi tugmani bosing, o'yin shu yerda boshlanadi",
+    cYes: (n) => `🎉 <b>archa 3 000 000 kishiga yetdi!</b>\n\nbu kanalda ham archa bor 🎄 ${n ? `<b>${n}</b>ni qanchalik yaxshi bilasiz? 10 ta savol, 1 daqiqa ;)` : "o'z archangizni yasang, do'stlaringiz o'ynasin ;)"}`,
+    cNo: (n) => `🎄 <b>archa 3 000 000 kishiga yetay deb qoldi!</b>\n\nbu kanalda ham archa bor 🎄 ${n ? `<b>${n}</b>ni qanchalik yaxshi bilasiz? 10 ta savol, 1 daqiqa ;)` : "o'z archangizni yasang, do'stlaringiz o'ynasin ;)"}`,
     bGame: "🎅 o'yinni boshlash", bMake: '🎄 archa yasash', bPlay: "🎄 o'ynash", bOwn: "✨ o'z archamni yasash"
   },
   ru: {
-    gYes: '🎉 <b>в archa уже 2 000 000 игроков!</b>\n\nспасибо всем ;) по такому поводу одна игра в qorbobo? посмотрим, кто кого знает лучше 🎅\n\nжмите кнопку ниже, игра начнётся прямо здесь',
-    gNo: '🎄 <b>в archa почти 2 000 000 игроков!</b>\n\nпо такому поводу одна игра в qorbobo? посмотрим, кто кого знает лучше 🎅\n\nжмите кнопку ниже, игра начнётся прямо здесь',
-    cYes: (n) => `🎉 <b>в archa уже 2 000 000 игроков!</b>\n\nв этом канале тоже есть ёлка 🎄 ${n ? `насколько хорошо вы знаете <b>${n}</b>? 10 вопросов, 1 минута ;)` : 'сделайте свою, пусть друзья сыграют ;)'}`,
-    cNo: (n) => `🎄 <b>в archa почти 2 000 000 игроков!</b>\n\nв этом канале тоже есть ёлка 🎄 ${n ? `насколько хорошо вы знаете <b>${n}</b>? 10 вопросов, 1 минута ;)` : 'сделайте свою, пусть друзья сыграют ;)'}`,
+    gYes: '🎉 <b>в archa уже 3 000 000 игроков!</b>\n\nспасибо всем ;) по такому поводу одна игра в qorbobo? посмотрим, кто кого знает лучше 🎅\n\nжмите кнопку ниже, игра начнётся прямо здесь',
+    gNo: '🎄 <b>в archa почти 3 000 000 игроков!</b>\n\nпо такому поводу одна игра в qorbobo? посмотрим, кто кого знает лучше 🎅\n\nжмите кнопку ниже, игра начнётся прямо здесь',
+    cYes: (n) => `🎉 <b>в archa уже 3 000 000 игроков!</b>\n\nв этом канале тоже есть ёлка 🎄 ${n ? `насколько хорошо вы знаете <b>${n}</b>? 10 вопросов, 1 минута ;)` : 'сделайте свою, пусть друзья сыграют ;)'}`,
+    cNo: (n) => `🎄 <b>в archa почти 3 000 000 игроков!</b>\n\nв этом канале тоже есть ёлка 🎄 ${n ? `насколько хорошо вы знаете <b>${n}</b>? 10 вопросов, 1 минута ;)` : 'сделайте свою, пусть друзья сыграют ;)'}`,
     bGame: '🎅 начать игру', bMake: '🎄 сделать ёлку', bPlay: '🎄 играть', bOwn: '✨ сделать свою ёлку'
   },
   en: {
-    gYes: "🎉 <b>archa just hit 2,000,000 players!</b>\n\nthank you all ;) one qorbobo game to celebrate? let's see who knows who best 🎅\n\ntap the button below, the game starts right here",
-    gNo: "🎄 <b>archa is almost at 2,000,000 players!</b>\n\none qorbobo game to celebrate? let's see who knows who best 🎅\n\ntap the button below, the game starts right here",
-    cYes: (n) => `🎉 <b>archa just hit 2,000,000 players!</b>\n\nthis channel has a tree too 🎄 ${n ? `how well do you know <b>${n}</b>? 10 questions, 1 minute ;)` : 'make your own and let your friends play ;)'}`,
-    cNo: (n) => `🎄 <b>archa is almost at 2,000,000 players!</b>\n\nthis channel has a tree too 🎄 ${n ? `how well do you know <b>${n}</b>? 10 questions, 1 minute ;)` : 'make your own and let your friends play ;)'}`,
+    gYes: "🎉 <b>archa just hit 3,000,000 players!</b>\n\nthank you all ;) one qorbobo game to celebrate? let's see who knows who best 🎅\n\ntap the button below, the game starts right here",
+    gNo: "🎄 <b>archa is almost at 3,000,000 players!</b>\n\none qorbobo game to celebrate? let's see who knows who best 🎅\n\ntap the button below, the game starts right here",
+    cYes: (n) => `🎉 <b>archa just hit 3,000,000 players!</b>\n\nthis channel has a tree too 🎄 ${n ? `how well do you know <b>${n}</b>? 10 questions, 1 minute ;)` : 'make your own and let your friends play ;)'}`,
+    cNo: (n) => `🎄 <b>archa is almost at 3,000,000 players!</b>\n\nthis channel has a tree too 🎄 ${n ? `how well do you know <b>${n}</b>? 10 questions, 1 minute ;)` : 'make your own and let your friends play ;)'}`,
     bGame: '🎅 start the game', bMake: '🎄 make a tree', bPlay: '🎄 play', bOwn: '✨ make my own tree'
   }
 };

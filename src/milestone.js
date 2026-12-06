@@ -1,17 +1,20 @@
-// Two million players: a countdown in the app over the last 10,000, and a one-time show for everyone who was here
-// before the moment (public/app.js draws both). There is no switch: it runs by the numbers and stays for two days.
+// Milestone players (3,000,000 as of 6 Dec; it ran for the first million and the two million too): a countdown in the app over the last
+// 10,000, and a one-time show for everyone who was here before the moment (public/app.js draws both). There is no
+// switch: it runs by the numbers and stays for two days.
 //
 //  · the count is the live one (the last full count plus the players this server created since), so the moment is seen
 //    within the same second, not at the next count a minute later
-//  · the 2,000,000th player is whoever's arrival made the count reach the number. If a full recount jumped over it (or the
+//  · the Nth player is whoever's arrival made the count reach the number. If a full recount jumped over it (or the
 //    server was deployed after it), the player is looked up by the time people joined, and the moment is their arrival
 //  · that player gets a crown on their tree for good, a message from the bot, and the admins are told who it is
+//  · bumping to the next milestone (server.js's MILLION_N): change the number, then clear m2_at/m2_who/m2_off in
+//    settings (and m2_landing back to 'auto' if the big tree was turned off) so it arms fresh for the new target
 
-const TEXT = {
-  uz: { who: "👑 sen Archa'ning 2 000 000-o'yinchisi bo'lding!\n\nrostdan ham, aynan sen. archangda endi toj bor, do'stlaringga ko'rsat ;)", btn: '🎄 Archani ochish' },
-  ru: { who: '👑 ты стал 2 000 000-м игроком Archa!\n\nправда, именно ты. на твоей ёлке теперь корона, покажи друзьям ;)', btn: '🎄 Открыть Archa' },
-  en: { who: '👑 you are player number 2 000 000 of Archa!\n\nreally, exactly you. your tree has a crown now, show your friends ;)', btn: '🎄 Open Archa' }
-};
+const TEXT = (big) => ({
+  uz: { who: `👑 sen Archa'ning ${big}-o'yinchisi bo'lding!\n\nrostdan ham, aynan sen. archangda endi toj bor, do'stlaringga ko'rsat ;)`, btn: '🎄 Archani ochish' },
+  ru: { who: `👑 ты стал ${big}-м игроком Archa!\n\nправда, именно ты. на твоей ёлке теперь корона, покажи друзьям ;)`, btn: '🎄 Открыть Archa' },
+  en: { who: `👑 you are player number ${big} of Archa!\n\nreally, exactly you. your tree has a crown now, show your friends ;)`, btn: '🎄 Open Archa' }
+});
 const PARTY = '5046509860389126442'; // Telegram's own 🎉 effect on a private message
 
 function create(opts) {
@@ -65,7 +68,8 @@ function create(opts) {
         + '\n\nEveryone who was here before this moment sees the show once when they open the app, for two days. /m2 shows it again.' }).catch(() => {});
     }
     if (st.who > 0) {
-      const t = TEXT[row && TEXT[row.lang] ? row.lang : 'uz'];
+      const texts = TEXT(fmt(N));
+      const t = texts[row && texts[row.lang] ? row.lang : 'uz'];
       const body = { chat_id: st.who, text: t.who, reply_markup: { inline_keyboard: [[{ text: t.btn, web_app: { url: `${appUrl()}/` } }]] } };
       // with Telegram's confetti if it takes it, plainly if not. Someone who never started the bot can't be messaged: the app tells them
       const r = await tg.call('sendMessage', Object.assign({ message_effect_id: PARTY }, body)).catch(() => null);
