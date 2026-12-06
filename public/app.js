@@ -2161,7 +2161,27 @@
     if (s.new && !m2.demo) { return api.me().then(function (m) { go(!!(m && m.m2 && m.m2.who)); }, function () { go(false); }); }
     go(false);
   }
+  // the three million (Dec 2026): first the big film (public/m3.js, fetched only now, so nobody downloads it before), then
+  // the gold tree with its buttons. A phone that can't do 3D, or a script that doesn't arrive, goes straight to the gold tree.
+  function m3Load(cb) {
+    if (window.ArchaM3) { return cb(true); }
+    var s = document.createElement('script'), fin = function (v) { if (cb) { var c = cb; cb = null; c(v); } };
+    s.async = true; s.src = '/m3.js'; s.onload = function () { fin(true); }; s.onerror = function () { fin(false); };
+    setTimeout(function () { fin(!!window.ArchaM3); }, 6000);
+    document.head.appendChild(s);
+  }
   function m2Show(o) {
+    if (m2.playing || m2.film) { return; } m2.film = true;
+    var gold = function () { if (m2.film) { m2.film = false; m2Gold(o); } };
+    m3Load(function (ok) {
+      if (!ok || !window.ArchaM3 || !ArchaM3.ok()) { return gold(); }
+      ArchaM3.unlock();
+      var el = ArchaM3.play({ n: (m2.s && m2.s.n) || 3000000, fmt: m2Num, label: t('m2.lbl'), done: String(t(o.who ? 'm2.l1who' : 'm2.l1')).replace(/<br>/g, ' '),
+        again: t('m2.again'), play: t('m2.close'), onClose: gold });
+      if (!el) { gold(); }
+    });
+  }
+  function m2Gold(o) {
     if (m2.playing) { return; } m2.playing = true;
     var demo = !!m2.demo, N = (m2.s && m2.s.n) || 3000000;
     if (!demo) { store('archa_m2', '1'); api.event(o.live ? 'm2_live' : 'm2_show'); }

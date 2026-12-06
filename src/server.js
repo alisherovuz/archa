@@ -516,9 +516,13 @@ const millionAt = () => M2._state.at || 0;
 const millionOn = () => MILLION.mode !== 'off' && (millionAt() ? Date.now() - millionAt() < MILLION_STAYS : MILLION.mode === 'on' || M2.near());
 const MJS = assets.entry(fs.readFileSync(path.join(PUBLIC, 'million.js')), 'text/javascript; charset=utf-8', 'public, max-age=31536000, immutable');
 const MJS_PATH = '/m/' + MJS.etag.replace(/"/g, '') + '.js';
-// the big show for the milestone moment (public/big.js), served the same way
-const BJS = assets.entry(fs.readFileSync(path.join(PUBLIC, 'big.js')), 'text/javascript; charset=utf-8', 'public, max-age=31536000, immutable');
+// the big show for the milestone moment, served the same way. Each milestone gets its own: public/big.js was the
+// two million (lights building a tree), public/m3.js is the three million (every bauble is a player).
+const BJS_SRC = fs.readFileSync(path.join(PUBLIC, 'm3.js'));
+const BJS = assets.entry(BJS_SRC, 'text/javascript; charset=utf-8', 'public, max-age=31536000, immutable');
 const BJS_PATH = '/m/' + BJS.etag.replace(/"/g, '') + '.js';
+// the Mini App asks for it by a fixed name, only at the moment (it isn't in the app's bundle: nobody downloads it before)
+const BJS_APP = assets.entry(BJS_SRC, 'text/javascript; charset=utf-8', 'public, max-age=600');
 function buildLanding(st) {
   const f = (n) => (n ? Number(n).toLocaleString('en-US') : '—');
   const html = LANDING_SRC.replace('<head>', '<head>' + WebAds.meta()).replace('__USERS__', f(st.users)).replace('__INSTA__', f(st.insta))
@@ -2535,6 +2539,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'GET' && url.pathname === MJS_PATH) { return assets.serve(req, res, MJS); }
     if (req.method === 'GET' && url.pathname === BJS_PATH) { return assets.serve(req, res, BJS); }
+    if (req.method === 'GET' && url.pathname === '/m3.js') { return assets.serve(req, res, BJS_APP); }
     if (req.method === 'GET' && ASSETS.files.has(url.pathname)) { return assets.serve(req, res, ASSETS.files.get(url.pathname)); }
     // short web link for Instagram's Link sticker (shows our name instead of T.ME), forwards to the tree in Telegram
     // straight to Instagram's story camera (Telegram only opens web links, so this page makes the jump)
