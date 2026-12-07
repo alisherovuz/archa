@@ -141,7 +141,7 @@ footer { color: var(--faint); font-size: 12.5px; padding: 40px 0 48px; border-to
       card('New players', N(tn), yn ? pct(st.today.new_user || tn, yn) + ' vs yesterday by now' : '') +
       card('Trees made', N(T.tree_create || 0), st.yesterday.tree_create ? pct(st.today.tree_create || 0, st.yesterday.tree_create) + ' vs yesterday by now' : '') +
       card('Games played', N(T.play_finish || 0), st.yesterday.play_finish ? pct(st.today.play_finish || 0, st.yesterday.play_finish) + ' vs yesterday by now' : '') +
-      card('Shared to Instagram stories', N(T.insta || 0), 'yesterday: ' + N(Y.insta || 0)) + '</div>';
+      card('Shared to Instagram stories', N(T.insta || 0), st.yesterday.insta ? pct(st.today.insta || 0, st.yesterday.insta) + ' vs yesterday by now' : 'yesterday: ' + N(Y.insta || 0)) + '</div>';
     var hrs = []; for (var i = 0; i < 24; i++) { hrs.push(i + ':00'); }
     var todayH = L.hourly.today.slice(0, (T.hour || 0) + 1);
     while (todayH.length < 24) { todayH.push(0); }
