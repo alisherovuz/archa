@@ -94,7 +94,7 @@ function create(opts) {
     const days = (await q(`SELECT to_char(day, 'YYYY-MM-DD') AS day, type, n::bigint AS n FROM stat_days
       WHERE day >= $1::date AND type = ANY($2::text[]) ORDER BY day`, [LAUNCH, DAY_TYPES])).rows;
     const hours = (await q(`SELECT to_char(day, 'YYYY-MM-DD') AS day, hour, type, n::bigint AS n FROM stat_hours
-      WHERE day >= $1::date - 1 AND type IN ('new_user', 'play_finish', 'tree_create')`, [today.d])).rows;
+      WHERE day >= $1::date - 1 AND type IN ('new_user', 'play_finish', 'tree_create', 'insta')`, [today.d])).rows;
     const byDay = {};
     for (const r of days) { (byDay[r.day] = byDay[r.day] || {})[r.type] = Number(r.n); }
     const dayList = Object.keys(byDay).sort();
