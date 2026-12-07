@@ -312,6 +312,24 @@
       });
     }
 
+    /** A reward ad from AdsGram (https://adsgram.ai): their script is only fetched the first time someone taps the
+     *  button, so nobody else downloads it. Resolves when the ad was watched to the end, rejects otherwise. */
+    var adCtl = null, adBlock = '';
+    function showAd(block) {
+      return new Promise(function (ok, no) {
+        function go() {
+          try {
+            if (!adCtl || adBlock !== block) { adCtl = window.Adsgram.init({ blockId: String(block) }); adBlock = block; }
+            adCtl.show().then(function (r) { if (r && r.done) { ok(); } else { no(r); } }, no);
+          } catch (e) { no(e); }
+        }
+        if (window.Adsgram) { return go(); }
+        var sc = document.createElement('script'); sc.src = 'https://sad.adsgram.ai/js/sad.min.js'; sc.async = true;
+        sc.onload = go; sc.onerror = function () { no(new Error('ad script')); };
+        document.head.appendChild(sc);
+      });
+    }
+
     /** The 🎨 sheet: pick a style and the tree changes right away; a locked one shows its own price under the row. */
     function styleSheet(d, onSet) {
       var cur = d.tree.skin || 0, pick = cur, closed = false;
@@ -351,10 +369,27 @@
             var item = 'tree';
             cta.hidden = false;
             cta.innerHTML = (s.on ? '<button class="btn paygo" id="stbuy">' + t('skin.unlock', { n: som(priceOf(item)) }) + '</button>' : '') +
-              (x.tg ? '<small>' + t('skin.orFriends', { k: s.need.tree }) + '</small>' : '');
+              (x.tg ? '<small>' + t('skin.orFriends', { k: s.need.tree }) + '</small>' : '') +
+              (s.ads && s.ads.reward && x.tg ? '<button class="btn ghost-card" id="stad">' + t('skin.ad') + '</button>' : '');
             var bb = cta.querySelector('#stbuy');
             if (bb) { bb.onclick = function () { x.S.tap(); x.haptic(); open(item, { preview: true, onClose: function () { markOpen(m); if (treeOpen(pick)) { apply(pick).catch(function () {}); } } }); }; }
             if (!s.on) { cta.onclick = function () { open(item); }; }
+            var ab = cta.querySelector('#stad');
+            if (ab) {
+              ab.onclick = function (e) {
+                e.stopPropagation(); x.S.tap(); x.haptic();
+                var want = n, it = 'tree:' + Shop.TREES[want].id;
+                ab.disabled = true;
+                x.http('POST', '/api/event', { type: 'ad_open' }).catch(function () {});
+                showAd(s.ads.reward).then(function () {
+                  return x.http('POST', '/api/ad/reward', { item: it }).then(function () {
+                    if (state && state.owned && state.owned.trees.indexOf(Shop.TREES[want].id) < 0) { state.owned.trees.push(Shop.TREES[want].id); }
+                    markOpen(m); x.toast(t('skin.adDone', { n: skinName(want) }));
+                    if (pick === want) { return apply(want); }
+                  }, function (er) { x.toast(t(er && er.status === 429 ? 'skin.adMax' : 'error')); });
+                }, function () { x.toast(t('skin.adNo')); }).then(function () { ab.disabled = false; }, function () { ab.disabled = false; });
+              };
+            }
           }).catch(function () { x.toast(t('error')); });
         };
       });

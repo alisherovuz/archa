@@ -15,7 +15,8 @@ const DEFAULT_PRICES = Shop.PRICES;
 const FRIENDS = { card: Shop.FRIENDS, tree: Shop.FRIENDS }; // friends who opened your invite link: tier 1 opens free
 const SKINS = Shop.TREES.length;          // 0 = the classic green (follows the tree's level), then the styles
 const MAX_IMG = 1.6e6;                    // bytes of the receipt picture
-const PER_HOUR = 6;                       // receipts one person can send in an hour
+const PER_HOUR = 6;
+const AD_PER_DAY = 3;                     // reward ads one person can turn into a style a day                       // receipts one person can send in an hour
 
 const TX = {
   uz: { got: '🧾 Chek keldi, rahmat! Tekshirib, shu yerda xabar beramiz. Odatda 1 soat ichida.',
@@ -55,10 +56,11 @@ function bankOf(num) {
 }
 
 function create({ q, tg, adminIds = new Set(), appUrl = '', inviteLink = () => '', friends = async () => 0, log = () => {} }) {
-  let cfg = { card: '', name: '', bank: '', prices: Object.assign({}, DEFAULT_PRICES), admin: null };
+  let cfg = { card: '', name: '', bank: '', prices: Object.assign({}, DEFAULT_PRICES), admin: null, ads: { reward: '', share: 10 } };
   const skins = new Map();   // owner id → style (only owners who picked one; read on every tree view)
   let skinsAt = null;        // the newest change already read
   const tries = new Map();   // user id → times of their receipts (last hour)
+  const adSkins = new Map(); // owner id → { skin, until } for a style that is only theirs for 24 h (a reward ad)
   const asking = new Map();  // user id → { id: order id, at } after an admin tapped 🔑 (the code they set in Click)
 
   async function load() {
@@ -78,6 +80,25 @@ function create({ q, tg, adminIds = new Set(), appUrl = '', inviteLink = () => '
       }
     }
     await readSkins();
+    await readAdSkins().catch((e) => console.warn('[pay] ad styles', e.message));
+  }
+  /** Styles in use that are only open through a reward ad (not bought, not from friends' bundle): when they end. */
+  async function readAdSkins() {
+    const r = await q(`SELECT a.user_id, a.item, a.until FROM ad_unlocks a JOIN tree_skins s ON s.user_id = a.user_id
+                       WHERE a.until > now() - interval '1 day' AND a.item LIKE 'tree:%'`);
+    for (const row of r.rows) {
+      const i = Shop.treeIndex(row.item.slice(5));
+      if (i > 0) { adSkins.set(Number(row.user_id), { skin: i, until: new Date(row.until).getTime() }); }
+    }
+  }
+  async function noteAdSkin(userId, skin) {
+    const id = Number(userId);
+    if (!skin) { adSkins.delete(id); return; }
+    const item = 'tree:' + Shop.TREES[skin].id;
+    const r = await q(`SELECT until FROM ad_unlocks WHERE user_id=$1 AND item=$2 AND until > now()
+                         AND NOT EXISTS (SELECT 1 FROM pay_owned WHERE user_id=$1 AND item IN ($2, 'tree', 'pro'))`, [id, item]);
+    if (r.rows[0]) { adSkins.set(id, { skin, until: new Date(r.rows[0].until).getTime() }); } else { adSkins.delete(id); }
+    if (adSkins.size > 200000) { adSkins.delete(adSkins.keys().next().value); }
   }
   async function save() {
     await q("INSERT INTO settings (key, value) VALUES ('pay', $1) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value", [JSON.stringify(cfg)]);
@@ -105,12 +126,18 @@ function create({ q, tg, adminIds = new Set(), appUrl = '', inviteLink = () => '
   }
 
   const on = () => !!cfg.card;
-  const skinOf = (userId) => skins.get(Number(userId)) || 0;
+  /** The owner's style. One opened by a reward ad shows for its 24 hours, then the tree is the classic green again. */
+  const skinOf = (userId) => {
+    const id = Number(userId), sk = skins.get(id) || 0, ad = sk && adSkins.get(id);
+    if (ad && ad.skin === sk && ad.until < Date.now()) { return 0; }
+    return sk;
+  };
 
   /** What this person has bought (a Stars purchase of premium cards from before counts as "card"). */
   async function paid(userId) {
     const r = await q(`SELECT item FROM pay_owned WHERE user_id=$1
-                       UNION ALL SELECT 'card' FROM card_premium WHERE user_id=$1`, [userId]);
+                       UNION ALL SELECT 'card' FROM card_premium WHERE user_id=$1
+                       UNION ALL SELECT item FROM ad_unlocks WHERE user_id=$1 AND until > now()`, [userId]);
     return new Set(r.rows.map((x) => x.item));
   }
   /** A bundle: bought. One style or design ('tree:olov', 'card:gold'): bought, in a bundle bought, or tier 1 with 5 friends. */
@@ -139,7 +166,8 @@ function create({ q, tg, adminIds = new Set(), appUrl = '', inviteLink = () => '
       owned,
       wait: w.rows[0] ? { id: w.rows[0].id, item: w.rows[0].item, at: w.rows[0].created_at } : null,
       last: last.rows[0] ? { id: last.rows[0].id, item: last.rows[0].item, ok: last.rows[0].status === 'ok', told: last.rows[0].told === true } : null,
-      skin: skinOf(userId), link: inviteLink(userId)
+      skin: skinOf(userId), link: inviteLink(userId),
+      ads: adsFor(userId)
     };
   }
 
@@ -150,6 +178,7 @@ function create({ q, tg, adminIds = new Set(), appUrl = '', inviteLink = () => '
     if (skin && !(await has(userId, 'tree:' + Shop.TREES[skin].id))) { const e = new Error('locked'); e.status = 402; throw e; }
     await q(`INSERT INTO tree_skins (user_id, skin) VALUES ($1,$2) ON CONFLICT (user_id) DO UPDATE SET skin=EXCLUDED.skin, at=now()`, [userId, skin]);
     if (skin) { skins.set(Number(userId), skin); } else { skins.delete(Number(userId)); }
+    await noteAdSkin(userId, skin);
     log({ id: userId }, 'skin_pick', null, { skin });
     return { ok: true, skin };
   }
@@ -286,6 +315,26 @@ function create({ q, tg, adminIds = new Set(), appUrl = '', inviteLink = () => '
     return true;
   }
 
+  /** Reward ads (AdsGram): on for a share of Telegram players, chosen by their id so it stays the same for them. */
+  function adsFor(userId) {
+    const a = cfg.ads || {};
+    if (!a.reward || Number(userId) <= 0) { return null; }
+    return (Number(userId) % 100) < Number(a.share || 0) ? { reward: String(a.reward) } : null;
+  }
+  /** Watched a whole reward ad: one tree style is theirs for 24 hours (at most AD_PER_DAY a day). The ad network's
+   *  answer is checked in the app only; the prize is small, so a person faking it gets a style for a day. */
+  async function adReward(userId, item) {
+    if (!adsFor(userId)) { const e = new Error('ads are off'); e.status = 403; throw e; }
+    const it = Shop.parse(String(item || ''));
+    if (!it || it.kind !== 'tree' || !it.tier) { const e = new Error('bad item'); e.status = 400; throw e; }
+    const n = (await q("SELECT count(*)::int AS n FROM ad_unlocks WHERE user_id=$1 AND at > now() - interval '1 day'", [userId])).rows[0].n;
+    if (n >= AD_PER_DAY) { const e = new Error('too many'); e.status = 429; throw e; }
+    const r = (await q(`INSERT INTO ad_unlocks (user_id, item, until) VALUES ($1, $2, now() + interval '24 hours')
+                        ON CONFLICT (user_id, item) DO UPDATE SET until = now() + interval '24 hours', at = now() RETURNING until`, [userId, String(item)])).rows[0];
+    log({ id: userId }, 'ad_reward', null, { item: String(item) });
+    return { ok: true, item: String(item), until: r.until };
+  }
+
   /** Someone paid with Click's "send to a phone number": that transfer only reaches the admin with the 3-digit code
    *  the sender chose, and goes back to them unclaimed otherwise (7 Dec: 18 of them waiting in one evening). The bot
    *  asks them for it, and their answer comes back under the receipt. */
@@ -353,6 +402,23 @@ function create({ q, tg, adminIds = new Set(), appUrl = '', inviteLink = () => '
     }
     const pm = /^(?:price|narx)\s+(pro|tree|card)\s+(\d{3,7})$/i.exec(arg);
     if (pm) { const k = pm[1].toLowerCase(); cfg.prices[k] = Number(pm[2]); await save(); return say(`✅ ${nameOf(k, 'en')}: ${som(pm[2])}`); }
+    const am = /^ads(?:\s+(reward|share|off)(?:\s+(\S+))?)?$/i.exec(arg);
+    if (am) {
+      const a = cfg.ads = Object.assign({ reward: '', share: 10 }, cfg.ads || {}), k = (am[1] || '').toLowerCase(), v = am[2] || '';
+      if (k === 'reward') { if (!/^\d{1,12}$/.test(v)) { return say('The reward block ID is a number, e.g. /pay ads reward 12345'); } a.reward = v; await save(); }
+      else if (k === 'share') { const p = Number(v); if (!(p >= 0 && p <= 100)) { return say('A share from 0 to 100, e.g. /pay ads share 10'); } a.share = p; await save(); }
+      else if (k === 'off') { a.reward = ''; await save(); }
+      const st = (await q("SELECT count(*)::int AS n, count(DISTINCT user_id)::int AS u FROM ad_unlocks WHERE at > now() - interval '1 day'")).rows[0];
+      return say([
+        '🎬 <b>Reward ads (AdsGram)</b>',
+        a.reward ? `On · block <code>${escH(a.reward)}</code> · shown to ${a.share}% of Telegram players` : 'Off',
+        `Last 24 h: ${st.n} ads watched to the end by ${st.u} people`,
+        '',
+        '/pay ads reward 12345 · the Reward block ID from AdsGram (turns it on)',
+        '/pay ads share 10 · the % of players who see it (0–100)',
+        '/pay ads off'
+      ].join('\n'));
+    }
     const km = /^(?:code|kod)\s+#?(\d+)$/i.exec(arg);
     if (km) { const r = await askCode(Number(km[1]), msg.from.first_name || String(msg.from.id)); return say(r.text); }
     if (/^off$/i.test(arg)) { cfg.card = ''; await save(); return say('Card payments are off. People only see the invite-friends way now.'); }
@@ -389,12 +455,13 @@ function create({ q, tg, adminIds = new Set(), appUrl = '', inviteLink = () => '
       '/pay card 8600 1234 5678 9012 FULL NAME · set the card (receipts then come to you)',
       '/pay price tree 7000 · tree, card or pro',
       '/pay waiting · the waiting receipts again',
+      '/pay ads · reward ads: a tree style for 24 h after one ad',
       '/pay code 123 · receipt #123 was paid to your phone number: the bot asks them for the Click code',
       '/pay off · hide card payments'
     ].join('\n'));
   }
 
-  return { start, load, on, state, receipt, onCallback, onText, command, setSkin, skinOf, has, grant, priceOf, FRIENDS, _cfg: () => cfg };
+  return { start, load, on, state, receipt, onCallback, onText, command, adReward, setSkin, skinOf, has, grant, priceOf, FRIENDS, _cfg: () => cfg };
 }
 
 module.exports = { create, bankOf, DEFAULT_PRICES, FRIENDS, SKINS };

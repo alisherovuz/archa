@@ -784,6 +784,12 @@ route('POST', '/api/wrap/notify', async (req) => {
   log(me, 'wrap_wait', null, null);
   return { ok: true };
 });
+// a reward ad (AdsGram) watched to the end in the app: one tree style for 24 hours (src/pay.js adReward)
+route('POST', '/api/ad/reward', async (req) => {
+  const me = await auth(req);
+  const b = await readBody(req);
+  try { return await Pay.adReward(me.id, b.item); } catch (e) { throw new HttpError(e.status || 500, e.message); }
+});
 route('POST', '/api/skin', async (req) => {
   const me = await auth(req);
   const b = await readBody(req);
