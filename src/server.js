@@ -1503,7 +1503,11 @@ route('POST', '/api/share', async (req) => {
   caption = utf8(caption); // names stored before clean() was emoji-safe can still hold half an emoji
   const reply_markup = { inline_keyboard: [[{ text: btn, url }]] };
   // Telegram's own copy of the picture: shared from Telegram's servers, never half-downloaded from ours
-  const fileId = imageId ? await telegramPhoto(imageId, `${note}\nshared by ${me.name || ''}${me.username ? ' @' + me.username : ''}${kind === 'challenge' ? ' (challenge)' : ''}`).catch((e) => { console.warn('[share]', e.message); return null; }) : null;
+  // the picture as a Telegram copy if it's ready within 1.5 s; otherwise the share goes at once with the picture's link
+  // and the upload finishes in the background for the next share (7 Dec peak: uploads took 6 s and timed out, and
+  // every share waited for them)
+  const upload = imageId ? telegramPhoto(imageId, `${note}\nshared by ${me.name || ''}${me.username ? ' @' + me.username : ''}${kind === 'challenge' ? ' (challenge)' : ''}`).catch((e) => { console.warn('[share]', e.message); return null; }) : null;
+  const fileId = upload ? await Promise.race([upload, sleep(SHARE_UPLOAD_WAIT).then(() => null)]) : null;
   const result = fileId
     ? { type: 'photo', id: crypto.randomBytes(6).toString('hex'), photo_file_id: fileId, caption, reply_markup }
     : imageId
@@ -1561,6 +1565,7 @@ async function boxResult(user, lang) {
   return { type: 'article', id, title: caption.replace(/<[^>]+>/g, '').split('\n')[0], input_message_content: { message_text: caption, parse_mode: 'HTML' }, reply_markup };
 }
 
+const SHARE_UPLOAD_WAIT = Number(process.env.SHARE_UPLOAD_WAIT || 1500); // ms a share waits for its picture's upload
 let storageInFlight = 0;
 async function telegramPhoto(imageId, note) {
   const row = getImage(imageId);
