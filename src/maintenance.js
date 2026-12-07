@@ -18,10 +18,12 @@ http.createServer(async (req, res) => {
   try {
     if (req.method === 'GET' && await exporter.handle(req, res, url)) { return; }
   } catch (e) { console.warn('[moving]', e.message); }
+  // the host checks that a new version answers before it switches traffic over: the health route and the page say 200
+  if (url.pathname === '/health') { res.writeHead(200, { 'content-type': 'application/json' }); return res.end('{"ok":true,"moving":true}'); }
   if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/bot/')) {
     res.writeHead(503, { 'content-type': 'application/json', 'retry-after': '120', 'cache-control': 'no-store' });
     return res.end('{"error":"moving to a new server, back in a few minutes"}');
   }
-  res.writeHead(503, { 'content-type': 'text/html; charset=utf-8', 'retry-after': '120', 'cache-control': 'no-store' });
+  res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
   res.end(PAGE);
 }).listen(PORT, () => console.log(`[moving] MOVING=1: game off, export ${exporter.on ? 'on' : 'OFF (no EXPORT_TOKEN)'}, listening on :${PORT}`));
