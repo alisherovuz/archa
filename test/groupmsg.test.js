@@ -43,12 +43,13 @@ test('go: every group once, daily-question groups first, then the most recent; t
   const order = w.sends().map((c) => c.body.chat_id);
   assert.deepStrictEqual(order, [-1001, -1002, -1003, -1004, -1005, -2001, -2002], 'the channel game and the channel without the right to post are skipped');
   const g1 = w.sends()[0].body, g2 = w.sends()[1].body;
-  assert.match(g1.text, /yetay deb qoldi/); assert.match(g2.text, /почти 3 000 000/);
+  assert.match(g1.text, /90 ta yangi savol/); assert.match(g2.text, /90 новых вопросов/);
+  assert.strictEqual(g1.disable_notification, true, 'arrives silently');
   assert.strictEqual(g1.reply_markup.inline_keyboard[0][0].callback_data, 'qb|gm_uz|E|go');
   assert.strictEqual(g2.reply_markup.inline_keyboard[0][0].callback_data, 'qb|gm_ru|E|go');
   assert.strictEqual(g1.reply_markup.inline_keyboard[1][0].url, 'https://t.me/archa_ai/app?startapp=g_m');
   const c1 = w.sends()[5].body, c2 = w.sends()[6].body;
-  assert.match(c1.text, /<b>Nurbek &lt;3<\/b>ni qanchalik yaxshi bilasiz/);
+  assert.match(c1.text, /<b>Nurbek &lt;3<\/b>ning archasi bor/); assert.strictEqual(c1.disable_notification, true);
   assert.strictEqual(c1.reply_markup.inline_keyboard[0][0].url, 'https://t.me/archa_ai/app?startapp=Tree1234_k1');
   assert.strictEqual(c1.reply_markup.inline_keyboard[1][0].url, 'https://t.me/archa_ai/app?startapp=ch_1');
   assert.match(c2.text, /o'z archangizni yasang/); assert.strictEqual(c2.reply_markup.inline_keyboard.length, 1);
@@ -63,8 +64,8 @@ test('go: every group once, daily-question groups first, then the most recent; t
 test('after 3 million the text says so; own words replace the text and keep the buttons', async () => {
   await reset(); const w = world(), G = w.make(); await G.load();
   w.reached = true;
-  assert.match(G.groupMessage('uz').text, /3 000 000 kishiga yetdi/);
-  assert.match(G.groupMessage('en').text, /just hit 3,000,000/);
+  assert.match(G.groupMessage('uz').text, /90 ta yangi savol/);
+  assert.match(G.groupMessage('en').text, /90 new questions/);
   await cmd(G, 'text bugun hammaga <b>rahmat</b> ;)');
   const m = G.groupMessage('ru');
   assert.strictEqual(m.text, 'bugun hammaga &lt;b&gt;rahmat&lt;/b&gt; ;)');
@@ -72,7 +73,7 @@ test('after 3 million the text says so; own words replace the text and keep the 
   const G2 = w.make(); await G2.load();
   assert.strictEqual(G2._state().custom, 'bugun hammaga <b>rahmat</b> ;)', 'kept across a restart');
   await cmd(G2, 'text off');
-  assert.match(G2.groupMessage('uz').text, /yetdi/);
+  assert.match(G2.groupMessage('uz').text, /yangi savol/);
 });
 
 test('a group that removed the bot is marked and skipped next time; a group that became a supergroup gets it at its new id', async () => {

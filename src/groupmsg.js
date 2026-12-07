@@ -17,28 +17,26 @@ const fmt = (n) => Math.round(Number(n) || 0).toLocaleString('en-US');
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 const short = (s, n) => { const a = [...String(s || '').replace(/[\u0000-\u001f]/g, '').trim()]; return a.length > n ? a.slice(0, n - 1).join('') + '…' : a.join(''); };
 
-const TEXT = {
+// The built-in text (7 Dec: the 90 new questions; before that the 3 million). Groups and channels get it silently
+// (no notification sound): it waits in the chat, nobody is woken or pinged by it.
+const NEWQ = {
   uz: {
-    gYes: "🎉 <b>archa 3 000 000 kishiga yetdi!</b>\n\nrahmat hammaga ;) shu sharafiga bitta qorbobo o'yini? kim kimni yaxshiroq bilarkan, ko'ramiz 🎅\n\npastdagi tugmani bosing, o'yin shu yerda boshlanadi",
-    gNo: "🎄 <b>archa 3 000 000 kishiga yetay deb qoldi!</b>\n\nshu sharafiga bitta qorbobo o'yini? kim kimni yaxshiroq bilarkan, ko'ramiz 🎅\n\npastdagi tugmani bosing, o'yin shu yerda boshlanadi",
-    cYes: (n) => `🎉 <b>archa 3 000 000 kishiga yetdi!</b>\n\nbu kanalda ham archa bor 🎄 ${n ? `<b>${n}</b>ni qanchalik yaxshi bilasiz? 10 ta savol, 1 daqiqa ;)` : "o'z archangizni yasang, do'stlaringiz o'ynasin ;)"}`,
-    cNo: (n) => `🎄 <b>archa 3 000 000 kishiga yetay deb qoldi!</b>\n\nbu kanalda ham archa bor 🎄 ${n ? `<b>${n}</b>ni qanchalik yaxshi bilasiz? 10 ta savol, 1 daqiqa ;)` : "o'z archangizni yasang, do'stlaringiz o'ynasin ;)"}`,
-    bGame: "🎅 o'yinni boshlash", bMake: '🎄 archa yasash', bPlay: "🎄 o'ynash", bOwn: "✨ o'z archamni yasash"
+    g: "🎄 <b>archaga 90 ta yangi savol qo'shdik!</b>\n\nendi savollar ko'proq siz haqingizda: telefondagi fon rasmi, bozordan nima olib kelasiz va hokazo ;)\n\nbitta qorbobo o'yini? kim kimni yaxshiroq bilarkan, ko'ramiz 🎅 pastdagi tugmani bosing, o'yin shu yerda boshlanadi",
+    c: (n) => `🎄 <b>archaga 90 ta yangi savol qo'shdik!</b>\n\n${n ? `bu kanalda <b>${n}</b>ning archasi bor 🎄 hali o'ynamagan bo'lsangiz, uni qanchalik yaxshi bilishingizni tekshiring. o'zingiz ham yangi savollar bilan archa yasang ;)` : "yangi savollar bilan o'z archangizni yasang, do'stlaringiz o'ynasin ;)"}`
   },
   ru: {
-    gYes: '🎉 <b>в archa уже 3 000 000 игроков!</b>\n\nспасибо всем ;) по такому поводу одна игра в qorbobo? посмотрим, кто кого знает лучше 🎅\n\nжмите кнопку ниже, игра начнётся прямо здесь',
-    gNo: '🎄 <b>в archa почти 3 000 000 игроков!</b>\n\nпо такому поводу одна игра в qorbobo? посмотрим, кто кого знает лучше 🎅\n\nжмите кнопку ниже, игра начнётся прямо здесь',
-    cYes: (n) => `🎉 <b>в archa уже 3 000 000 игроков!</b>\n\nв этом канале тоже есть ёлка 🎄 ${n ? `насколько хорошо вы знаете <b>${n}</b>? 10 вопросов, 1 минута ;)` : 'сделайте свою, пусть друзья сыграют ;)'}`,
-    cNo: (n) => `🎄 <b>в archa почти 3 000 000 игроков!</b>\n\nв этом канале тоже есть ёлка 🎄 ${n ? `насколько хорошо вы знаете <b>${n}</b>? 10 вопросов, 1 минута ;)` : 'сделайте свою, пусть друзья сыграют ;)'}`,
-    bGame: '🎅 начать игру', bMake: '🎄 сделать ёлку', bPlay: '🎄 играть', bOwn: '✨ сделать свою ёлку'
+    g: '🎄 <b>в archa 90 новых вопросов!</b>\n\nтеперь вопросы больше про вас: обои на телефоне, что берёте на базаре и не только ;)\n\nодна игра в qorbobo? посмотрим, кто кого знает лучше 🎅 жмите кнопку ниже, игра начнётся прямо здесь',
+    c: (n) => `🎄 <b>в archa 90 новых вопросов!</b>\n\n${n ? `в этом канале есть ёлка <b>${n}</b> 🎄 ещё не играли? проверьте, насколько хорошо вы знаете ${n}. и сделайте свою ёлку с новыми вопросами ;)` : 'сделайте свою ёлку с новыми вопросами, пусть друзья сыграют ;)'}`
   },
   en: {
-    gYes: "🎉 <b>archa just hit 3,000,000 players!</b>\n\nthank you all ;) one qorbobo game to celebrate? let's see who knows who best 🎅\n\ntap the button below, the game starts right here",
-    gNo: "🎄 <b>archa is almost at 3,000,000 players!</b>\n\none qorbobo game to celebrate? let's see who knows who best 🎅\n\ntap the button below, the game starts right here",
-    cYes: (n) => `🎉 <b>archa just hit 3,000,000 players!</b>\n\nthis channel has a tree too 🎄 ${n ? `how well do you know <b>${n}</b>? 10 questions, 1 minute ;)` : 'make your own and let your friends play ;)'}`,
-    cNo: (n) => `🎄 <b>archa is almost at 3,000,000 players!</b>\n\nthis channel has a tree too 🎄 ${n ? `how well do you know <b>${n}</b>? 10 questions, 1 minute ;)` : 'make your own and let your friends play ;)'}`,
-    bGame: '🎅 start the game', bMake: '🎄 make a tree', bPlay: '🎄 play', bOwn: '✨ make my own tree'
+    g: "🎄 <b>archa just got 90 new questions!</b>\n\nthey're more about you now: your phone wallpaper, what you'd grab at the bazaar and more ;)\n\none qorbobo game? let's see who knows who best 🎅 tap the button below, the game starts right here",
+    c: (n) => `🎄 <b>archa just got 90 new questions!</b>\n\n${n ? `this channel has <b>${n}</b>'s tree 🎄 haven't played yet? see how well you know them. and make your own with the new questions ;)` : "make your own tree with the new questions and let your friends play ;)"}`
   }
+};
+const TEXT = {
+  uz: { gYes: NEWQ.uz.g, gNo: NEWQ.uz.g, cYes: NEWQ.uz.c, cNo: NEWQ.uz.c, bGame: "🎅 o'yinni boshlash", bMake: '🎄 archa yasash', bPlay: "🎄 o'ynash", bOwn: "✨ o'z archamni yasash" },
+  ru: { gYes: NEWQ.ru.g, gNo: NEWQ.ru.g, cYes: NEWQ.ru.c, cNo: NEWQ.ru.c, bGame: '🎅 начать игру', bMake: '🎄 сделать ёлку', bPlay: '🎄 играть', bOwn: '✨ сделать свою ёлку' },
+  en: { gYes: NEWQ.en.g, gNo: NEWQ.en.g, cYes: NEWQ.en.c, cNo: NEWQ.en.c, bGame: '🎅 start the game', bMake: '🎄 make a tree', bPlay: '🎄 play', bOwn: '✨ make my own tree' }
 };
 // the chat is gone for good: never message it again
 const GONE = /kicked|not a member|bot was blocked|chat not found|CHAT_WRITE_FORBIDDEN|not enough rights|have no rights|CHANNEL_PRIVATE|group chat was deactivated|USER_BANNED_IN_CHANNEL|need administrator rights|CHAT_RESTRICTED|TOPIC_CLOSED/i;
@@ -72,7 +70,7 @@ function create(opts) {
     const text = custom ? esc(custom) : reached() ? t.gYes : t.gNo;
     // the game's own "again" button: a lobby opens in that group for whoever taps it (src/qorbobo.js, onTap 'E').
     // In the admin's preview it is the "play in a group" button instead, which explains how
-    return { text, parse_mode: 'HTML', disable_web_page_preview: true,
+    return { text, parse_mode: 'HTML', disable_web_page_preview: true, disable_notification: true,
       reply_markup: { inline_keyboard: [[{ text: t.bGame, callback_data: test ? 'qb|gm|P|x' : `qb|gm_${L(lang)}|E|go` }], [{ text: t.bMake, url: deepLink('g_m') }]] } };
   }
   function channelMessage(c) {
@@ -81,7 +79,7 @@ function create(opts) {
     const rows = [];
     if (c.code) { rows.push([{ text: t.bPlay, url: deepLink(`${c.code}_k${c.id}`) }]); }
     rows.push([{ text: t.bOwn, url: deepLink(`ch_${c.id}`) }]);
-    return { text, parse_mode: 'HTML', disable_web_page_preview: true, reply_markup: { inline_keyboard: rows } };
+    return { text, parse_mode: 'HTML', disable_web_page_preview: true, disable_notification: true, reply_markup: { inline_keyboard: rows } };
   }
 
   // the next chats of this run that haven't had its message yet, best first
@@ -200,7 +198,7 @@ function create(opts) {
     }
     if (word === 'text') {
       const rest = a.slice(4).trim();
-      if (!rest) { await say(custom ? `Own text now:\n\n${esc(custom)}\n\n/groupmsg text off goes back to the built-in one.` : 'Built-in text now (it says 3 million, in each group\'s language). Send /groupmsg text and your words to use your own.'); return true; }
+      if (!rest) { await say(custom ? `Own text now:\n\n${esc(custom)}\n\n/groupmsg text off goes back to the built-in one.` : 'Built-in text now (90 new questions, in each group\'s language). Send /groupmsg text and your words to use your own.'); return true; }
       if (rest.toLowerCase() === 'off') { custom = null; await q("DELETE FROM settings WHERE key='gmsg_text'"); await say('Back to the built-in text ✅ /groupmsg test to see it.'); return true; }
       custom = rest.slice(0, 1500); await save('gmsg_text', custom);
       await say('Saved ✅ Every group and channel gets your words (same buttons). /groupmsg test to see it.'); return true;
@@ -237,7 +235,7 @@ function create(opts) {
     await say([
       '📣 <b>Message to groups and channels</b>',
       `The bot can write to ${fmt(n.groups)} groups (${fmt(n.daily)} with the daily question) and ${fmt(n.channels)} channels. ${fmt(n.gone)} groups removed it and are skipped.`,
-      state, custom ? 'Text: your own (/groupmsg text to see it).' : 'Text: built-in, says 3 million, in each chat\'s language.', '',
+      state, custom ? 'Text: your own (/groupmsg text to see it).' : 'Text: built-in, 90 new questions, in each chat\'s language.', '',
       '/groupmsg test · see it yourself first',
       '/groupmsg go · send to all (groups, then channels)',
       '/groupmsg go groups · or go channels · only those',
