@@ -50,7 +50,7 @@ h1 { font-size: 60px; line-height: 1.04; letter-spacing: -.035em; font-weight: 7
 .stats { display: flex; gap: 34px; margin-top: 46px; padding-top: 26px; border-top: 1px solid var(--line); }
 .stat .n { font-size: 30px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .stat .l { font-size: 14px; color: var(--mute); margin-top: 2px; display: flex; align-items: center; gap: 7px; }
-.dot { width: 8px; height: 8px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 4px rgba(34,197,94,.15); }
+.stat .em { font-size: 19px; line-height: 1; width: 22px; text-align: center; }
 .stat img { width: 22px; height: 22px; border-radius: 6px; }
 .stage { position: relative; justify-self: center; width: 340px; min-height: 560px; }
 .stage .bg { position: absolute; inset: 40px -40px -30px -40px; background: var(--soft); border-radius: 32px; }
@@ -114,7 +114,7 @@ footer a:hover b { text-decoration: underline; }
 <body>
 <nav class="nav wrap">
   <a class="logo" href="/"><img src="/mark.svg" alt="">Archa</a>
-  <div class="right"><div class="lang" id="flags" role="group" aria-label="Til / Язык / Language"><button type="button" data-l="uz" lang="uz">O'zb</button><button type="button" data-l="ru" lang="ru">Рус</button><button type="button" data-l="en" lang="en">Eng</button></div><a class="hide" href="https://t.me/uzalisherov" target="_blank" rel="noopener" data-t="partner"></a></div>
+  <div class="right"><div class="lang" id="flags" role="group" aria-label="Til / Язык / Language"><button type="button" data-l="uz" lang="uz">O'zb</button><button type="button" data-l="ru" lang="ru">Рус</button><button type="button" data-l="en" lang="en">Eng</button></div><a class="hide" href="https://t.me/alisherov_nurbek" target="_blank" rel="noopener" data-t="partner"></a></div>
 </nav>
 <main class="wrap">
   <section class="hero">
@@ -126,7 +126,7 @@ footer a:hover b { text-decoration: underline; }
         <a class="btn sec" href="/play" data-play><span data-t="play"></span></a>
       </div>
       <div class="stats">
-        <div class="stat"><div class="n" id="sUsers">__USERS__</div><div class="l"><span class="dot"></span><span data-t="st.users"></span></div></div>
+        <div class="stat"><div class="n" id="sUsers">__USERS__</div><div class="l"><span class="em" aria-hidden="true">👥</span><span data-t="st.users"></span></div></div>
         <div class="stat"><div class="n" id="sInsta">__INSTA__</div><div class="l"><img src="/ig.webp" width="22" height="22" alt="Instagram"><span data-t="st.insta"></span></div></div>
       </div>
     </div>
@@ -146,7 +146,7 @@ footer a:hover b { text-decoration: underline; }
     </div>
   </section>
 </main>
-<footer><div class="wrap"><div><span data-t="by"></span> <a href="https://alisherov.com" target="_blank" rel="noopener"><b>Nurbek Alisherov</b></a> <span data-t="and"></span> <b>Gulasal Saidjonova</b></div><a href="https://t.me/uzalisherov" target="_blank" rel="noopener"><span data-t="partner"></span>: <b>@uzalisherov</b></a></div></footer>
+<footer><div class="wrap"><div><span data-t="by"></span> <a href="https://alisherov.com" target="_blank" rel="noopener"><b>Nurbek Alisherov</b></a> <span data-t="and"></span> <b>Gulasal Saidjonova</b></div><a href="https://t.me/alisherov_nurbek" target="_blank" rel="noopener"><span data-t="partner"></span>: <b>@alisherov_nurbek</b></a></div></footer>
 
   <script>
   (function () {
@@ -160,7 +160,7 @@ footer a:hover b { text-decoration: underline; }
         'u.d': 'kun', 'u.h': 'soat', 'u.m': 'daqiqa', 'u.open': 'Maktublar ochildi! 🎉', 'p.h': 'Yangi yil muborak!', 'p.w': 'Bayram<br>kechasi',
         partner: 'Hamkorlik',
         play: "Saytda o'ynash", tg: 'Telegramda ochish',
-        'st.unit': 'kishi', 'st.insta': "Instagram'dan kelgan", 'st.users': "kishi o'ynadi · jonli", by: 'Yaratuvchilar:', and: 'va',
+        'st.unit': 'kishi', 'st.insta': "Instagram'dan kelgan", 'st.users': "kishi o'ynadi", by: 'Yaratuvchilar:', and: 'va',
         m: { wait: ['{N} ga yana', 'kishi qoldi'], fill: ['yana', 'kishi!'], done: "{N} kishi o'ynadi! Rahmat!", lbl: "har bir o'yinchoq — bitta o'yinchi", again: 'Yana bir bor', show: "▶ Shouni ko'rish" },
         since: function (d, h, m) { return '<b>' + (d ? d + ' kun ' : '') + h + ' soat ' + m + ' daqiqada</b> o\'ynadi'; } },
       ru: { title: 'Насколько хорошо тебя знают друзья?',
@@ -172,7 +172,7 @@ footer a:hover b { text-decoration: underline; }
         'u.d': 'дн.', 'u.h': 'ч', 'u.m': 'мин', 'u.open': 'Письма открыты! 🎉', 'p.h': 'С Новым годом!', 'p.w': 'Праздничный<br>вечер',
         partner: 'Партнёрство',
         play: 'Играть на сайте', tg: 'Открыть в Telegram',
-        'st.unit': 'человек', 'st.insta': 'пришли из Instagram', 'st.users': 'человек сыграли · сейчас', by: 'Авторы:', and: 'и',
+        'st.unit': 'человек', 'st.insta': 'пришли из Instagram', 'st.users': 'человек сыграли', by: 'Авторы:', and: 'и',
         m: { wait: ['До {N} осталось', ''], fill: ['осталось всего', ''], done: 'Нас уже {N}! Спасибо!', lbl: 'каждый шарик — один игрок', again: 'Ещё раз', show: '▶ Посмотреть шоу' },
         since: function (d, h, m) { return 'сыграли за <b>' + (d ? d + ' дн. ' : '') + h + ' ч ' + m + ' мин</b>'; } },
       en: { title: 'How well do your friends know you?',
@@ -184,7 +184,7 @@ footer a:hover b { text-decoration: underline; }
         'u.d': 'days', 'u.h': 'hours', 'u.m': 'min', 'u.open': 'Letters are open! 🎉', 'p.h': 'Happy New Year!', 'p.w': 'Holiday<br>night',
         partner: 'Partnerships',
         play: 'Play on the website', tg: 'Open in Telegram',
-        'st.unit': 'people', 'st.insta': 'came from Instagram', 'st.users': 'people played · live', by: 'Made by', and: 'and',
+        'st.unit': 'people', 'st.insta': 'came from Instagram', 'st.users': 'people played', by: 'Made by', and: 'and',
         m: { wait: ['', 'more to reach {N}'], fill: ['only', 'to go!'], done: '{N} players! Thank you!', lbl: 'every bauble is a player', again: 'Again', show: '▶ Watch the show' },
         since: function (d, h, m) { var p = function (n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); };
           return 'played in <b>' + (d ? p(d, 'day') + ' ' : '') + p(h, 'hour') + ' ' + p(m, 'minute') + '</b>'; } }
