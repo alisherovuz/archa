@@ -2423,6 +2423,13 @@ async function onUpdate(u) {
     else if (/^\d{5,6}$/.test(typed[1])) { await tg.call('sendMessage', { chat_id: msg.chat.id, text: tx.noCode }); }
     if (t || /^\d{5,6}$/.test(typed[1])) { return; }
   }
+  // advertisers: prices and terms live in the ads channel
+  if (msg.chat.type === 'private' && /^\/(?:reklama|ads)(?:@\w+)?\s*$/i.test(msg.text)) {
+    const a = ADS_TXT[saved.rows[0].lang] || ADS_TXT.uz;
+    log({ id: msg.from.id, name }, 'ads_open');
+    await tg.call('sendMessage', { chat_id: msg.chat.id, text: a[0], reply_markup: { inline_keyboard: [[{ text: a[1], url: ADS_URL }]] } });
+    return;
+  }
   const m = /^\/start(?:\s+([A-Za-z0-9]{4,16}))?/.exec(msg.text);
   if (m && m[1] && /^ny\d+$/.test(m[1])) { return Letters.startWrite(msg.chat.id, { id: msg.from.id }, Number(m[1].slice(2)), saved.rows[0].lang); }
   if (m && m[1] && /^c\d+$/.test(m[1])) { return cardAsk(msg.chat.id, msg.from.id, saved.rows[0].lang); }
@@ -2796,10 +2803,18 @@ players: ${n(p(ev, 'qb_players').n)} · daily questions posted: ${n(p(ev, 'qb_da
 
 /** The command menu in the bot's private chat: the tree, and the group game while it is switched on. */
 const START_CMD = { uz: '🎄 Archani ochish', ru: '🎄 Открыть ёлку', en: '🎄 Open the tree' };
+const ADS_URL = 'https://t.me/archa_ads';
+const ADS_CMD = { uz: '📢 Reklama', ru: '📢 Реклама', en: '📢 Advertise' };
+const ADS_TXT = {
+  uz: ['📢 Archa\'da reklama: narxlar va shartlar shu kanalda.', 'Kanalni ochish'],
+  ru: ['📢 Реклама в Archa: цены и условия в этом канале.', 'Открыть канал'],
+  en: ['📢 Advertising on Archa: prices and terms are in this channel.', 'Open the channel']
+};
 async function privateCommands(only) {
   for (const lg of only ? [only] : ['uz', 'ru', 'en']) {
     const commands = [{ command: 'start', description: START_CMD[lg] }], extra = QB.privateCommand(lg);
     if (extra) { commands.push(extra); }
+    commands.push({ command: 'reklama', description: ADS_CMD[lg] });
     await tg.call('setMyCommands', lg === 'uz' ? { commands } : { language_code: lg, commands });
   }
 }
