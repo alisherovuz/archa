@@ -1686,13 +1686,23 @@ function bcastText(texts, lang) { return (texts[lang] || '').trim() || texts.uz 
 // then every message reuses its file id
 let bcastPhotoId = null;
 const BCAST_PHOTO_URL = () => `${SHARE_URL}/art/letters-news.jpg`;
-async function bcastSend(userId, lang, b) {
+/** One broadcast message, the same for the test and the real thing: [method, body]. */
+function bcastMsg(userId, lang, b, quiet) {
   const text = bcastText(b.texts, lang), photo = b.kit === 'letters' && text.length <= 1024;
   const body = photo ? { chat_id: userId, photo: bcastPhotoId || BCAST_PHOTO_URL(), caption: text } : { chat_id: userId, text, disable_web_page_preview: true };
+  if (quiet) { body.disable_notification = true; }
   const rows = bcastRows(b, lang); if (rows) { body.reply_markup = { inline_keyboard: rows }; }
+  return [photo ? 'sendPhoto' : 'sendMessage', body];
+}
+/** Keeps the picture's file id from the first photo Telegram took, so the rest don't make it fetch the picture again. */
+function bcastKeepPhoto(method, r) {
+  if (method === 'sendPhoto' && r && r.ok && !bcastPhotoId) { const ph = r.result.photo; bcastPhotoId = ph && ph.length ? ph[ph.length - 1].file_id : null; }
+}
+async function bcastSend(userId, lang, b) {
+  const [method, body] = bcastMsg(userId, lang, b, false);
   for (let tries = 0; tries < 3; tries++) {
-    const r = await tg.call(photo ? 'sendPhoto' : 'sendMessage', body);
-    if (photo && r.ok && !bcastPhotoId) { const ph = r.result.photo; bcastPhotoId = ph && ph.length ? ph[ph.length - 1].file_id : null; if (bcastPhotoId) { body.photo = bcastPhotoId; } }
+    const r = await tg.call(method, body);
+    bcastKeepPhoto(method, r); if (bcastPhotoId && method === 'sendPhoto') { body.photo = bcastPhotoId; }
     if (r.ok || r.error_code !== 429) { return r; }
     await sleep(((r.parameters && r.parameters.retry_after) || 3) * 1000 + 200);
   }
@@ -1743,11 +1753,11 @@ async function runBroadcast(id) {
         // room for the game and the bot itself: see BCAST_RATE
         const room = Math.max(5, BCAST_RATE - (quietHour() ? 0 : 5) - (QB.liveCount() ? 5 : 0));
         const wave = queue.splice(0, b.max ? Math.min(room, b.max - sent) : room), t0 = Date.now(), quiet = quietHour();
-        const res = await Promise.all(wave.map((u) => {
-          const body = { chat_id: u.id, text: bcastText(b.texts, u.lang), disable_web_page_preview: true, disable_notification: quiet || undefined };
-          const rows = bcastRows(b, u.lang); if (rows) { body.reply_markup = { inline_keyboard: rows }; }
-          return tg.call('sendMessage', body).catch((e) => ({ ok: false, description: e.message }));
-        }));
+        // the picture (letters layout) goes with the first person alone until Telegram has it, then by its file id
+        const first = b.kit === 'letters' && !bcastPhotoId ? wave.slice(0, 1) : [];
+        const send = (u) => { const [method, body] = bcastMsg(u.id, u.lang, b, quiet); return tg.call(method, body).then((r) => { bcastKeepPhoto(method, r); return r; }).catch((e) => ({ ok: false, description: e.message })); };
+        const res0 = await Promise.all(first.map(send));
+        const res = res0.concat(await Promise.all(wave.slice(first.length).map(send)));
         const done = [], gone = [];
         res.forEach((r, k) => {
           const u = wave[k];
