@@ -2339,6 +2339,9 @@ async function onUpdate(u) {
     }
     return tg.call('sendMessage', { chat_id: msg.chat.id, text: say[1] });
   }
+  // the 3-digit code someone set when paying to the admin's phone number in Click (src/pay.js askCode); before the
+  // letter and card flows, which would otherwise take those digits as text
+  if (!ADMIN_IDS.has(String(msg.from.id)) && await Pay.onText(msg).catch((e) => { console.warn('[pay] code', e.message); return false; })) { return; }
   if (!msg.reply_to_message && await Letters.onText(msg).catch((e) => { console.warn('[letters]', e.message); return false; })) { return; }
   if (!msg.reply_to_message && await cardText(msg).catch((e) => { console.warn('[card]', e.message); cardSorry(msg.chat.id); return true; })) { return; }
   if (msg.reply_to_message && !/^\//.test(msg.text) && msg.reply_to_message.from && msg.reply_to_message.from.is_bot) {

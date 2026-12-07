@@ -21,15 +21,24 @@ const TX = {
   uz: { got: '🧾 Chek keldi, rahmat! Tekshirib, shu yerda xabar beramiz. Odatda 1 soat ichida.',
     ok: (n) => `✅ To'lov tasdiqlandi, rahmat! 🎉\n<b>${n}</b> ochildi.`,
     no: '❌ Bu chekni tasdiqlay olmadik: pul kelib tushmagan ko\'rinadi.\n\nTo\'lagan bo\'lsangiz, to\'g\'ri chekni qayta yuboring 🙏',
-    cardBtn: '🎁 Tabriknoma yasash', treeBtn: '🎄 Archa turini tanlash', again: '🧾 Chekni qayta yuborish' },
+    cardBtn: '🎁 Tabriknoma yasash', treeBtn: '🎄 Archa turini tanlash', again: '🧾 Chekni qayta yuborish',
+    ask: '🔑 Pulni karta raqamiga emas, telefon raqamga (Click) yuboribsiz. Bunday pul faqat siz Click\'da qo\'ygan <b>3 xonali maxfiy kod</b> bilan yetib keladi, aks holda sizga qaytib ketadi.\n\nShu kodni hozir shu yerga yozing (faqat 3 ta raqam) 👇',
+    thanks: '✅ Kod qabul qilindi, rahmat! Pulni olib, shu yerda xabar beramiz.',
+    only3: 'Faqat 3 xonali maxfiy kodni yozing, masalan: 123' },
   ru: { got: '🧾 Чек получен, спасибо! Проверим и напишем здесь. Обычно в течение часа.',
     ok: (n) => `✅ Оплата подтверждена, спасибо! 🎉\n<b>${n}</b>: открыто.`,
     no: '❌ Не получилось подтвердить этот чек: деньги не пришли.\n\nЕсли вы оплатили, пришлите правильный чек ещё раз 🙏',
-    cardBtn: '🎁 Сделать открытку', treeBtn: '🎄 Выбрать вид ёлки', again: '🧾 Отправить чек ещё раз' },
+    cardBtn: '🎁 Сделать открытку', treeBtn: '🎄 Выбрать вид ёлки', again: '🧾 Отправить чек ещё раз',
+    ask: '🔑 Вы отправили деньги не на номер карты, а на номер телефона (Click). Такой перевод доходит только с <b>3-значным секретным кодом</b>, который вы задали в Click, иначе деньги вернутся к вам.\n\nНапишите этот код сюда (только 3 цифры) 👇',
+    thanks: '✅ Код получен, спасибо! Заберём перевод и напишем здесь.',
+    only3: 'Напишите только 3-значный секретный код, например: 123' },
   en: { got: '🧾 Receipt received, thank you! We\'ll check it and tell you here, usually within an hour.',
     ok: (n) => `✅ Payment confirmed, thank you! 🎉\n<b>${n}</b> unlocked.`,
     no: '❌ We couldn\'t confirm this receipt: the money hasn\'t arrived.\n\nIf you did pay, please send the right receipt again 🙏',
-    cardBtn: '🎁 Make a greeting card', treeBtn: '🎄 Pick a tree style', again: '🧾 Send the receipt again' }
+    cardBtn: '🎁 Make a greeting card', treeBtn: '🎄 Pick a tree style', again: '🧾 Send the receipt again',
+    ask: '🔑 You sent the money to a phone number (Click), not to the card number. A transfer like that only arrives with the <b>3-digit secret code</b> you set in Click; without it the money goes back to you.\n\nPlease type that code here (just the 3 digits) 👇',
+    thanks: '✅ Code received, thank you! We\'ll collect the transfer and tell you here.',
+    only3: 'Please type just the 3-digit secret code, for example: 123' }
 };
 const tx = (l) => TX[l] || TX.uz;
 const nameOf = (item, l) => Shop.name(item, l);
@@ -50,6 +59,7 @@ function create({ q, tg, adminIds = new Set(), appUrl = '', inviteLink = () => '
   const skins = new Map();   // owner id → style (only owners who picked one; read on every tree view)
   let skinsAt = null;        // the newest change already read
   const tries = new Map();   // user id → times of their receipts (last hour)
+  const asking = new Map();  // user id → { id: order id, at } after an admin tapped 🔑 (the code they set in Click)
 
   async function load() {
     const r = (await q("SELECT value FROM settings WHERE key='pay'")).rows[0];
@@ -145,7 +155,8 @@ function create({ q, tg, adminIds = new Set(), appUrl = '', inviteLink = () => '
   }
 
   const receivers = () => (cfg.admin ? [String(cfg.admin)] : [...adminIds]);
-  const decideKb = (id) => ({ inline_keyboard: [[{ text: '✅ Approve', callback_data: 'po:y:' + id }, { text: '❌ Reject', callback_data: 'po:n:' + id }]] });
+  const decideKb = (id) => ({ inline_keyboard: [[{ text: '✅ Approve', callback_data: 'po:y:' + id }, { text: '❌ Reject', callback_data: 'po:n:' + id }],
+    [{ text: '🔑 Paid to my phone: ask for the Click code', callback_data: 'po:k:' + id }]] });
 
   async function caption(o, u) {
     // where this person first showed up (src/server.js's uaKind): still useful once they've hopped from the
@@ -229,10 +240,15 @@ function create({ q, tg, adminIds = new Set(), appUrl = '', inviteLink = () => '
 
   /** ✅ / ❌ under a receipt. The first admin to tap decides; a second tap just says so. */
   async function onCallback(cb) {
-    const m = /^po:(y|n):(\d+)$/.exec(cb.data || '');
+    const m = /^po:(y|n|k):(\d+)$/.exec(cb.data || '');
     if (!m) { return false; }
     const who = String(cb.from.id);
     if (!adminIds.has(who) && who !== String(cfg.admin)) { await tg.call('answerCallbackQuery', { callback_query_id: cb.id }); return true; }
+    if (m[1] === 'k') {
+      const r = await askCode(Number(m[2]), cb.from.first_name || who);
+      await tg.call('answerCallbackQuery', { callback_query_id: cb.id, text: r.text, show_alert: !r.ok });
+      return true;
+    }
     const yes = m[1] === 'y', id = Number(m[2]);
     const o = (await q(`UPDATE pay_orders SET status=$2, decided_at=now(), decided_by=$3 WHERE id=$1 AND status='wait'
                         RETURNING user_id, item, amount, msgs`, [id, yes ? 'ok' : 'no', cb.from.id])).rows[0];
@@ -270,6 +286,59 @@ function create({ q, tg, adminIds = new Set(), appUrl = '', inviteLink = () => '
     return true;
   }
 
+  /** Someone paid with Click's "send to a phone number": that transfer only reaches the admin with the 3-digit code
+   *  the sender chose, and goes back to them unclaimed otherwise (7 Dec: 18 of them waiting in one evening). The bot
+   *  asks them for it, and their answer comes back under the receipt. */
+  async function askCode(id, by) {
+    const o = (await q("SELECT id, user_id, status, msgs FROM pay_orders WHERE id=$1", [id])).rows[0];
+    if (!o) { return { ok: false, text: 'Receipt not found' }; }
+    const uid = Number(o.user_id);
+    if (uid < 0) { return { ok: false, text: 'A website visitor: the bot can\'t write to them' }; }
+    const u = (await q('SELECT lang FROM users WHERE id=$1', [uid])).rows[0] || {};
+    const r = await tg.call('sendMessage', { chat_id: uid, text: tx(u.lang).ask, parse_mode: 'HTML' });
+    if (!(r && r.ok)) { return { ok: false, text: 'The bot can\'t reach them (blocked it or never pressed Start)' }; }
+    asking.set(uid, { id: o.id, at: Date.now() });
+    if (asking.size > 5000) { asking.delete(asking.keys().next().value); }
+    note(o.msgs, `🔑 Asked for the Click code by ${by} · waiting for their answer`);
+    log({ id: uid }, 'pay_code_ask', null, { id: o.id });
+    return { ok: true, text: '🔑 Asked. Their code will appear under this receipt.' };
+  }
+  /** A line under the receipt in every admin's chat, buttons kept. */
+  function note(msgs, line) {
+    let list = msgs;
+    if (typeof list === 'string') { try { list = JSON.parse(list); } catch (e) { list = []; } }
+    for (const [chat, mid] of list || []) {
+      tg.call('sendMessage', { chat_id: chat, text: line, parse_mode: 'HTML', reply_to_message_id: mid, allow_sending_without_reply: true }).catch(() => {});
+    }
+  }
+  /** A plain message from a player: their Click code, if we asked for it (or 3 digits right after a receipt). */
+  async function onText(msg) {
+    if (!msg || !msg.from || !msg.text || /^\//.test(msg.text)) { return false; }
+    const uid = Number(msg.from.id), text = String(msg.text).trim();
+    const digits = /^\d[\d\s-]{1,6}$/.test(text) ? text.replace(/\D/g, '') : '';
+    let want = asking.get(uid);
+    if (want && Date.now() - want.at > 3 * 86400000) { asking.delete(uid); want = null; }
+    if (!want && digits.length !== 3) { return false; }
+    const lang = ((await q('SELECT lang FROM users WHERE id=$1', [uid])).rows[0] || {}).lang;
+    if (digits.length !== 3) {
+      // asked, but they sent something else (a phone number, a question): ask once more and still show it to the admin
+      const o = (await q('SELECT msgs FROM pay_orders WHERE id=$1', [want.id])).rows[0];
+      if (o) { note(o.msgs, `💬 They answered (not a 3-digit code): <code>${escH(text.slice(0, 200))}</code>`); }
+      await tg.call('sendMessage', { chat_id: uid, text: tx(lang).only3 }).catch(() => {});
+      return true;
+    }
+    const o = (await q(want
+      ? 'SELECT id, msgs FROM pay_orders WHERE id=$1'
+      : "SELECT id, msgs FROM pay_orders WHERE user_id=$1 AND status IN ('wait','no') AND created_at > now() - interval '3 days' ORDER BY id DESC LIMIT 1",
+    [want ? want.id : uid])).rows[0];
+    if (!o) { return false; }
+    asking.delete(uid);
+    note(o.msgs, `🔑 Click code for #${o.id}: <code>${digits}</code>`);
+    await tg.call('sendMessage', { chat_id: uid, text: tx(lang).thanks }).catch(() => {});
+    log({ id: uid }, 'pay_code', null, { id: o.id });
+    return true;
+  }
+
   /** /pay for admins: see everything, set the card and prices, get waiting receipts again. */
   async function command(msg) {
     const say = (text) => tg.call('sendMessage', { chat_id: msg.chat.id, text, parse_mode: 'HTML', disable_web_page_preview: true });
@@ -284,6 +353,8 @@ function create({ q, tg, adminIds = new Set(), appUrl = '', inviteLink = () => '
     }
     const pm = /^(?:price|narx)\s+(pro|tree|card)\s+(\d{3,7})$/i.exec(arg);
     if (pm) { const k = pm[1].toLowerCase(); cfg.prices[k] = Number(pm[2]); await save(); return say(`✅ ${nameOf(k, 'en')}: ${som(pm[2])}`); }
+    const km = /^(?:code|kod)\s+#?(\d+)$/i.exec(arg);
+    if (km) { const r = await askCode(Number(km[1]), msg.from.first_name || String(msg.from.id)); return say(r.text); }
     if (/^off$/i.test(arg)) { cfg.card = ''; await save(); return say('Card payments are off. People only see the invite-friends way now.'); }
     if (/^(waiting|kutish)$/i.test(arg)) {
       const r = (await q("SELECT o.id, o.item, o.amount, o.hash, o.photo, o.user_id, u.first_name AS name, u.username, u.lang FROM pay_orders o LEFT JOIN users u ON u.id=o.user_id WHERE o.status='wait' ORDER BY o.id LIMIT 20")).rows;
@@ -318,11 +389,12 @@ function create({ q, tg, adminIds = new Set(), appUrl = '', inviteLink = () => '
       '/pay card 8600 1234 5678 9012 FULL NAME · set the card (receipts then come to you)',
       '/pay price tree 7000 · tree, card or pro',
       '/pay waiting · the waiting receipts again',
+      '/pay code 123 · receipt #123 was paid to your phone number: the bot asks them for the Click code',
       '/pay off · hide card payments'
     ].join('\n'));
   }
 
-  return { start, load, on, state, receipt, onCallback, command, setSkin, skinOf, has, grant, priceOf, FRIENDS, _cfg: () => cfg };
+  return { start, load, on, state, receipt, onCallback, onText, command, setSkin, skinOf, has, grant, priceOf, FRIENDS, _cfg: () => cfg };
 }
 
 module.exports = { create, bankOf, DEFAULT_PRICES, FRIENDS, SKINS };
