@@ -77,38 +77,67 @@ async function main() {
   const skipped = tables.filter((x) => !x.pk.length).map((x) => x.t);
   if (skipped.length) { console.warn('no primary key, not copied:', skipped.join(', ')); }
   const done = [];
-  async function copy(tb) {
+  // emptied together in one go (a table that others point at can't be emptied on its own)
+  const wipe = todo.filter((x) => !(MODE === 'events' && APPEND_ONLY.has(x.t)));
+  if (wipe.length) { const w = new Client({ connectionString: TARGET }); await w.connect(); await w.query(`TRUNCATE ${wipe.map((x) => qi(x.t)).join(', ')}`); await w.end(); }
+
+  // Jobs: a table, or for a big table with a one-column number key, a slice of its key range, so that the biggest
+  // tables (plays, users, trees) come over in several parts at once instead of one after another.
+  const SPLIT = Number(process.env.SPLIT || PARALLEL);
+  const jobs = [];
+  for (const tb of todo) {
+    const num = tb.pk.length === 1 && /^(integer|bigint|smallint)$/.test(tb.pk[0][1]);
+    let after = '';
+    if (MODE === 'events' && APPEND_ONLY.has(tb.t) && tb.pk.length === 1) {
+      const c = new Client({ connectionString: TARGET }); await c.connect();
+      const m = (await c.query(`SELECT max(${qi(tb.pk[0][0])})::text AS m FROM ${qi(tb.t)}`)).rows[0].m;
+      await c.end();
+      if (m !== null) { after = m; }
+    }
+    if (num && SPLIT > 1 && tb.bytes > Number(process.env.SPLIT_MB || 50) * 1048576) {
+      const b = await (await get(`/api/export/bounds?t=${encodeURIComponent(tb.t)}`)).json();
+      if (b.lo !== null) {
+        const lo = BigInt(after || (BigInt(b.lo) - 1n).toString()), hi = BigInt(b.hi);
+        if (hi > lo) {
+          const step = (hi - lo) / BigInt(SPLIT) + 1n;
+          const parts = [];
+          for (let a = lo; a < hi; a += step) { parts.push([a.toString(), (a + step < hi ? a + step : hi).toString()]); }
+          const t = { tb, left: parts.length, got: 0, s0: Date.now() };
+          parts.forEach(([a, z]) => jobs.push({ t, after: JSON.stringify([a]), until: z }));
+          continue;
+        }
+      }
+    }
+    jobs.push({ t: { tb, left: 1, got: 0, s0: Date.now() }, after: after ? JSON.stringify([after]) : '', until: null });
+  }
+
+  async function run(job) {
+    const tb = job.t.tb;
     const c = new Client({ connectionString: TARGET });
     await c.connect();
     await c.query('SET synchronous_commit = off');
     await c.query('SET session_replication_role = replica'); // foreign keys wait: tables arrive in any order
-    const s0 = Date.now();
-    let after = '', got = 0;
-    if (MODE === 'events' && APPEND_ONLY.has(tb.t) && tb.pk.length === 1) {
-      const m = (await c.query(`SELECT max(${qi(tb.pk[0][0])})::text AS m FROM ${qi(tb.t)}`)).rows[0].m;
-      if (m !== null) { after = JSON.stringify([m]); }
-    }
+    let after = job.after, got = 0;
     for (;;) {
-      const r = await get(`/api/export/rows?t=${encodeURIComponent(tb.t)}&n=${PAGE}${after ? '&after=' + encodeURIComponent(after) : ''}`);
+      const r = await get(`/api/export/rows?t=${encodeURIComponent(tb.t)}&n=${PAGE}${after ? '&after=' + encodeURIComponent(after) : ''}${job.until !== null ? '&until=' + encodeURIComponent(job.until) : ''}`);
       const n = Number(r.headers.get('x-count') || 0);
       const body = await r.text();
       if (!n) { break; }
       await c.query(`INSERT INTO ${qi(tb.t)} SELECT * FROM json_populate_recordset(NULL::${qi(tb.t)}, $1::json)`, ['[' + body.split('\n').join(',') + ']']);
-      got += n;
+      got += n; job.t.got += n;
       after = decodeURIComponent(r.headers.get('x-next') || '');
       if (n < PAGE) { break; }
-      if (got % (PAGE * 20) === 0) { console.log(`  ${tb.t}: ${got.toLocaleString('en')} rows…`); }
+      if (job.t.got % (PAGE * 20) < n) { console.log(`  ${tb.t}: ${job.t.got.toLocaleString('en')} rows…`); }
     }
-    const here = Number((await c.query(`SELECT count(*) AS n FROM ${qi(tb.t)}`)).rows[0].n);
+    if (--job.t.left === 0) {
+      const here = Number((await c.query(`SELECT count(*) AS n FROM ${qi(tb.t)}`)).rows[0].n);
+      done.push({ t: tb.t, got: job.t.got, here });
+      console.log(`${tb.t}: ${job.t.got.toLocaleString('en')} rows copied, ${here.toLocaleString('en')} here, ${Math.round((Date.now() - job.t.s0) / 1000)} s`);
+    }
     await c.end();
-    done.push({ t: tb.t, got, here });
-    console.log(`${tb.t}: ${got.toLocaleString('en')} rows copied, ${here.toLocaleString('en')} here, ${Math.round((Date.now() - s0) / 1000)} s`);
   }
-  // emptied together in one go (a table that others point at can't be emptied on its own)
-  const wipe = todo.filter((x) => !(MODE === 'events' && APPEND_ONLY.has(x.t)));
-  if (wipe.length) { const w = new Client({ connectionString: TARGET }); await w.connect(); await w.query(`TRUNCATE ${wipe.map((x) => qi(x.t)).join(', ')}`); await w.end(); }
-  const queue = todo.slice();
-  await Promise.all(Array.from({ length: PARALLEL }, async () => { while (queue.length) { await copy(queue.shift()); } }));
+  const queue = jobs.slice();
+  await Promise.all(Array.from({ length: PARALLEL }, async () => { while (queue.length) { await run(queue.shift()); } }));
 
   // serial columns carry on after the copied ids
   const fin = new Client({ connectionString: TARGET });

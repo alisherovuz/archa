@@ -1,36 +1,27 @@
 // Copying the database to another server (December 2026, the move off Livops). Livops gives its Postgres no outside
 // port and its SSH tunnel did not answer, so the app hands its own tables over HTTPS instead: the new server asks for
 // one table a page at a time, in primary-key order, and gets the rows as JSON lines (scripts/import-from.js).
-// Off unless EXPORT_TOKEN is set (32+ characters); every request must carry it. One connection of its own, outside the
-// pool that serves players, closed again after a minute without requests. Remove EXPORT_TOKEN once the move is done.
+// Off unless EXPORT_TOKEN is set (32+ characters); every request must carry it. Connections of its own, outside the pool
+// that serves players, closed again after a minute without requests. Remove EXPORT_TOKEN once the move is done.
 const crypto = require('crypto');
 const zlib = require('zlib');
-const { Client } = require('pg');
+const { Pool } = require('pg');
 
 const TOKEN = process.env.EXPORT_TOKEN || '';
 const ON = TOKEN.length >= 32;
 const MAX_ROWS = 20000;
 
-let conn = null, idle = null, busy = Promise.resolve();
-function client() {
-  if (!conn) {
-    const c = new Client({ connectionString: process.env.DATABASE_URL, ssl: process.env.PGSSL === '1' ? { rejectUnauthorized: false } : undefined });
-    c.on('error', (e) => { console.warn('[export] connection:', e.message); if (conn && conn.c === c) { conn = null; } });
-    conn = c.connect().then(() => c.query("SET statement_timeout = '60s'")).then(() => c.query('SET max_parallel_workers_per_gather = 0')).then(() => c);
-    conn.c = c;
-    conn.catch(() => { conn = null; });
-  }
-  clearTimeout(idle);
-  idle = setTimeout(() => { const p = conn; conn = null; if (p) { p.then((c) => c.end()).catch(() => {}); } }, 60000);
-  idle.unref();
-  return conn;
-}
-// one query at a time on the one connection; the importer asks for several tables at once
-function query(text, params) {
-  const run = busy.then(() => client()).then((c) => c.query(text, params));
-  busy = run.catch(() => {});
-  return run;
-}
+// One connection while the game runs (it must not take players' database slots); MOVING=1 (src/maintenance.js) sets
+// EXPORT_CONNS higher, since then nothing else uses the database and the copy is the downtime.
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  ssl: process.env.PGSSL === '1' ? { rejectUnauthorized: false } : undefined,
+  max: Math.max(1, Math.min(8, Number(process.env.EXPORT_CONNS || 1))),
+  idleTimeoutMillis: 60000,
+  options: '-c statement_timeout=60000 -c max_parallel_workers_per_gather=0'
+});
+pool.on('error', (e) => console.warn('[export] connection:', e.message));
+const query = (text, params) => pool.query(text, params);
 
 let tables = null; // name → { pk: [[col, type]], cols: [[col, type, notnull, default]], rows, bytes }
 async function loadTables() {
@@ -74,6 +65,15 @@ async function handle(req, res, url) {
       send(req, res, 200, [...m].map(([t, v]) => ({ t, pk: v.pk, cols: v.cols, rows: v.rows, bytes: v.bytes })));
       return true;
     }
+    if (url.pathname === '/api/export/bounds') {
+      const m = tables || await loadTables();
+      const t = url.searchParams.get('t'), info = m.get(t);
+      if (!info || info.pk.length !== 1) { send(req, res, 400, { error: 'needs a one-column primary key' }); return true; }
+      const c = qi(info.pk[0][0]);
+      const r = await query(`SELECT min(${c})::text AS lo, max(${c})::text AS hi FROM ${qi(t)}`);
+      send(req, res, 200, r.rows[0]);
+      return true;
+    }
     if (url.pathname === '/api/export/rows') {
       const m = tables || await loadTables();
       const t = url.searchParams.get('t'), info = m.get(t);
@@ -88,6 +88,12 @@ async function handle(req, res, url) {
         if (!Array.isArray(vals) || vals.length !== info.pk.length) { send(req, res, 400, { error: 'bad after' }); return true; }
         vals.forEach((v) => params.push(v));
         where = `WHERE (${cols}) > (${info.pk.map(([, type], i) => `$${i + 1}::${type}`).join(', ')})`;
+      }
+      // a range's upper end (one-column keys): lets the importer copy one big table in several parts at once
+      const until = url.searchParams.get('until');
+      if (until !== null && info.pk.length === 1) {
+        params.push(until);
+        where += `${where ? ' AND' : 'WHERE'} ${cols} <= $${params.length}::${info.pk[0][1]}`;
       }
       const r = await query(`SELECT row_to_json(x)::text AS j, json_build_array(${info.pk.map(([c]) => 'x.' + qi(c) + '::text').join(', ')})::text AS k
         FROM ${qi(t)} x ${where} ORDER BY ${cols} LIMIT ${n}`, params);
