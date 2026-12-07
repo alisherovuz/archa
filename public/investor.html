@@ -82,6 +82,7 @@ footer { color: var(--faint); font-size: 12.5px; padding: 40px 0 48px; border-to
   try { cur = localStorage.getItem('inv_cur') || 'usd'; } catch (e) { /* private mode */ }
   var nf = new Intl.NumberFormat('en-US');
   var N = function (x) { return nf.format(Math.round(Number(x) || 0)); };
+  var dash = function (x) { return x == null ? '—' : N(x); };
   var short = function (x) { x = Number(x) || 0; var a = Math.abs(x);
     return a >= 1e9 ? (x / 1e9).toFixed(2) + 'B' : a >= 1e6 ? (x / 1e6).toFixed(a >= 1e7 ? 1 : 2) + 'M' : a >= 1e4 ? Math.round(x / 1e3) + 'K' : N(x); };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
@@ -149,10 +150,10 @@ footer { color: var(--faint); font-size: 12.5px; padding: 40px 0 48px; border-to
       bars(todayH, hrs, { h: 180, line: L.hourly.yesterday }) + '</div></section>';
     // growth
     var ser = L.series;
-    h += '<section><h2>Growth since launch</h2><div class="sub">New players a day (the daily count starts on 1 Dec, the morning after launch). No paid ads: players come through friends\' links and Instagram stories. Today is still counting.</div>' +
+    h += '<section><h2>Growth since launch</h2><div class="sub">New players a day, counted from the players table, so the days add up to the total. No paid ads: players come through friends\' links and Instagram stories. Today is still counting. Trees and games per day are counted from 1 Dec.</div>' +
       '<div class="chart">' + bars(ser.map(function (r) { return r.new_user; }), ser.map(function (r) { return day(r.day); }), { values: true, dimLast: true }) + '</div>';
     h += '<div class="tbl"><table><tr><th>Day</th><th class="r">New players</th><th class="r">Trees made</th><th class="r">Games played</th><th class="r">Instagram stories</th><th class="r">Shares</th></tr>' +
-      ser.slice().reverse().map(function (r) { return '<tr><td>' + day(r.day) + '</td><td class="r">' + N(r.new_user) + '</td><td class="r">' + N(r.tree_create) + '</td><td class="r">' + N(r.play_finish) + '</td><td class="r">' + N(r.insta) + '</td><td class="r">' + N(r.share) + '</td></tr>'; }).join('') +
+      ser.slice().reverse().map(function (r) { return '<tr><td>' + day(r.day) + '</td><td class="r">' + N(r.new_user) + '</td><td class="r">' + dash(r.tree_create) + '</td><td class="r">' + dash(r.play_finish) + '</td><td class="r">' + dash(r.insta) + '</td><td class="r">' + dash(r.share) + '</td></tr>'; }).join('') +
       '</table></div></section>';
     // money
     var maxInc = Math.max.apply(null, M.income.map(function (x) { return x.uzs; }).concat([1]));
