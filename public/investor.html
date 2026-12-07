@@ -77,7 +77,7 @@ footer { color: var(--faint); font-size: 12.5px; padding: 40px 0 48px; border-to
 (function () {
   'use strict';
   var KEY = (location.hash || '').replace(/^#/, '');
-  var cur = 'usd', D = null;
+  var cur = 'usd', D = null, shown = {}, base = null;
   var app = document.getElementById('app');
   try { cur = localStorage.getItem('inv_cur') || 'usd'; } catch (e) { /* private mode */ }
   var nf = new Intl.NumberFormat('en-US');
@@ -95,7 +95,7 @@ footer { color: var(--faint); font-size: 12.5px; padding: 40px 0 48px; border-to
   function pct(a, b) { if (!b) { return ''; } var p = Math.round((a / b - 1) * 100); return '<span class="' + (p >= 0 ? 'up' : 'down') + '">' + (p >= 0 ? '+' : '') + p + '%</span>'; }
   function day(d) { var m = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']; var p = String(d).split('-'); return Number(p[2]) + ' ' + m[Number(p[1]) - 1]; }
   function tash(iso) { if (!iso) { return ''; } var t = new Date(Date.parse(iso) + 5 * 3600000); return day(t.toISOString().slice(0, 10)) + ', ' + t.toISOString().slice(11, 16); }
-  function card(k, v, n, cls) { return '<div class="card' + (cls ? ' ' + cls : '') + '"><div class="k">' + k + '</div><div class="v' + (cls === 'hero' ? ' big' : '') + '">' + v + '</div>' + (n ? '<div class="n">' + n + '</div>' : '') + '</div>'; }
+  function card(k, v, n, cls, id) { return '<div class="card' + (cls ? ' ' + cls : '') + '"><div class="k">' + k + '</div><div class="v' + (cls === 'hero' ? ' big' : '') + '"' + (id ? ' id="' + id + '"' : '') + '>' + v + '</div>' + (n ? '<div class="n">' + n + '</div>' : '') + '</div>'; }
 
   // bars (and an optional line on top), drawn as one SVG
   function bars(vals, labels, o) {
@@ -130,9 +130,9 @@ footer { color: var(--faint); font-size: 12.5px; padding: 40px 0 48px; border-to
     h += '<section><h1>' + short(P.total) + ' players in ' + days + ' days. <em>$0 spent on ads.</em></h1>' +
       '<p class="lead">Archa is a New Year game in Telegram and on the web: you answer 10 questions about yourself, friends guess, and whoever knows you best goes to the top of your tree. Live numbers from Archa\'s database since launch on ' + day(launch) + ' 2026.</p></section>';
     h += '<section style="padding-top:28px"><div class="grid top">' +
-      card('Players', N(P.total), P.perMinute ? '+' + N(P.perMinute) + ' a minute right now' : 'all time', 'hero') +
-      card('On Telegram', N(P.telegram), Math.round(P.telegram / (P.total || 1) * 100) + '% of players') +
-      card('From Instagram & web', N(P.instagram), Math.round(P.instagram / (P.total || 1) * 100) + '% of players') +
+      card('Players', N(shown.total || P.total), P.perMinute ? '+' + N(P.perMinute) + ' a minute right now' : 'all time', 'hero', 'c_total') +
+      card('On Telegram', N(shown.telegram || P.telegram), Math.round(P.telegram / (P.total || 1) * 100) + '% of players', '', 'c_telegram') +
+      card('From Instagram & web', N(shown.instagram || P.instagram), Math.round(P.instagram / (P.total || 1) * 100) + '% of players', '', 'c_instagram') +
       card('Trees made', N(P.trees), 'each one shared to friends') +
       card('Games played', N(P.games), (P.trees ? (P.games / P.trees).toFixed(1) : '0') + ' friends per tree') + '</div></section>';
     // today
@@ -210,7 +210,7 @@ footer { color: var(--faint); font-size: 12.5px; padding: 40px 0 48px; border-to
       if (r.status === 404) { throw new Error('gone'); }
       if (!r.ok) { throw new Error('busy'); }
       return r.json();
-    }).then(function (d) { D = d; render(); }, function (e) {
+    }).then(function (d) { D = d; base = { at: Date.now(), p: d.live.players }; render(); }, function (e) {
       if (e.message === 'gone') { app.innerHTML = '<div id="state">This link no longer works. Ask for a new one.</div>'; KEY = ''; return; }
       if (!D) { app.innerHTML = '<div id="state">Couldn\'t load the numbers. Retrying…</div>'; setTimeout(load, 5000); }
     });
@@ -223,6 +223,18 @@ footer { color: var(--faint); font-size: 12.5px; padding: 40px 0 48px; border-to
       if (D) { render(); }
     });
   });
+  // the three player counters count up live: the last real count plus the current pace since then. They never go
+  // back: if a real count comes in below what is shown, the number waits until the real one passes it.
+  function tick() {
+    if (base && base.p.rate) {
+      var dt = (Date.now() - base.at) / 1000;
+      ['total', 'telegram', 'instagram'].forEach(function (k) {
+        var v = Math.floor(base.p[k] + (base.p.rate[k] || 0) * Math.min(dt, 180));
+        if (!shown[k] || v > shown[k]) { shown[k] = v; var el = document.getElementById('c_' + k); if (el) { el.textContent = N(v); } }
+      });
+    }
+  }
+  setInterval(function () { if (document.visibilityState !== 'hidden') { tick(); } }, 250);
   var lastW = 0; window.addEventListener('resize', function () { var w = app.clientWidth; if (D && Math.abs(w - lastW) > 40) { lastW = w; render(); } });
   load();
   setInterval(function () { if (KEY && document.visibilityState !== 'hidden') { load(); } }, 60000);

@@ -113,8 +113,10 @@ function create(opts) {
     }
     const p = pub() || {};
     const users = Number(p.users) || 0, insta = Number(p.insta) || 0;
+    // new players per second [everyone, from Instagram & web]: the page counts up at this pace between refreshes
+    const pc = pace() || [0, 0], ps = Number(pc[0]) || 0, pi = Math.min(ps, Number(pc[1]) || 0);
     return {
-      players: { total: users, telegram: Math.max(0, users - insta), instagram: insta, trees: Number(p.trees) || 0, games: Number(p.games) || 0, perMinute: Math.round(Number(pace()) || 0) },
+      players: { total: users, telegram: Math.max(0, users - insta), instagram: insta, trees: Number(p.trees) || 0, games: Number(p.games) || 0, perMinute: Math.round(ps * 60), rate: { total: ps, telegram: ps - pi, instagram: pi } },
       today: Object.assign({ day: today.d, hour: today.h }, byDay[today.d] || {}),
       yesterday: Object.assign({ day: yesterday || null }, (yesterday && byDay[yesterday]) || {}),
       launched: LAUNCHED, sameTime, hourly, series,

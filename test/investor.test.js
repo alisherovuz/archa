@@ -61,7 +61,7 @@ const DAYS = { // day: [new players, trees, games, instagram stories, shares]
   const P = Partners.create({ q: db.q, tg: { call: async () => ({ ok: true }) }, botId: 1 });
   await P.load();
 
-  const inv = Investor.create({ q: db.q, sideQuery: db.q, partners: P, pace: () => 41.5,
+  const inv = Investor.create({ q: db.q, sideQuery: db.q, partners: P, pace: () => [0.69, 0.2],
     pub: () => ({ users: 3063222, web: 1300000, insta: 1218945, trees: 1310000, games: 4900000 }) });
   // the key: none yet → nothing opens; a made key opens, a wrong one doesn't
   assert.strictEqual(await inv.check('x'), false);
@@ -84,7 +84,8 @@ const DAYS = { // day: [new players, trees, games, instagram stories, shares]
   const L = d.live, M = d.money, S = d.sent;
   assert.strictEqual(L.players.total, 3063222);
   assert.strictEqual(L.players.telegram, 3063222 - 1218945);
-  assert.strictEqual(L.players.perMinute, 42);
+  assert.strictEqual(L.players.perMinute, 41);
+  assert.ok(Math.abs(L.players.rate.telegram - 0.49) < 1e-9);
   assert.strictEqual(L.series[0].day, '2026-12-01', 'the chart starts at the first counted day');
   assert.strictEqual(L.today.new_user, 123456);
   assert.strictEqual(L.yesterday.day, '2026-12-06');

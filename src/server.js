@@ -299,7 +299,7 @@ const QB = require('./qorbobo').create({ tg, q, admins: ADMIN_IDS, langOf, botNa
 // paid partner channels: the gate sends players there through the bot's own invite link and counts them fairly
 const Partners = require('./partners').create({ q, tg, botId: () => BOT_ID, stat: (type, n) => bump(type, n), admins: ADMIN_IDS });
 // the read-only page for investors (/investor#<key>): see src/investor.js
-const Investor = require('./investor').create({ q, sideQuery, pub: () => pubStats, pace: () => (pubPace ? pubPace[0] * 60 : 0), partners: Partners });
+const Investor = require('./investor').create({ q, sideQuery, pub: () => pubStats, pace: () => pubPace || [0, 0], partners: Partners });
 // trees posted in channels: one tap from the app, a post that keeps its own top 10 (src/channels.js)
 const Channels = require('./channels').create({ q, tg, stat: (type, n) => bump(type, n), admins: ADMIN_IDS, botName: () => BOT_USERNAME, appUrl: () => APP_URL,
   deepLink: (p) => deepLink(p), draw: (st) => cardDraw({ kind: 'chan', st }), qbCmd: () => (QB.privateCommand('uz') ? '/qorbobo@' + BOT_USERNAME : null) });
