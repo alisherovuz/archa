@@ -29,8 +29,14 @@ const DEFAULT_MANUAL = {
   ],
   pipelineUsd: 1000,
   adsSince: '2026-12-04',
-  // channels shown first, with how they grew; the biggest paid partners fill the rest (up to three in all)
-  showcase: [{ name: 'EduGrants', chat: '@EduGrandsUz', from: 40000, to: 280000 }],
+  // the three channels shown: a fixed growth (from → to), or the paid partner whose title matches, with its real joins
+  // (+ add: subscribers already agreed and being sent now)
+  showcase: [
+    { name: 'EduGrants', logo: '/investor/edugrants.jpg', from: 40000, to: 280000 },
+    { name: 'IELTS', match: '\\bielts\\b', logo: '/investor/ielts.jpg', add: 10000 },
+    { name: 'SAT', match: '\\bsat\\b', logo: '/investor/sat.jpg', add: 10000 }
+  ],
+  team: [{ name: 'Gulasal Saidjonova', role: 'Co-founder', photo: '/investor/gulasal.jpg', about: '', projects: [] }],
   // the public prices (the @archa_ads post)
   prices: { joinPer1000: 300000, joinMin: 5000, msgSegment: 5000000, msgAll: 10000000 }
 };
@@ -42,8 +48,7 @@ const AUDIENCE = {
 function create(opts) {
   const q = opts.q, side = opts.sideQuery || opts.q;
   const pub = opts.pub || (() => null), pace = opts.pace || (() => [0, 0]);
-  const partners = opts.partners || null, tg = opts.tg || null;
-  const fileUrl = opts.fileUrl || ((path) => `${(process.env.TG_API || 'https://api.telegram.org').replace(/\/$/, '')}/file/bot${process.env.BOT_TOKEN}/${path}`);
+  const partners = opts.partners || null;
   const now = opts.now || (() => Date.now());
 
   // ---- the link's key and the people who may get it
@@ -104,7 +109,6 @@ function create(opts) {
   }
 
   // ---- money, prices and the channels that grew with Archa
-  let logoChats = [];
   async function money() {
     const m = await manual();
     const rate = Number(m.rate) || DEFAULT_MANUAL.rate, starUsd = Number(m.starUsd) || DEFAULT_MANUAL.starUsd;
@@ -124,19 +128,21 @@ function create(opts) {
     for (const x of manualIn) { if (!['ads', 'telegram'].includes(x.group)) { groups.push({ key: x.group, label: x.label, uzs: x.uzs }); } }
     const revenue = groups.reduce((s, g) => s + g.uzs, 0);
     const since = Date.parse(m.adsSince + 'T00:00:00+05:00');
-    // the channels: the showcase first, then the paid partners with the most subscribers, three in all
-    const byChat = new Map();
-    for (const d of deals) { const c = byChat.get(d.title) || { name: d.title, chat: d.chat, joined: 0 }; c.joined += d.joined; byChat.set(d.title, c); }
-    const showcase = (m.showcase || []).map((c) => ({ name: c.name, chat: c.chat, from: c.from, to: c.to }));
-    const rest = [...byChat.values()].filter((c) => !showcase.some((s) => s.name === c.name)).sort((a, b) => b.joined - a.joined);
-    const channels = showcase.concat(rest).slice(0, 3);
-    logoChats = channels.map((c) => c.chat);
+    // the channels: each showcase entry is either a fixed growth or the biggest paid partner whose title matches
+    const byTitle = new Map();
+    for (const d of deals) { byTitle.set(d.title, (byTitle.get(d.title) || 0) + d.joined); }
+    const channels = (m.showcase || []).slice(0, 3).map((c) => {
+      if (c.from) { return { name: c.name, logo: c.logo || null, from: c.from, to: c.to, joined: null }; }
+      const re = new RegExp(c.match || '^$', 'i');
+      const best = [...byTitle].filter(([t]) => re.test(t)).sort((x, y) => y[1] - x[1])[0];
+      return { name: best ? best[0] : c.name, logo: c.logo || null, from: null, to: null, joined: (best ? best[1] : 0) + (Number(c.add) || 0) };
+    });
+    const ads = groups.find((g) => g.key === 'ads').uzs, pipeline = Math.round(Number(m.pipelineUsd || 0) * rate);
     return {
-      rate, revenue, groups, pipeline: Math.round(Number(m.pipelineUsd || 0) * rate),
+      rate, revenue, groups, pipeline, adsDeals: ads + pipeline,
       adsDays: Number.isFinite(since) ? Math.max(1, Math.floor((now() - since) / 864e5)) : null,
-      prices: m.prices,
-      channels: channels.map((c, i) => ({ name: c.name, logo: c.chat ? `/investor/logo/${i}.jpg` : null,
-        from: c.from || null, to: c.to || null, joined: c.from ? null : c.joined }))
+      prices: m.prices, channels,
+      team: (m.team || []).map((t) => ({ name: t.name, role: t.role || '', photo: t.photo || null, about: t.about || '', projects: (t.projects || []).slice(0, 4) }))
     };
   }
 
@@ -146,25 +152,6 @@ function create(opts) {
         (SELECT count(*) FROM broadcast_sends s WHERE s.broadcast_id=b.id AND s.ok)::int AS delivered
       FROM broadcasts b WHERE b.total > 1 ORDER BY b.id DESC LIMIT 6`)).rows;
     return list.map((b) => ({ audience: AUDIENCE[b.audience] || String(b.audience).replace(/_/g, ' '), status: b.status, delivered: b.delivered, at: b.created_at }));
-  }
-
-  // ---- channel logos, from Telegram, kept in memory for a day
-  const logos = new Map(); // chat → { at, buf }
-  async function logo(i) {
-    const chat = logoChats[i];
-    if (!chat || !tg) { return null; }
-    const had = logos.get(chat);
-    if (had && now() - had.at < 86400000) { return had.buf; }
-    try {
-      const c = await tg.call('getChat', { chat_id: chat });
-      const id = c.ok && c.result.photo && c.result.photo.big_file_id;
-      const f = id && await tg.call('getFile', { file_id: id });
-      if (!f || !f.ok) { logos.set(chat, { at: now() - 86400000 + 600000, buf: null }); return null; }
-      const r = await fetch(fileUrl(f.result.file_path));
-      const buf = r.ok ? Buffer.from(await r.arrayBuffer()) : null;
-      logos.set(chat, { at: now(), buf });
-      return buf;
-    } catch (e) { return had ? had.buf : null; }
   }
 
   const cache = { live: { at: 0, v: null, p: null }, money: { at: 0, v: null, p: null }, sent: { at: 0, v: null, p: null } };
@@ -185,7 +172,7 @@ function create(opts) {
     return { asOf: now(), live: l, money: m, sent: s };
   }
 
-  return { check, loadKey, newKey, loadViewers, setViewer, isViewer, data, logo, _cache: cache };
+  return { check, loadKey, newKey, loadViewers, setViewer, isViewer, data, _cache: cache };
 }
 
 module.exports = { create, DEFAULT_MANUAL };

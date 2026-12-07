@@ -100,12 +100,14 @@ const DAYS = { // day: [new players, trees, games, instagram stories, shares]
   // deal prices never reach the page
   const leak = JSON.stringify(d).match(/.{40}("price"|\b130000\b|\b80000\b).{40}/);
   assert.ok(!leak, 'no deal prices in the answer: ' + (leak && leak[0]));
-  // channels: EduGrants first (its growth), then the biggest paid partners, three in all
+  // channels: EduGrants with its growth, then the IELTS and SAT partners with their real joins + the 10,000 being sent now
   assert.deepStrictEqual(M.channels.map((c) => c.name), ['EduGrants', 'IELTS with Aziz', 'SAT VALLEY']);
   assert.strictEqual(M.channels[0].to, 280000);
-  assert.strictEqual(M.channels[1].joined, 20500);
-  assert.strictEqual(M.channels[2].joined, 1221 + 4001);
-  assert.strictEqual(M.channels[0].logo, '/investor/logo/0.jpg');
+  assert.strictEqual(M.channels[1].joined, 20500 + 10000);
+  assert.strictEqual(M.channels[2].joined, 1221 + 4001 + 10000);
+  assert.strictEqual(M.channels[1].logo, '/investor/ielts.jpg');
+  assert.strictEqual(M.adsDeals, g.ads + M.pipeline);
+  assert.strictEqual(M.team[0].name, 'Gulasal Saidjonova');
   // broadcasts: audience and delivered, no texts
   assert.strictEqual(S.length, 2);
   assert.strictEqual(S[1].delivered, 1200 - 133);

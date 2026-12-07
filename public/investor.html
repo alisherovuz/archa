@@ -38,8 +38,16 @@ h2 { font: 800 26px var(--disp); letter-spacing: -.01em; margin-bottom: 6px; }
 .v { font: 900 26px/1.15 var(--disp); margin-top: 6px; font-variant-numeric: tabular-nums; }
 .v.big { font-size: clamp(30px, 3.4vw, 40px); }
 .n { font-size: 13px; color: var(--faint); margin-top: 4px; }
-.today { margin-top: 14px; font-size: 14px; color: var(--mute); }
-.today b { color: var(--ink); }
+.stats { display: flex; gap: 48px; margin-top: 40px; padding-top: 26px; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.stat .n { color: var(--ink); margin: 0; font: 900 clamp(34px, 5vw, 48px)/1.1 var(--disp); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.stat .l { font-size: 15px; color: var(--mute); margin-top: 4px; display: flex; align-items: center; gap: 8px; }
+.stat .l img, .stat .l svg { width: 24px; height: 24px; border-radius: 6px; flex: none; }
+.pace { font-size: 13px; color: var(--faint); margin-top: 12px; }
+.team { display: flex; gap: 22px; align-items: flex-start; border: 1px solid var(--line); border-radius: 16px; padding: 20px; }
+.team img { width: 120px; height: 120px; border-radius: 16px; object-fit: cover; flex: none; }
+.team b { font-size: 18px; } .team .role { color: var(--mute); margin-bottom: 8px; }
+.team ul { list-style: none; margin-top: 6px; } .team li { padding: 6px 0; border-top: 1px solid var(--line); font-size: 15px; }
+.big1k { font: 900 clamp(48px, 8vw, 72px)/1 var(--disp); color: var(--green); letter-spacing: -.02em; }
 .earned { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
 .earned .v { font-size: clamp(44px, 7vw, 64px); margin: 0; }
 .earned span { color: var(--mute); }
@@ -82,7 +90,7 @@ footer { color: var(--faint); font-size: 13px; padding: 40px 0 48px; border-top:
 #state { padding: 120px 0; text-align: center; color: var(--mute); }
 @media (max-width: 760px) {
   .grid, .grid.top { grid-template-columns: 1fr 1fr; gap: 10px; } .grid .hero { grid-column: span 2; } .card { padding: 14px; } .v { font-size: 22px; }
-  .notes, .me { grid-template-columns: 1fr; } .note.wide { grid-column: auto; } .chans { grid-template-columns: 1fr; }
+  .notes, .me { grid-template-columns: 1fr; } .stats { gap: 28px; } .team { flex-direction: column; } .note.wide { grid-column: auto; } .chans { grid-template-columns: 1fr; }
   .logo small, .right .upd { display: none; } section { padding-top: 44px; }
 }
 </style>
@@ -116,27 +124,22 @@ footer { color: var(--faint); font-size: 13px; padding: 40px 0 48px; border-top:
   window.logoErr = logoErr;
 
   function render() {
-    var L = D.live, M = D.money, P = L.players, T = L.today || {}, pr = M.prices || {};
-    var days = Math.round((Date.now() - Date.parse('2026-11-30T00:00:00+05:00')) / 864e5);
+    var L = D.live, M = D.money, P = L.players, pr = M.prices || {};
     var h = '';
-    h += '<section><h1>' + short(P.total) + ' players in ' + days + ' days.<br><em>$0 spent on ads.</em></h1>' +
-      '<p class="lead">On 30 November we launched a small New Year game. You answer 10 questions about yourself, your friends guess, and whoever knows you best ends up at the top of your tree. It spread on its own, through friends and Instagram stories.</p></section>';
-    h += '<section style="padding-top:32px"><div class="grid top">' +
-      card('Players', N(shown.total || P.total), P.perMinute ? '+' + N(P.perMinute) + ' a minute right now' : 'and counting', 'hero', 'c_total') +
-      card('On Telegram', N(shown.telegram || P.telegram), Math.round(P.telegram / (P.total || 1) * 100) + '% of players', '', 'c_telegram') +
-      card('From Instagram & web', N(shown.instagram || P.instagram), Math.round(P.instagram / (P.total || 1) * 100) + '% of players', '', 'c_instagram') +
-      card('Trees made', N(P.trees), 'each one sent to friends') +
-      card('Games played', N(P.games), 'friends guessing friends') + '</div>' +
-      (T.new_user ? '<p class="today">Today so far: <b>' + N(T.new_user) + '</b> new players, <b>' + N(T.play_finish || 0) + '</b> games played.</p>' : '') + '</section>';
+    // the top, like archa.site: the story, then two live numbers
+    h += '<section><h1>A New Year game that spread across Uzbekistan in a week.<br><em>$0 spent on ads.</em></h1>' +
+      '<p class="lead">On 30 November we launched a small game. You answer 10 questions about yourself, your friends guess, and whoever knows you best ends up at the top of your tree. It spread on its own, through friends and Instagram stories.</p>' +
+      '<div class="stats"><div class="stat"><div class="n" id="c_telegram">' + N(shown.telegram || P.telegram) + '</div><div class="l"><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#2AABEE"/><path fill="#fff" d="M17.9 7.1 16 16.6c-.1.6-.5.8-1 .5l-3-2.2-1.5 1.4c-.2.2-.3.3-.6.3l.2-3.1 5.6-5.1c.2-.2 0-.4-.4-.1L8.4 12.6l-3-.9c-.6-.2-.6-.6.1-.9l11.7-4.5c.5-.2 1 .1.7.8z"/></svg><span>people on Telegram</span></div></div>' +
+      '<div class="stat"><div class="n" id="c_instagram">' + N(shown.instagram || P.instagram) + '</div><div class="l"><img src="/ig.webp" alt="Instagram"><span>people from Instagram</span></div></div></div>' +
+      (P.perMinute ? '<p class="pace">Live · +' + N(P.perMinute) + ' new players a minute right now</p>' : '') + '</section>';
     // money
+    var k = Math.floor(usd(M.adsDeals) / 1000);
     h += '<section><h2>Money</h2><p class="sub">The game is free. It earns from ads, small purchases inside the game, and Telegram.</p>' +
-      '<div class="earned"><div class="v">' + money(M.revenue) + '</div><span>earned so far · ' + (cur === 'usd' ? short(M.revenue) + " so'm" : '$' + N(usd(M.revenue))) + '</span></div>' +
-      '<div class="rows">' + M.groups.map(function (g) { return '<div class="row"><div>' + esc(g.label) + (g.note ? '<small>' + esc(g.note) + '</small>' : '') + '</div><div class="amt">' + money(g.uzs, true) + '</div></div>'; }).join('') + '</div>' +
-      '<div class="notes">' +
-      (M.adsDays ? '<div class="note"><b>Only ' + M.adsDays + ' day' + (M.adsDays > 1 ? 's' : '') + '</b>since we started the ad services. They grow every day.</div>' : '') +
-      (M.pipeline ? '<div class="note"><b>+' + money(M.pipeline) + '</b>in deals already agreed. The money is on the way.</div>' : '') +
-      '<div class="note wide">This isn\'t money in our pocket. It all goes back into the game: servers and hosting for millions of players, the technical side, and the tools we build with. A lot of it we still pay out of our own pocket. We\'re doing our best ;)</div>' +
-      '</div></section>';
+      (k >= 1 ? '<div class="earned"><div class="big1k">$' + k + 'K+</div><span>from ad services in the first ' + (M.adsDays || 3) + ' days, earned and agreed. It grows every day.</span></div>' : '') +
+      '<div class="rows">' +
+      M.groups.map(function (g) { return '<div class="row"><div>' + esc(g.label) + (g.note ? '<small>' + esc(g.note) + '</small>' : '') + '</div><div class="amt">' + money(g.uzs, true) + '</div></div>'; }).join('') +
+      (M.pipeline ? '<div class="row"><div>Ad deals agreed<small>the money is on the way</small></div><div class="amt">+' + money(M.pipeline, true) + '</div></div>' : '') +
+      '</div><div class="notes"><div class="note wide">This isn\'t money in our pocket. It all goes back into the game: servers and hosting for millions of players, the technical side, and the tools we build with. A lot of it we still pay out of our own pocket. We\'re doing our best ;)</div></div></section>';
     // ad services
     h += '<section><h2>Ad services</h2><p class="sub">Our public prices. Every player is a real person who came to play.</p><div class="grid">' +
       card('Subscribers for a channel', money(pr.joinPer1000), 'per 1,000 subscribers, from ' + N(pr.joinMin) + '. Players join before they make their tree.', 'price') +
@@ -148,7 +151,7 @@ footer { color: var(--faint); font-size: 13px; padding: 40px 0 48px; border-top:
       h += '<section><h2>Channels that grew with Archa</h2><p class="sub">Players join a partner\'s channel before they make their own tree.</p><div class="chans">' +
         M.channels.map(function (c) {
           var l = esc(c.name.charAt(0));
-          var pic = c.logo ? '<img src="' + c.logo + '" alt="" data-l="' + l + '" onerror="logoErr(this)">' : '<div class="ph">' + l + '</div>';
+          var pic = c.logo ? '<img src="' + esc(c.logo) + '" alt="" data-l="' + l + '" onerror="logoErr(this)">' : '<div class="ph">' + l + '</div>';
           var grow = c.from ? short(c.from) + ' → ' + short(c.to) : '+' + short(c.joined);
           return '<div class="chan">' + pic + '<div><b>' + esc(c.name) + '</b><div class="g">' + grow + '</div><span>' + (c.from ? 'subscribers' : 'new subscribers') + '</span></div></div>';
         }).join('') + '</div></section>';
@@ -161,23 +164,19 @@ footer { color: var(--faint); font-size: 13px; padding: 40px 0 48px; border-top:
       '<li><b>Ads that grow with the audience</b><span>Partner channels and messages from the bot already earn. More players and more games make every ad worth more.</span></li>' +
       '</ol></section>';
     // the team
-    h += '<section><h2>Who\'s building it</h2><div class="me"><div>' +
-      '<p><b>Nurbek Alisherov</b>, founder. 18, a village guy from Namangan.</p>' +
-      '<p>I\'ve been building projects since school. Some failed, a few grew big. Archa is the biggest so far: 3 million players, built in days, with no ads.</p>' +
-      '<p>My vision is simple. In Central Asia, a good idea built fast can reach millions through friends alone. I want to keep doing that, for every holiday and every country in the region.</p>' +
-      '<p><b>Gulasal Saidjonova</b>, co-founder.</p></div>' +
-      '<ul><li><b>EduGrants</b><span>A grants and scholarships platform. 20,000+ young people guided in two years.</span></li>' +
-      '<li><b>MentorGO</b><span>Mentors who studied abroad help students get in. 57 mentors so far.</span></li>' +
-      '<li><b>Lumora</b><span>IT case competitions for school and university students in 10 regions, 1,000+ participants.</span></li>' +
-      '<li><b>Empira</b><span>Scan a page of a book and it becomes a 3D lab. 1st place in EdTech at the National AI Hackathon 2026, resident at Startup Garage.</span></li>' +
-      '<li><b>Startup Ambassadors</b><span>Project manager of a ~150-person team in 100+ districts.</span></li></ul></div></section>';
+    if (M.team && M.team.length) {
+      h += '<section><h2>Team</h2>' + M.team.map(function (t) {
+        return '<div class="team">' + (t.photo ? '<img src="' + esc(t.photo) + '" alt="">' : '') + '<div><b>' + esc(t.name) + '</b><div class="role">' + esc(t.role) + '</div>' +
+          (t.about ? '<p>' + esc(t.about) + '</p>' : '') + (t.projects.length ? '<ul>' + t.projects.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : '') + '</div></div>';
+      }).join('') + '</section>';
+    }
     // broadcasts
     var S = D.sent || [];
     if (S.length) {
       h += '<section><h2>Messages from the bot</h2><p class="sub">The latest messages the bot sent to players.</p><div class="tbl"><table><tr><th>Started</th><th>To</th><th class="r">Delivered</th></tr>' +
         S.map(function (b) { return '<tr><td>' + day(b.at) + '</td><td>' + esc(b.audience) + (b.status === 'sending' ? ' <span style="color:var(--green);font-size:12px">· sending now</span>' : '') + '</td><td class="r">' + N(b.delivered) + '</td></tr>'; }).join('') + '</table></div></section>';
     }
-    h += '<footer>Live from Archa\'s database, refreshed every minute. Dollar amounts at ' + N(M.rate) + " so'm per US dollar. Nurbek Alisherov · t.me/alisherov_nurbek</footer>";
+    h += '<footer>Live from Archa\'s database, refreshed every minute. Dollar amounts at ' + N(M.rate) + " so'm per US dollar. archa.site</footer>";
     app.innerHTML = h;
     document.getElementById('upd').textContent = 'Live · updated ' + new Date(D.asOf + 5 * 3600000).toISOString().slice(11, 16) + ' Tashkent';
   }
@@ -186,7 +185,7 @@ footer { color: var(--faint); font-size: 13px; padding: 40px 0 48px; border-top:
   function tick() {
     if (!base || !base.p.rate) { return; }
     var dt = Math.min((Date.now() - base.at) / 1000, 180);
-    ['total', 'telegram', 'instagram'].forEach(function (k) {
+    ['telegram', 'instagram'].forEach(function (k) {
       var v = Math.floor(base.p[k] + (base.p.rate[k] || 0) * dt);
       if (!shown[k] || v > shown[k]) { shown[k] = v; var el = document.getElementById('c_' + k); if (el) { el.textContent = N(v); } }
     });
