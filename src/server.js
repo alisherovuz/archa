@@ -299,7 +299,7 @@ const QB = require('./qorbobo').create({ tg, q, admins: ADMIN_IDS, langOf, botNa
 // paid partner channels: the gate sends players there through the bot's own invite link and counts them fairly
 const Partners = require('./partners').create({ q, tg, botId: () => BOT_ID, stat: (type, n) => bump(type, n), admins: ADMIN_IDS });
 // the read-only page for investors (/investor#<key>): see src/investor.js
-const Investor = require('./investor').create({ q, sideQuery, pub: () => pubStats, pace: () => pubPace || [0, 0], partners: Partners });
+const Investor = require('./investor').create({ q, sideQuery, tg, pub: () => pubStats, pace: () => pubPace || [0, 0], partners: Partners });
 // trees posted in channels: one tap from the app, a post that keeps its own top 10 (src/channels.js)
 const Channels = require('./channels').create({ q, tg, stat: (type, n) => bump(type, n), admins: ADMIN_IDS, botName: () => BOT_USERNAME, appUrl: () => APP_URL,
   deepLink: (p) => deepLink(p), draw: (st) => cardDraw({ kind: 'chan', st }), qbCmd: () => (QB.privateCommand('uz') ? '/qorbobo@' + BOT_USERNAME : null) });
@@ -2672,6 +2672,13 @@ location.href='instagram://story-camera';
         }
       } catch (e) { out.decodeError = e.message; }
       return send(res, 200, out);
+    }
+    const ilogo = req.method === 'GET' && /^\/investor\/logo\/([0-2])\.jpg$/.exec(url.pathname);
+    if (ilogo) { // a channel's picture on the investor page (only the three it shows)
+      const buf = await Investor.logo(Number(ilogo[1]));
+      if (!buf) { return send(res, 404, { error: 'not found' }); }
+      res.writeHead(200, { 'content-type': 'image/jpeg', 'content-length': buf.length, 'cache-control': 'public, max-age=86400' });
+      return res.end(buf);
     }
     const img = /^\/img\/([a-f0-9]{24})\.jpg$/.exec(url.pathname);
     if (req.method === 'GET' && img) {

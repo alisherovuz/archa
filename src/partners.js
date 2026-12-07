@@ -322,7 +322,7 @@ function create(opts) {
     const out = [];
     const add = (p, n, d, r, state) => {
       const paid = d.limit ? Math.min(r.joined, d.limit) : r.joined;
-      out.push({ title: p.title, deal: n, joined: r.joined, limit: d.limit || 0, price: price(d.price), uzs: paid / 1000 * price(d.price), state });
+      out.push({ title: p.title, chat: p.chat || p.id, deal: n, joined: r.joined, limit: d.limit || 0, price: price(d.price), uzs: paid / 1000 * price(d.price), state });
     };
     for (const p of list) {
       const deals = p.deals || [];
