@@ -38,22 +38,63 @@
       try { x.tg.openTelegramLink(url); } catch (e) { window.open(url, '_blank'); }
     }
 
-    /** The receipt as a small JPEG, plus a 64-bit picture fingerprint (the same screenshot sent twice is spotted). */
+    /** The receipt as a small JPEG, plus a 64-bit picture fingerprint (the same screenshot sent twice is spotted).
+     *  Some phones' WebViews draw a freshly loaded picture as nothing at all, and the receipt went out as a white page
+     *  (7 Dec). So the drawing is checked: blank → drawn again from createImageBitmap, then the original file as it is
+     *  if it is small enough, and only then "pick it again". */
+    function blank(c) {
+      var t = document.createElement('canvas'); t.width = 16; t.height = 16;
+      var tx = t.getContext('2d'); tx.drawImage(c, 0, 0, 16, 16);
+      var d = tx.getImageData(0, 0, 16, 16).data, lo = 255, hi = 0;
+      for (var i = 0; i < d.length; i += 4) { var v = (d[i] + d[i + 1] + d[i + 2]) / 3; if (v < lo) { lo = v; } if (v > hi) { hi = v; } }
+      return hi - lo < 6; // one flat colour: nothing was drawn
+    }
+    function fingerprint(src) {
+      var h = document.createElement('canvas'); h.width = 9; h.height = 8;
+      var hx = h.getContext('2d'); hx.drawImage(src, 0, 0, 9, 8);
+      var px = hx.getImageData(0, 0, 9, 8).data, bits = '';
+      for (var y = 0; y < 8; y++) { for (var i = 0; i < 8; i++) { var a = (y * 9 + i) * 4, b = a + 4; bits += (px[a] + px[a + 1] + px[a + 2]) > (px[b] + px[b + 1] + px[b + 2]) ? '1' : '0'; } }
+      var hex = ''; for (var j = 0; j < 64; j += 4) { hex += parseInt(bits.slice(j, j + 4), 2).toString(16); }
+      return hex;
+    }
+    function draw(src, w, h) {
+      var k = Math.min(1, 1400 / Math.max(w, h)), c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+      var cx = c.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, c.width, c.height); cx.drawImage(src, 0, 0, c.width, c.height);
+      return c;
+    }
+    function done(c, res) {
+      var data = c.toDataURL('image/jpeg', 0.82);
+      if (data.length > 2.1e6) { data = c.toDataURL('image/jpeg', 0.6); }
+      res({ data: data, hash: fingerprint(c) });
+    }
+    function asIs(file, res, rej) { // the original, when the phone can't draw it: only a small JPEG or PNG
+      if (!/^image\/(jpeg|png)$/.test(file.type) || file.size > 1.5e6 || !window.FileReader) { rej(new Error('blank picture')); return; }
+      var fr = new FileReader();
+      fr.onload = function () { res({ data: String(fr.result), hash: '' }); };
+      fr.onerror = function () { rej(new Error('blank picture')); };
+      fr.readAsDataURL(file);
+    }
     function shrink(file) {
       return new Promise(function (res, rej) {
         var url = URL.createObjectURL(file), im = new Image();
         im.onload = function () {
-          var k = Math.min(1, 1400 / Math.max(im.width, im.height)), c = document.createElement('canvas');
-          c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
-          var cx = c.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, c.width, c.height); cx.drawImage(im, 0, 0, c.width, c.height);
-          var data = c.toDataURL('image/jpeg', 0.82);
-          if (data.length > 2.1e6) { data = c.toDataURL('image/jpeg', 0.6); }
-          var h = document.createElement('canvas'); h.width = 9; h.height = 8;
-          var hx = h.getContext('2d'); hx.drawImage(im, 0, 0, 9, 8);
-          var px = hx.getImageData(0, 0, 9, 8).data, bits = '';
-          for (var y = 0; y < 8; y++) { for (var i = 0; i < 8; i++) { var a = (y * 9 + i) * 4, b = a + 4; bits += (px[a] + px[a + 1] + px[a + 2]) > (px[b] + px[b + 1] + px[b + 2]) ? '1' : '0'; } }
-          var hex = ''; for (var j = 0; j < 64; j += 4) { hex += parseInt(bits.slice(j, j + 4), 2).toString(16); }
-          URL.revokeObjectURL(url); res({ data: data, hash: hex });
+          var c = draw(im, im.width, im.height);
+          if (!blank(c)) { URL.revokeObjectURL(url); done(c, res); return; }
+          // drawn as nothing: let the picture finish decoding and try again, then another way, then the file itself
+          var again = function () {
+            URL.revokeObjectURL(url);
+            if (!window.createImageBitmap) { asIs(file, res, rej); return; }
+            createImageBitmap(file).then(function (bm) {
+              var c2 = draw(bm, bm.width, bm.height);
+              if (!blank(c2)) { done(c2, res); } else { asIs(file, res, rej); }
+            }, function () { asIs(file, res, rej); });
+          };
+          var c1;
+          (im.decode ? im.decode() : Promise.resolve()).then(function () {
+            c1 = draw(im, im.width, im.height);
+            if (!blank(c1)) { URL.revokeObjectURL(url); done(c1, res); } else { again(); }
+          }, again);
         };
         im.onerror = function () { URL.revokeObjectURL(url); rej(new Error('bad picture')); };
         im.src = url;

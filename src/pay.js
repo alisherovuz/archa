@@ -175,6 +175,9 @@ function create({ q, tg, adminIds = new Set(), appUrl = '', inviteLink = () => '
     const m = /^data:image\/(jpeg|png|webp);base64,(.+)$/.exec(String(body.img || ''));
     const buf = m ? Buffer.from(m[2], 'base64') : null;
     if (!buf || buf.length < 2000 || buf.length > MAX_IMG) { const e = new Error('bad picture'); e.status = 400; throw e; }
+    // a picture of one flat colour (its fingerprint is all zeros) is a phone that drew the screenshot as nothing:
+    // the person is told to send it again, instead of the admins getting a white page (7 Dec)
+    if (body.hash === '0000000000000000') { const e = new Error('blank picture'); e.status = 400; throw e; }
     const now = Date.now(), mine = (tries.get(user.id) || []).filter((x) => now - x < 3600000);
     if (mine.length >= PER_HOUR) { const e = new Error('too many'); e.status = 429; throw e; }
     mine.push(now); tries.set(user.id, mine);
