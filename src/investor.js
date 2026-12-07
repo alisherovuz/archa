@@ -58,6 +58,23 @@ function create(opts) {
     await q("INSERT INTO settings (key, value) VALUES ('investor_key', $1) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value", [key]);
     return key;
   }
+  // people who may get the link from the bot without being admins (an investor-facing partner): settings 'investor_ids'
+  let viewers = null;
+  async function loadViewers() {
+    if (viewers) { return viewers; }
+    const r = (await q("SELECT value FROM settings WHERE key='investor_ids'")).rows[0];
+    let v = []; if (r) { try { v = JSON.parse(r.value) || []; } catch (e) { v = []; } }
+    viewers = new Set(v.map(String));
+    return viewers;
+  }
+  async function setViewer(id, on) {
+    const v = await loadViewers();
+    if (on) { v.add(String(id)); } else { v.delete(String(id)); }
+    await q("INSERT INTO settings (key, value) VALUES ('investor_ids', $1) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value", [JSON.stringify([...v])]);
+    return v;
+  }
+  const isViewer = async (id) => (await loadViewers()).has(String(id));
+
   async function check(given) {
     const k = await loadKey();
     const a = Buffer.from(String(given || '')), b = Buffer.from(String(k || ''));
@@ -179,7 +196,7 @@ function create(opts) {
     return { asOf: now(), live: l, money: m, sent: s };
   }
 
-  return { check, loadKey, newKey, data, _cache: cache };
+  return { check, loadKey, newKey, data, loadViewers, setViewer, isViewer, _cache: cache };
 }
 
 module.exports = { create, DEFAULT_MANUAL };

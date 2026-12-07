@@ -2401,12 +2401,25 @@ async function onUpdate(u) {
     await tg.call('sendMessage', { chat_id: msg.chat.id, text: `Instagram follow ask is ON: @${arg} ✅\nWebsite players see it before making their own tree. /stats shows how many saw it and tapped.` });
     return;
   }
-  const iv = isAdmin && msg.chat.type === 'private' && /^\/investor(?:@\w+)?\s*(\S*)/.exec(msg.text);
-  if (iv) {
-    const k = iv[1] === 'new' ? await Investor.newKey() : (await Investor.loadKey()) || await Investor.newKey();
+  // the investor page link: admins, and the viewers they add (/investor add <id>), who can only get the link
+  const iv = msg.chat.type === 'private' && /^\/investor(?:@\w+)?\s*(.*)$/.exec(msg.text);
+  if (iv && (isAdmin || await Investor.isViewer(msg.from.id))) {
+    const arg = iv[1].trim(), am = isAdmin && /^(add|remove)\s+(\d{4,15})$/.exec(arg);
+    if (am) {
+      const on = am[1] === 'add', v = await Investor.setViewer(am[2], on);
+      const menu = await investorMenu(am[2], on);
+      await tg.call('sendMessage', { chat_id: msg.chat.id, text: on
+        ? `✅ ${am[2]} can open the investor page now: the 📊 Investor button is in their menu with the bot${menu ? '' : " (it appears after they press Start in the bot once; /investor works anyway)"}. They can only get the link, nothing else.`
+        : `✅ ${am[2]} removed. Send /investor new too if they should lose the page itself.` + `\nViewers: ${[...v].join(', ') || 'none'}` });
+      return;
+    }
+    const rotate = isAdmin && arg === 'new';
+    const k = rotate ? await Investor.newKey() : (await Investor.loadKey()) || await Investor.newKey();
     await tg.call('sendMessage', { chat_id: msg.chat.id, disable_web_page_preview: true, text: [
-      iv[1] === 'new' ? '🔑 New investor link (the old one no longer works):' : '📊 Investor page, read-only. Share it only with the people who should see the numbers:',
-      `${SHARE_URL}/investor#${k}`, '', '/investor new · make a new link, the old one stops working'].join('\n') });
+      rotate ? '🔑 New investor link (the old one no longer works):' : "📊 Archa's investor page, live numbers. Please share it only with the people who should see them:",
+      `${SHARE_URL}/investor#${k}`,
+      ...(isAdmin ? ['', '/investor new · a new link, the old one stops working', '/investor add <id> · let someone get the link from the bot', '/investor remove <id>'] : [])].join('\n'),
+      reply_markup: { inline_keyboard: [[{ text: '📊 Open the page', url: `${SHARE_URL}/investor#${k}` }]] } });
     return;
   }
   const jc = isAdmin && /^\/join(?:@\w+)?\s*(\S*)/.exec(msg.text);
@@ -2819,6 +2832,12 @@ async function privateCommands(only) {
     await tg.call('setMyCommands', lg === 'uz' ? { commands } : { language_code: lg, commands });
   }
 }
+/** A viewer's own command menu in the bot: the tree and the investor page. Telegram refuses it until they have started the bot. */
+async function investorMenu(id, on) {
+  const r = await tg.call(on ? 'setMyCommands' : 'deleteMyCommands', Object.assign({ scope: { type: 'chat', chat_id: Number(id) } },
+    on ? { commands: [{ command: 'start', description: '🎄 Archani ochish' }, { command: 'investor', description: '📊 Investor page' }] } : {})).catch(() => null);
+  return !!(r && r.ok);
+}
 async function setupBot() {
   if (!process.env.BOT_TOKEN) { return; }
   // the real username comes from Telegram, so share links always point at this bot
@@ -2845,9 +2864,10 @@ async function setupBot() {
   await tg.call('setChatMenuButton', { menu_button: { type: 'web_app', text: '🎄 Archa', web_app: { url: `${APP_URL}/` } } });
   await privateCommands('uz');
   for (const id of ADMIN_IDS) {
-    await tg.call('setMyCommands', { scope: { type: 'chat', chat_id: Number(id) }, commands: [{ command: 'start', description: '🎄 Archani ochish' }, { command: 'stats', description: '📊 Statistika' }, { command: 'igfollow', description: 'Instagram follow: /igfollow @name yoki off' }, { command: 'join', description: 'Must-join: /join @kanal yoki /join off' }, { command: 'groupmsg', description: '📣 Guruh va kanallarga xabar' }, { command: 'channels', description: '📢 Archa joylangan kanallar' }, { command: 'qorbobo', description: 'Qorbobo: /qorbobo off | test | on' }] });
+    await tg.call('setMyCommands', { scope: { type: 'chat', chat_id: Number(id) }, commands: [{ command: 'start', description: '🎄 Archani ochish' }, { command: 'stats', description: '📊 Statistika' }, { command: 'igfollow', description: 'Instagram follow: /igfollow @name yoki off' }, { command: 'join', description: 'Must-join: /join @kanal yoki /join off' }, { command: 'groupmsg', description: '📣 Guruh va kanallarga xabar' }, { command: 'channels', description: '📢 Archa joylangan kanallar' }, { command: 'qorbobo', description: 'Qorbobo: /qorbobo off | test | on' }, { command: 'investor', description: '📊 Investor sahifasi' }] });
   }
   await privateCommands('ru'); await privateCommands('en');
+  for (const id of await Investor.loadViewers().catch(() => [])) { if (!ADMIN_IDS.has(id)) { await investorMenu(id, true); } }
   const ABOUT = {
     uz: "Do'stlaring seni qanchalik biladi? Yangi yil archasida tekshirib ko'ramiz ;)",
     ru: 'Кто из друзей знает тебя лучше всех? Проверим на новогодней ёлке ;)',
