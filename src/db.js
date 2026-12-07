@@ -109,6 +109,8 @@ CREATE TABLE IF NOT EXISTS images (
 CREATE INDEX IF NOT EXISTS plays_user ON plays (user_id);
 CREATE INDEX IF NOT EXISTS events_type_at ON events (type, at DESC);
 CREATE INDEX IF NOT EXISTS users_source ON users (source);
+-- new players per Tashkent day (daily report, admin charts); it had been made by hand on the old host only
+CREATE INDEX IF NOT EXISTS users_day ON users (((created_at AT TIME ZONE 'Asia/Tashkent')::date));
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS card_invites (inviter BIGINT NOT NULL, friend BIGINT NOT NULL, at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (inviter, friend));
 CREATE TABLE IF NOT EXISTS card_last (user_id BIGINT PRIMARY KEY, file TEXT NOT NULL, lang TEXT, at TIMESTAMPTZ NOT NULL DEFAULT now());
@@ -139,6 +141,8 @@ ALTER TABLE broadcasts ADD COLUMN IF NOT EXISTS max INT NOT NULL DEFAULT 0;
 ALTER TABLE broadcasts ADD COLUMN IF NOT EXISTS kit TEXT NOT NULL DEFAULT '';
 CREATE TABLE IF NOT EXISTS qb_games (id TEXT PRIMARY KEY, chat_id BIGINT NOT NULL, status TEXT NOT NULL DEFAULT 'live', state JSONB NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT now());
 CREATE INDEX IF NOT EXISTS qb_games_live ON qb_games (updated_at) WHERE status = 'live';
+-- the group message asks "is this group a channel game?" per group: without it every group read all of qb_games (7 Dec)
+CREATE INDEX IF NOT EXISTS qb_games_chat ON qb_games (chat_id);
 -- the same counts per hour (Tashkent time), for "today against yesterday at this hour"; type 'users' holds the
 -- total number of players at the first count of each hour
 CREATE TABLE IF NOT EXISTS stat_hours (day DATE NOT NULL, hour SMALLINT NOT NULL, type TEXT NOT NULL, n BIGINT NOT NULL DEFAULT 0, PRIMARY KEY (day, hour, type));
