@@ -86,23 +86,16 @@ h1 { font-size: 60px; line-height: 1.04; letter-spacing: -.035em; font-weight: 7
 .eyebrow { font-size: 14px; font-weight: 600; color: var(--green); letter-spacing: .02em; margin-bottom: 10px; }
 h2 { font-size: 38px; letter-spacing: -.03em; line-height: 1.1; margin-bottom: 44px; font-weight: 700; max-width: 560px; }
 .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
-.card { background: var(--soft); border-radius: 20px; padding: 28px; min-height: 360px; display: flex; flex-direction: column; }
-.card h3 { font-size: 21px; letter-spacing: -.015em; margin-bottom: 8px; font-weight: 650; }
+.card { background: var(--soft); border-radius: 24px; overflow: hidden; display: flex; flex-direction: column; }
+.cimg { display: block; width: 100%; height: auto; aspect-ratio: 6 / 5; object-fit: cover; background: #efeee9; }
+.cbody { padding: 24px 28px 28px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+.cbody .link { margin-top: auto; padding-top: 10px; }
+.card h3 { font-size: 22px; letter-spacing: -.015em; font-weight: 650; }
 .card p { color: var(--mute); font-size: 16px; }
-.art { margin-top: auto; padding-top: 26px; }
-.mini { width: 100%; height: 170px; border-radius: 14px; background: #fff; border: 1px solid var(--line); position: relative; overflow: hidden; }
-.mini .lshot { position: absolute; left: -4%; top: -10%; width: 108%; height: auto; }
-.env { position: absolute; left: 50%; top: 50%; width: 150px; height: 98px; margin: -64px 0 0 -75px; background: #fff; border: 1.5px solid #222; border-radius: 8px; }
-.env::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 60px; border-bottom: 1.5px solid #222; clip-path: polygon(0 0, 100% 0, 50% 100%); background: #fafaf8; }
-.env i { position: absolute; right: -14px; top: -14px; background: var(--gold); color: #fff; font: 700 13px/1 var(--body); font-style: normal; padding: 7px 9px; border-radius: 20px; }
-.count { position: absolute; left: 0; right: 0; bottom: 14px; display: flex; justify-content: center; gap: 6px; font-size: 13px; color: var(--mute); font-variant-numeric: tabular-nums; }
+.count { display: flex; gap: 8px; font-size: 14px; color: var(--mute); font-variant-numeric: tabular-nums; }
 .count div { display: flex; gap: 4px; align-items: baseline; } .count b { font-weight: 600; color: var(--ink); } .count small { font-size: 13px; }
 .count.open b { font-size: 15px; }
-.pc { position: absolute; left: 50%; top: 50%; width: 120px; height: 150px; margin: -82px 0 0 -60px; border-radius: 12px; background: #fff; border: 1.5px solid #222; transform: rotate(-5deg); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 8px; }
-.pc.p2 { transform: rotate(6deg); margin-left: -40px; background: #fdf6e3; border-color: #d9c79a; }
-.pc i { font-style: normal; font-size: 34px; }
-.pc span { font: 800 13px/1.2 var(--disp); text-align: center; }
-.link { margin-top: 18px; font-size: 15px; font-weight: 600; }
+.link { font-size: 15px; font-weight: 600; }
 .link:hover { text-decoration: underline; }
 footer { border-top: 1px solid var(--line); margin-top: 70px; }
 footer .wrap { display: flex; justify-content: space-between; align-items: center; min-height: 76px; gap: 12px; font-size: 14px; color: var(--mute); }
@@ -133,7 +126,7 @@ footer a:hover b { text-decoration: underline; }
   .k1 { left: -44px; } .k2 { right: -40px; } .k3 { left: -20px; }
   .chip .in { font-size: 13px; padding: 8px 12px 8px 8px; } .chip .av { width: 30px; height: 30px; font-size: 14px; } .stage.m-on { height: 540px; width: 100%; }
   .fx { padding: 56px 0 24px; } h2 { font-size: 30px; margin-bottom: 28px; }
-  .cards { grid-template-columns: 1fr; } .card { min-height: 0; }
+  .cards { grid-template-columns: 1fr; }
   footer .wrap { flex-direction: column; justify-content: center; gap: 4px; padding: 22px 20px; text-align: center; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } .chip .in { opacity: 1; } }
@@ -173,9 +166,9 @@ footer a:hover b { text-decoration: underline; }
     <p class="eyebrow" data-t="eyebrow"></p>
     <h2 data-t="fx"></h2>
     <div class="cards">
-      <div class="card"><h3 data-t="f1"></h3><p data-t="f1d"></p><div class="art"><div class="mini"><img class="lshot" src="/shots/top-uz.webp" alt="" loading="lazy"></div></div><a class="link" href="/play" data-play data-t="l1"></a></div>
-      <div class="card"><h3 data-t="f2"></h3><p data-t="f2d"></p><div class="art"><div class="mini"><div class="env"><i>1.01</i></div><div class="count" id="nlCount"><div><b id="nlD">25</b><small data-t="u.d"></small></div><div><b id="nlH">00</b><small data-t="u.h"></small></div><div><b id="nlM">00</b><small data-t="u.m"></small></div></div></div></div><a class="link" href="/go" target="_blank" rel="noopener" data-t="l2"></a></div>
-      <div class="card"><h3 data-t="f3"></h3><p data-t="f3d"></p><div class="art"><div class="mini"><div class="pc p2"><i>✨</i><span data-t="p.w"></span></div><div class="pc"><i>🎄</i><span data-t="p.h"></span></div></div></div><a class="link" href="/go" target="_blank" rel="noopener" data-t="l3"></a></div>
+      <div class="card"><img class="cimg" src="/art/tree.webp" width="900" height="750" alt="" loading="lazy"><div class="cbody"><h3 data-t="f1"></h3><p data-t="f1d"></p><a class="link" href="/play" data-play data-t="l1"></a></div></div>
+      <div class="card"><img class="cimg" src="/art/letter.webp" width="900" height="750" alt="" loading="lazy"><div class="cbody"><h3 data-t="f2"></h3><p data-t="f2d"></p><div class="count" id="nlCount"><div><b id="nlD">25</b><small data-t="u.d"></small></div><div><b id="nlH">00</b><small data-t="u.h"></small></div><div><b id="nlM">00</b><small data-t="u.m"></small></div></div><a class="link" href="/go" target="_blank" rel="noopener" data-t="l2"></a></div></div>
+      <div class="card"><img class="cimg" src="/art/cards.webp" width="900" height="750" alt="" loading="lazy"><div class="cbody"><h3 data-t="f3"></h3><p data-t="f3d"></p><a class="link" href="/go" target="_blank" rel="noopener" data-t="l3"></a></div></div>
     </div>
   </section>
 </main>
