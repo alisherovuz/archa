@@ -2564,6 +2564,7 @@ const server = http.createServer(async (req, res) => {
   try {
     // archa.site/ (not the Telegram mini app's address) is the landing page; links that carry a tree
     // or other game parameters (?t=, ?make=, ?dev=) still open the game directly
+    // (the mini app opens archa.site/ too: the landing page sends it on to /?tg=1 with Telegram's data, which is the game)
     if (req.method === 'GET' && url.pathname === '/' && /(^|\.)archa\.site$/i.test(String(req.headers.host || '').split(':')[0])
         && [...url.searchParams.keys()].every((k) => k === 'lang' || k === 'million' || /^(utm_|fbclid|gclid|igsh|li_)/.test(k))) {
       return assets.serve(req, res, landingLive || ASSETS.landing);
