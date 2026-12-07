@@ -65,6 +65,15 @@ async function handle(req, res, url) {
       send(req, res, 200, [...m].map(([t, v]) => ({ t, pk: v.pk, cols: v.cols, rows: v.rows, bytes: v.bytes })));
       return true;
     }
+    if (url.pathname === '/api/export/bounds') {
+      const m = tables || await loadTables();
+      const t = url.searchParams.get('t'), info = m.get(t);
+      if (!info || info.pk.length !== 1) { send(req, res, 400, { error: 'needs a one-column primary key' }); return true; }
+      const c = qi(info.pk[0][0]);
+      const r = await query(`SELECT min(${c})::text AS lo, max(${c})::text AS hi FROM ${qi(t)}`);
+      send(req, res, 200, r.rows[0]);
+      return true;
+    }
     if (url.pathname === '/api/export/rows') {
       const m = tables || await loadTables();
       const t = url.searchParams.get('t'), info = m.get(t);
@@ -79,6 +88,12 @@ async function handle(req, res, url) {
         if (!Array.isArray(vals) || vals.length !== info.pk.length) { send(req, res, 400, { error: 'bad after' }); return true; }
         vals.forEach((v) => params.push(v));
         where = `WHERE (${cols}) > (${info.pk.map(([, type], i) => `$${i + 1}::${type}`).join(', ')})`;
+      }
+      // a range's upper end (one-column keys): lets the importer copy one big table in several parts at once
+      const until = url.searchParams.get('until');
+      if (until !== null && info.pk.length === 1) {
+        params.push(until);
+        where += `${where ? ' AND' : 'WHERE'} ${cols} <= $${params.length}::${info.pk[0][1]}`;
       }
       const r = await query(`SELECT row_to_json(x)::text AS j, json_build_array(${info.pk.map(([c]) => 'x.' + qi(c) + '::text').join(', ')})::text AS k
         FROM ${qi(t)} x ${where} ORDER BY ${cols} LIMIT ${n}`, params);
