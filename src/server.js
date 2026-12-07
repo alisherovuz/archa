@@ -1668,18 +1668,26 @@ const BCAST_NEWS = {
 };
 function bcastRows(b, lang) {
   if (!b.button) { return undefined; }
-  if (b.kit !== 'news' || b.audience === 'circle') { return [[bcastButton(b, lang)]]; }
   const t = BCAST_NEWS[lang] || BCAST_NEWS.uz, app = (q) => ({ web_app: { url: `${APP_URL}/?${q}` } });
+  // the letters layout: the tree and the letter box, side by side
+  if (b.kit === 'letters' && b.audience !== 'circle') { return [[Object.assign({ text: t.tree }, app('from=news')), Object.assign({ text: t.box }, app('letters=1'))]]; }
+  if (b.kit !== 'news' || b.audience === 'circle') { return [[bcastButton(b, lang)]]; }
   return [[Object.assign({ text: t.box }, app('letters=1')), Object.assign({ text: t.tree }, app('from=news'))],
     [QB.groupButton(lang), Object.assign({ text: t.ch }, app('go=chan'))]];
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function bcastText(texts, lang) { return (texts[lang] || '').trim() || texts.uz || texts.en || texts.ru; }
+// the letters layout goes out as the letters picture with the text as its caption; Telegram fetches the picture once,
+// then every message reuses its file id
+let bcastPhotoId = null;
+const BCAST_PHOTO_URL = () => `${SHARE_URL}/art/letters-news.jpg`;
 async function bcastSend(userId, lang, b) {
-  const body = { chat_id: userId, text: bcastText(b.texts, lang), disable_web_page_preview: true };
+  const text = bcastText(b.texts, lang), photo = b.kit === 'letters' && text.length <= 1024;
+  const body = photo ? { chat_id: userId, photo: bcastPhotoId || BCAST_PHOTO_URL(), caption: text } : { chat_id: userId, text, disable_web_page_preview: true };
   const rows = bcastRows(b, lang); if (rows) { body.reply_markup = { inline_keyboard: rows }; }
   for (let tries = 0; tries < 3; tries++) {
-    const r = await tg.call('sendMessage', body);
+    const r = await tg.call(photo ? 'sendPhoto' : 'sendMessage', body);
+    if (photo && r.ok && !bcastPhotoId) { const ph = r.result.photo; bcastPhotoId = ph && ph.length ? ph[ph.length - 1].file_id : null; if (bcastPhotoId) { body.photo = bcastPhotoId; } }
     if (r.ok || r.error_code !== 429) { return r; }
     await sleep(((r.parameters && r.parameters.retry_after) || 3) * 1000 + 200);
   }
@@ -1793,7 +1801,7 @@ route('POST', '/api/admin/broadcast', async (req) => {
   const texts = {};
   for (const l of ['uz', 'ru', 'en']) { const v = String((b.texts || {})[l] || '').trim().slice(0, 3500); if (v) { texts[l] = v; } }
   if (!Object.keys(texts).length) { throw new HttpError(400, 'write the message'); }
-  const button = b.button !== false, kit = b.kit === 'news' ? 'news' : '';
+  const button = b.button !== false, kit = ['news', 'letters'].includes(b.kit) ? b.kit : '';
   if (b.test) {
     // a test goes only to the admin, once per language that was written
     const out = [];
