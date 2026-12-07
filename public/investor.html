@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#ffffff">
+<title>Archa — Investor overview</title>
+<link rel="icon" href="/mark.svg" type="image/svg+xml">
+<link rel="preload" href="/fonts/nunito-latin-900-normal.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face { font-family: Nunito; font-weight: 800; font-display: swap; src: url(/fonts/nunito-latin-800-normal.woff2) format('woff2'); }
+@font-face { font-family: Nunito; font-weight: 900; font-display: swap; src: url(/fonts/nunito-latin-900-normal.woff2) format('woff2'); }
+:root { --ink: #111; --mute: #6b6b6b; --faint: #9a9a96; --line: #ececea; --soft: #f6f6f3; --green: #1f8a4c; --gold: #e0a21b; --navy: #13294d; --red: #c0392b;
+  --body: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif; --disp: Nunito, Inter, sans-serif; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font: 400 15px/1.5 var(--body); color: var(--ink); background: #fff; -webkit-font-smoothing: antialiased; }
+.wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+nav { display: flex; align-items: center; justify-content: space-between; height: 68px; border-bottom: 1px solid var(--line); }
+.logo { display: flex; align-items: center; gap: 10px; font: 800 20px var(--disp); }
+.logo img { width: 28px; height: 28px; }
+.logo small { font: 500 14px var(--body); color: var(--mute); margin-left: 6px; }
+.right { display: flex; align-items: center; gap: 16px; font-size: 13px; color: var(--mute); }
+.cur { display: flex; border: 1px solid var(--line); border-radius: 999px; padding: 2px; }
+.cur button { font: 600 12px var(--body); border: 0; background: none; padding: 5px 12px; border-radius: 999px; cursor: pointer; color: var(--mute); }
+.cur button.on { background: var(--ink); color: #fff; }
+section { padding: 44px 0 8px; }
+h1 { font: 900 clamp(30px, 4.6vw, 48px)/1.08 var(--disp); letter-spacing: -.02em; max-width: 820px; }
+h1 em { font-style: normal; color: var(--green); }
+.lead { color: var(--mute); font-size: 16px; margin-top: 12px; max-width: 640px; }
+h2 { font: 800 22px var(--disp); letter-spacing: -.01em; margin-bottom: 4px; }
+.sub { color: var(--mute); font-size: 13.5px; margin-bottom: 20px; }
+.grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.card { border: 1px solid var(--line); border-radius: 16px; padding: 18px 18px 16px; background: #fff; }
+.card.soft { background: var(--soft); border-color: transparent; }
+.k { font-size: 12.5px; color: var(--mute); }
+.v { font: 900 28px/1.15 var(--disp); letter-spacing: -.01em; margin-top: 6px; font-variant-numeric: tabular-nums; }
+.v.big { font-size: clamp(30px, 3.4vw, 40px); }
+@media (min-width: 761px) { .grid.top { grid-template-columns: 1.7fr repeat(4, 1fr); } }
+@media (max-width: 760px) { .grid { grid-template-columns: 1fr 1fr; gap: 10px; } .card.hero { grid-column: span 2; } .card { padding: 14px; } .v { font-size: 22px; } .logo small { display: none; } section { padding-top: 36px; } }
+.n { font-size: 12.5px; color: var(--faint); margin-top: 4px; }
+.up { color: var(--green); font-weight: 600; } .down { color: var(--red); font-weight: 600; }
+.chart { border: 1px solid var(--line); border-radius: 16px; padding: 18px; margin-top: 12px; }
+.chart svg { display: block; width: 100%; height: auto; }
+.legend { display: flex; gap: 16px; font-size: 12px; color: var(--mute); margin-bottom: 10px; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+table { width: 100%; border-collapse: collapse; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+th { text-align: left; font-weight: 500; color: var(--mute); font-size: 12px; padding: 0 10px 8px 0; border-bottom: 1px solid var(--line); }
+td { padding: 10px 10px 10px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+td.r, th.r { text-align: right; } td:first-child { white-space: nowrap; } tr:last-child td { border-bottom: 0; }
+.tbl { border: 1px solid var(--line); border-radius: 16px; padding: 14px 18px 4px; margin-top: 12px; overflow-x: auto; }
+.money { display: grid; grid-template-columns: 1.1fr 1fr; gap: 12px; }
+@media (max-width: 760px) { .money { grid-template-columns: 1fr; } .right .upd { display: none; } }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.row:last-child { border-bottom: 0; }
+.row .lab { flex: 1; min-width: 0; }
+.bar { height: 6px; border-radius: 3px; background: var(--soft); margin-top: 6px; overflow: hidden; }
+.bar b { display: block; height: 100%; background: var(--green); border-radius: 3px; }
+.tag { font-size: 10.5px; color: var(--faint); border: 1px solid var(--line); border-radius: 999px; padding: 1px 7px; margin-left: 6px; white-space: nowrap; }
+.amt { font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; text-align: right; }
+.amt small { display: block; font-weight: 400; color: var(--faint); font-size: 11.5px; }
+.tot { font: 900 20px var(--disp); }
+.pill { display: inline-block; font-size: 11.5px; padding: 2px 9px; border-radius: 999px; background: var(--soft); color: var(--mute); white-space: nowrap; }
+.pill.g { background: #e8f5ed; color: var(--green); }
+.msg { color: var(--mute); font-size: 12.5px; max-width: 360px; }
+footer { color: var(--faint); font-size: 12.5px; padding: 40px 0 48px; border-top: 1px solid var(--line); margin-top: 44px; }
+#state { padding: 120px 0; text-align: center; color: var(--mute); }
+.skel .v { color: transparent; background: var(--soft); border-radius: 8px; }
+</style>
+</head>
+<body>
+<nav class="wrap"><div class="logo"><img src="/mark.svg" alt="">Archa<small>Investor overview</small></div>
+  <div class="right"><span class="upd" id="upd"></span><div class="cur" role="group" aria-label="Currency"><button type="button" data-c="usd" class="on">USD</button><button type="button" data-c="uzs">so'm</button></div></div></nav>
+<main class="wrap" id="app"><div id="state">Loading the numbers…</div></main>
+<script>
+(function () {
+  'use strict';
+  var KEY = (location.hash || '').replace(/^#/, '');
+  var cur = 'usd', D = null;
+  var app = document.getElementById('app');
+  try { cur = localStorage.getItem('inv_cur') || 'usd'; } catch (e) { /* private mode */ }
+  var nf = new Intl.NumberFormat('en-US');
+  var N = function (x) { return nf.format(Math.round(Number(x) || 0)); };
+  var short = function (x) { x = Number(x) || 0; var a = Math.abs(x);
+    return a >= 1e9 ? (x / 1e9).toFixed(2) + 'B' : a >= 1e6 ? (x / 1e6).toFixed(a >= 1e7 ? 1 : 2) + 'M' : a >= 1e4 ? Math.round(x / 1e3) + 'K' : N(x); };
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  function usd(uzs) { return uzs / (D.money.rate || 12025); }
+  function money(uzs, opt) {
+    var u = usd(uzs), s = Math.abs(uzs) >= 1e6 ? short(uzs) : N(uzs);
+    var d = Math.abs(u) < 20 && u !== 0 ? '$' + u.toFixed(2) : '$' + N(u); // small amounts with cents: an order is under a dollar
+    var main = cur === 'usd' ? d : s + " so'm", other = cur === 'usd' ? s + " so'm" : d;
+    return opt === 'one' ? main : main + '<small>' + other + '</small>';
+  }
+  function pct(a, b) { if (!b) { return ''; } var p = Math.round((a / b - 1) * 100); return '<span class="' + (p >= 0 ? 'up' : 'down') + '">' + (p >= 0 ? '+' : '') + p + '%</span>'; }
+  function day(d) { var m = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']; var p = String(d).split('-'); return Number(p[2]) + ' ' + m[Number(p[1]) - 1]; }
+  function tash(iso) { if (!iso) { return ''; } var t = new Date(Date.parse(iso) + 5 * 3600000); return day(t.toISOString().slice(0, 10)) + ', ' + t.toISOString().slice(11, 16); }
+  function card(k, v, n, cls) { return '<div class="card' + (cls ? ' ' + cls : '') + '"><div class="k">' + k + '</div><div class="v' + (cls === 'hero' ? ' big' : '') + '">' + v + '</div>' + (n ? '<div class="n">' + n + '</div>' : '') + '</div>'; }
+
+  // bars (and an optional line on top), drawn as one SVG
+  function bars(vals, labels, o) {
+    o = o || {}; var W = Math.round(Math.min(1000, Math.max(300, (app.clientWidth || 1000) - 40))), H = o.h || 220, pad = 26, top = 22, n = vals.length, line = o.line || null;
+    var raw = Math.max.apply(null, vals.concat(line || []).concat([1]));
+    // three round steps that cover the tallest bar: 571K → 200K, 400K, 600K
+    var st = raw / 3, p10 = Math.pow(10, Math.floor(Math.log(st) / Math.LN10)), f = st / p10;
+    st = (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p10;
+    var max = st * 3;
+    var bw = (W - 8) / n, out = '<svg viewBox="0 0 ' + W + ' ' + (H + pad + top) + '" role="img"><g transform="translate(0,' + top + ')">';
+    for (var g = 1; g <= 3; g++) { var gy = H - H * g / 3; out += '<line x1="0" x2="' + W + '" y1="' + gy + '" y2="' + gy + '" stroke="#f0f0ee"/><text x="0" y="' + (gy - 4) + '" font-size="11" fill="#b0b0ac">' + short(st * g) + '</text>'; }
+    vals.forEach(function (v, i) {
+      var h = Math.max(v ? 2 : 0, H * v / max), x = 4 + i * bw + bw * .15, w = bw * .7;
+      out += '<rect x="' + x.toFixed(1) + '" y="' + (H - h).toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="3" fill="' + (o.color || '#1f8a4c') + '"' + (o.dimLast && i === n - 1 ? ' opacity=".55"' : '') + '><title>' + esc(labels[i]) + ': ' + N(v) + '</title></rect>';
+      if (o.values && v) { out += '<text x="' + (x + w / 2).toFixed(1) + '" y="' + (H - h - 6).toFixed(1) + '" font-size="11" text-anchor="middle" fill="#6b6b6b">' + short(v) + '</text>'; }
+      var every = Math.ceil(n / Math.max(4, Math.floor(W / 80)));
+      if (i % every === 0 || i === n - 1) { var lx = Math.min(x + w / 2, W - 2); out += '<text x="' + lx.toFixed(1) + '" y="' + (H + 18) + '" font-size="11" text-anchor="' + (lx >= W - 20 ? 'end' : 'middle') + '" fill="#9a9a96">' + esc(labels[i]) + '</text>'; }
+    });
+    if (line) {
+      var pts = line.map(function (v, i) { return (4 + i * bw + bw / 2).toFixed(1) + ',' + (H - H * v / max).toFixed(1); }).join(' ');
+      out += '<polyline points="' + pts + '" fill="none" stroke="#e0a21b" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>';
+    }
+    return out + '</g></svg>';
+  }
+
+  function render() {
+    var L = D.live, M = D.money, S = D.sent, P = L.players, T = L.today, Y = L.yesterday, st = L.sameTime || { today: {}, yesterday: {} };
+    var launch = L.launched || '2026-11-30', days = Math.round((Date.parse(T.day) - Date.parse(launch)) / 864e5) + 1;
+    var buyers = M.buyers, conv = P.total ? buyers.buyers / P.total * 100 : 0;
+    var h = '';
+    // headline
+    h += '<section><h1>' + short(P.total) + ' players in ' + days + ' days. <em>$0 spent on ads.</em></h1>' +
+      '<p class="lead">Archa is a New Year game in Telegram and on the web: you answer 10 questions about yourself, friends guess, and whoever knows you best goes to the top of your tree. Live numbers from Archa\'s database since launch on ' + day(launch) + ' 2026.</p></section>';
+    h += '<section style="padding-top:28px"><div class="grid top">' +
+      card('Players', N(P.total), P.perMinute ? '+' + N(P.perMinute) + ' a minute right now' : 'all time', 'hero') +
+      card('On Telegram', N(P.telegram), Math.round(P.telegram / (P.total || 1) * 100) + '% of players') +
+      card('From Instagram & web', N(P.instagram), Math.round(P.instagram / (P.total || 1) * 100) + '% of players') +
+      card('Trees made', N(P.trees), 'each one shared to friends') +
+      card('Games played', N(P.games), (P.trees ? (P.games / P.trees).toFixed(1) : '0') + ' friends per tree') + '</div></section>';
+    // today
+    var tn = T.new_user || 0, yn = st.yesterday.new_user || 0;
+    h += '<section><h2>Today</h2><div class="sub">' + day(T.day) + ', Tashkent time, compared with yesterday at the same hour</div><div class="grid">' +
+      card('New players', N(tn), yn ? pct(st.today.new_user || tn, yn) + ' vs yesterday by now' : '') +
+      card('Trees made', N(T.tree_create || 0), st.yesterday.tree_create ? pct(st.today.tree_create || 0, st.yesterday.tree_create) + ' vs yesterday by now' : '') +
+      card('Games played', N(T.play_finish || 0), st.yesterday.play_finish ? pct(st.today.play_finish || 0, st.yesterday.play_finish) + ' vs yesterday by now' : '') +
+      card('Shared to Instagram stories', N(T.insta || 0), 'yesterday: ' + N(Y.insta || 0)) + '</div>';
+    var hrs = []; for (var i = 0; i < 24; i++) { hrs.push(i + ':00'); }
+    var todayH = L.hourly.today.slice(0, (T.hour || 0) + 1);
+    while (todayH.length < 24) { todayH.push(0); }
+    h += '<div class="chart"><div class="legend"><span><i style="background:#1f8a4c"></i>New players per hour, today</span><span><i style="background:#e0a21b"></i>Yesterday</span></div>' +
+      bars(todayH, hrs, { h: 180, line: L.hourly.yesterday }) + '</div></section>';
+    // growth
+    var ser = L.series;
+    h += '<section><h2>Growth since launch</h2><div class="sub">New players a day (the daily count starts on 1 Dec, the morning after launch). No paid ads: players come through friends\' links and Instagram stories. Today is still counting.</div>' +
+      '<div class="chart">' + bars(ser.map(function (r) { return r.new_user; }), ser.map(function (r) { return day(r.day); }), { values: true, dimLast: true }) + '</div>';
+    h += '<div class="tbl"><table><tr><th>Day</th><th class="r">New players</th><th class="r">Trees made</th><th class="r">Games played</th><th class="r">Instagram stories</th><th class="r">Shares</th></tr>' +
+      ser.slice().reverse().map(function (r) { return '<tr><td>' + day(r.day) + '</td><td class="r">' + N(r.new_user) + '</td><td class="r">' + N(r.tree_create) + '</td><td class="r">' + N(r.play_finish) + '</td><td class="r">' + N(r.insta) + '</td><td class="r">' + N(r.share) + '</td></tr>'; }).join('') +
+      '</table></div></section>';
+    // money
+    var maxInc = Math.max.apply(null, M.income.map(function (x) { return x.uzs; }).concat([1]));
+    h += '<section><h2>Revenue and profit</h2><div class="sub">Everything Archa has earned so far. Lines marked "reported" are entered by the team; the rest is counted from the database.</div><div class="grid">' +
+      card('Revenue', money(M.revenue, 'one'), cur === 'usd' ? short(M.revenue) + " so'm" : '$' + N(usd(M.revenue)), 'hero') +
+      card('Costs', money(M.cost, 'one'), 'servers and running costs') +
+      card('Profit', money(M.profit, 'one'), M.revenue ? Math.round(M.profit / M.revenue * 100) + '% margin' : '') +
+      card('Paying customers', N(buyers.buyers), N(buyers.orders) + ' orders · ' + (conv >= 0.1 ? conv.toFixed(1) : conv.toFixed(3)) + '% of players') + '</div>';
+    h += '<div class="money" style="margin-top:12px"><div class="chart"><div class="k" style="margin-bottom:4px">Where the money comes from</div>' +
+      M.income.map(function (x) { return '<div class="row"><div class="lab">' + esc(x.label) + (x.from === 'manual' ? '<span class="tag">reported</span>' : '') +
+        '<div class="bar"><b style="width:' + Math.max(1, x.uzs / maxInc * 100).toFixed(1) + '%"></b></div></div><div class="amt">' + money(x.uzs) + '</div></div>'; }).join('') +
+      M.costs.map(function (x) { return '<div class="row"><div class="lab" style="color:var(--mute)">− ' + esc(x.label) + '<span class="tag">reported</span></div><div class="amt">' + money(x.uzs) + '</div></div>'; }).join('') +
+      '<div class="row"><div class="lab tot">Profit</div><div class="amt tot">' + money(M.profit) + '</div></div></div>';
+    h += '<div class="chart"><div class="k" style="margin-bottom:4px">In-app purchases</div>' +
+      M.byItem.map(function (x) { return '<div class="row"><div class="lab">' + esc(x.kind) + ' <span class="pill">' + N(x.orders) + ' orders</span></div><div class="amt">' + money(x.uzs) + '</div></div>'; }).join('') +
+      '<div class="row"><div class="lab">Average order</div><div class="amt">' + money(buyers.avg) + '</div></div>' +
+      '<div class="row"><div class="lab">Telegram Stars</div><div class="amt">' + N(buyers.stars) + ' ⭐<small>' + N(buyers.starBuyers) + ' buyers</small></div></div>' +
+      (buyers.waitN ? '<div class="row"><div class="lab">Waiting for approval <span class="pill">' + N(buyers.waitN) + ' receipts</span></div><div class="amt">' + money(buyers.waitUzs) + '</div></div>' : '') + '</div></div>';
+    if (M.payDays.length) {
+      h += '<div class="chart"><div class="legend"><span><i style="background:#13294d"></i>In-app purchases per day (' + (cur === 'usd' ? 'USD' : "so'm") + ')</span></div>' +
+        bars(M.payDays.map(function (r) { return cur === 'usd' ? usd(r.uzs) : r.uzs; }), M.payDays.map(function (r) { return day(r.day); }), { color: '#13294d', values: true, h: 160 }) + '</div>';
+    }
+    h += '</section>';
+    // partners
+    if (M.deals.length) {
+      h += '<section><h2>Partner channels</h2><div class="sub">Channels pay per 1,000 new subscribers. Players join them before making a tree; Telegram counts every join through Archa\'s own invite link.</div>' +
+        '<div class="tbl"><table><tr><th>Channel</th><th class="r">Subscribers sent</th><th class="r">Agreed</th><th class="r">Price per 1,000</th><th class="r">Earned</th><th></th></tr>' +
+        M.deals.map(function (d) { return '<tr><td>' + esc(d.title) + (d.deal > 1 ? ' <span class="pill">deal ' + d.deal + '</span>' : '') + '</td><td class="r">' + N(d.joined) + '</td><td class="r">' + (d.limit ? N(d.limit) : '—') +
+          '</td><td class="r">' + money(d.price, 'one') + '</td><td class="r"><b>' + money(d.uzs, 'one') + '</b></td><td class="r"><span class="pill' + (d.state === 'running' ? ' g' : '') + '">' + d.state + '</span></td></tr>'; }).join('') + '</table></div></section>';
+    }
+    // reach
+    var tot = L.totals || {};
+    h += '<section><h2>Reach</h2><div class="sub">How far the game travels on its own</div><div class="grid">' +
+      card('Shares', short(tot.share), 'trees sent to friends') + card('Instagram stories', short(tot.insta), 'stories posted with a tree') +
+      card('Telegram channels', N(M.reach.channels), 'posted their tree in their channel') + card('Telegram groups', N(M.reach.groups), 'play the group game') +
+      card('New Year letters', N(M.reach.letters), 'written to friends, open on 1 Jan') + '</div></section>';
+    // broadcasts
+    h += '<section><h2>Broadcast history</h2><div class="sub">Messages the bot sent to players. Most are reminders to players who haven\'t made their own tree yet.</div>' +
+      '<div class="tbl"><table><tr><th>Started</th><th>To</th><th>Message</th><th class="r">Delivered</th><th class="r">Not delivered</th><th></th></tr>' +
+      (S.broadcasts.length ? S.broadcasts.map(function (b) { return '<tr><td style="white-space:nowrap">' + tash(b.at) + '</td><td>' + esc(b.audience) + '</td><td class="msg">' + esc(b.text) + '</td><td class="r">' + N(b.delivered) +
+        '</td><td class="r">' + N(b.failed) + '</td><td class="r"><span class="pill' + (b.status === 'sending' ? ' g' : '') + '">' + esc(b.status === 'sending' ? 'sending' : b.status) + '</span></td></tr>'; }).join('') : '<tr><td colspan="6" style="color:var(--mute)">No broadcasts yet.</td></tr>') +
+      '</table></div>';
+    if (S.posts.length) {
+      h += '<div class="tbl"><table><tr><th>Posts to groups and channels</th><th class="r">Delivered</th><th class="r">Tried</th><th class="r">Last sent</th></tr>' +
+        S.posts.map(function (p) { return '<tr><td>Run ' + p.run + ' · ' + tash(p.at) + '</td><td class="r">' + N(p.delivered) + '</td><td class="r">' + N(p.tried) + '</td><td class="r">' + tash(p.last) + '</td></tr>'; }).join('') + '</table></div>';
+    }
+    h += '</section><footer>Live from Archa\'s database. The page refreshes itself every minute. Dollar amounts at ' + N(M.rate) + " so'm per US dollar. Contact: Nurbek Alisherov · t.me/alisherov_nurbek</footer>";
+    app.innerHTML = h;
+    document.getElementById('upd').textContent = 'Live · updated ' + tash(new Date(D.asOf).toISOString()).split(', ')[1] + ' Tashkent';
+  }
+
+  function load() {
+    if (!KEY) { app.innerHTML = '<div id="state">This link is missing its key. Ask for the full link.</div>'; return; }
+    fetch('/api/investor', { headers: { 'x-key': KEY }, cache: 'no-store' }).then(function (r) {
+      if (r.status === 404) { throw new Error('gone'); }
+      if (!r.ok) { throw new Error('busy'); }
+      return r.json();
+    }).then(function (d) { D = d; render(); }, function (e) {
+      if (e.message === 'gone') { app.innerHTML = '<div id="state">This link no longer works. Ask for a new one.</div>'; KEY = ''; return; }
+      if (!D) { app.innerHTML = '<div id="state">Couldn\'t load the numbers. Retrying…</div>'; setTimeout(load, 5000); }
+    });
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('.cur button'), function (b) {
+    b.classList.toggle('on', b.getAttribute('data-c') === cur);
+    b.addEventListener('click', function () {
+      cur = b.getAttribute('data-c'); try { localStorage.setItem('inv_cur', cur); } catch (e) { /* private mode */ }
+      Array.prototype.forEach.call(document.querySelectorAll('.cur button'), function (x) { x.classList.toggle('on', x === b); });
+      if (D) { render(); }
+    });
+  });
+  var lastW = 0; window.addEventListener('resize', function () { var w = app.clientWidth; if (D && Math.abs(w - lastW) > 40) { lastW = w; render(); } });
+  load();
+  setInterval(function () { if (KEY && document.visibilityState !== 'hidden') { load(); } }, 60000);
+})();
+</script>
+</body>
+</html>
