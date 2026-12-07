@@ -71,6 +71,15 @@ const DAYS = { // day: [new players, trees, games, instagram stories, shares]
   assert.strictEqual(await inv.check(k + 'a'), false);
   assert.strictEqual(await inv.check(''), false);
 
+  // viewers: only the ones added
+  await db.q("DELETE FROM settings WHERE key='investor_ids'");
+  assert.strictEqual(await inv.isViewer(1915), false);
+  await inv.setViewer(1915, true);
+  assert.strictEqual(await inv.isViewer('1915'), true);
+  const fresh = Investor.create({ q: db.q });
+  assert.strictEqual(await fresh.isViewer(1915), true, 'kept in settings');
+  await inv.setViewer(1915, false);
+  assert.strictEqual(await inv.isViewer(1915), false);
   const d = await inv.data();
   const L = d.live, M = d.money, S = d.sent;
   assert.strictEqual(L.players.total, 3063222);
