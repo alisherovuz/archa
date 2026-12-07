@@ -313,7 +313,27 @@ function create(opts) {
     return true;
   }
 
-  return { load, recount, gate, onChatMember, onJoinRequest, command, ownerCommand, report, active: () => active().length > 0, _list: () => list };
+  /** Money per deal, for the investor page: subscribers counted up to the agreed number, at the deal's price per 1,000.
+   *  A price under 1,000 so'm per 1,000 can only be a typo for thousands (one deal was entered as 130 for 130,000). */
+  async function money() {
+    if (!list.length) { return []; }
+    const of = await counts(windows(list));
+    const price = (x) => { const n = Number(x) || 0; return n > 0 && n < 1000 ? n * 1000 : n; };
+    const out = [];
+    const add = (p, n, d, r, state) => {
+      const paid = d.limit ? Math.min(r.joined, d.limit) : r.joined;
+      out.push({ title: p.title, deal: n, joined: r.joined, limit: d.limit || 0, price: price(d.price), uzs: paid / 1000 * price(d.price), state });
+    };
+    for (const p of list) {
+      const deals = p.deals || [];
+      deals.forEach((d, i) => add(p, i + 1, d, of(p.id + ':' + i), 'done'));
+      const r = of(p.id + ':now');
+      if (r.joined || p.on) { add(p, deals.length + 1, p, r, p.full ? 'done' : p.on ? 'running' : 'paused'); }
+    }
+    return out;
+  }
+
+  return { load, recount, gate, onChatMember, onJoinRequest, command, ownerCommand, report, money, active: () => active().length > 0, _list: () => list };
 }
 
 module.exports = { create };

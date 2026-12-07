@@ -298,6 +298,8 @@ const QB = require('./qorbobo').create({ tg, q, admins: ADMIN_IDS, langOf, botNa
 // the day in numbers (/today, and by itself at 23:58) and the morning message to owners whose tree was played overnight
 // paid partner channels: the gate sends players there through the bot's own invite link and counts them fairly
 const Partners = require('./partners').create({ q, tg, botId: () => BOT_ID, stat: (type, n) => bump(type, n), admins: ADMIN_IDS });
+// the read-only page for investors (/investor#<key>): see src/investor.js
+const Investor = require('./investor').create({ q, sideQuery, pub: () => pubStats, pace: () => (pubPace ? pubPace[0] * 60 : 0), partners: Partners });
 // trees posted in channels: one tap from the app, a post that keeps its own top 10 (src/channels.js)
 const Channels = require('./channels').create({ q, tg, stat: (type, n) => bump(type, n), admins: ADMIN_IDS, botName: () => BOT_USERNAME, appUrl: () => APP_URL,
   deepLink: (p) => deepLink(p), draw: (st) => cardDraw({ kind: 'chan', st }), qbCmd: () => (QB.privateCommand('uz') ? '/qorbobo@' + BOT_USERNAME : null) });
@@ -620,6 +622,11 @@ route('GET', '/api/public/stats', async () => {
   const live = M2.near() && pubStats ? { users: Math.max(pubStats.users, liveUsers()) } : null;
   return Object.assign({ __cache: M2.near() ? 'public, max-age=3' : 'public, max-age=20' }, pubStats || { users: 0, trees: 0, games: 0, web: 0, insta: 0 }, live,
     { ig: IGF, qb: QB.isOpen(0), rate: pubPace || undefined, m: millionOn(), mN: MILLION_N, mAt: (millionOn() && millionAt()) || undefined, m2: M2.pub() });
+});
+
+route('GET', '/api/investor', async (req) => {
+  if (!(await Investor.check(req.headers['x-key']))) { throw new HttpError(404, 'not found'); }
+  return Object.assign({ __cache: 'private, no-store' }, await Investor.data());
 });
 
 route('GET', '/api/peek/:code', async (req, p) => {
@@ -2394,6 +2401,14 @@ async function onUpdate(u) {
     await tg.call('sendMessage', { chat_id: msg.chat.id, text: `Instagram follow ask is ON: @${arg} ✅\nWebsite players see it before making their own tree. /stats shows how many saw it and tapped.` });
     return;
   }
+  const iv = isAdmin && msg.chat.type === 'private' && /^\/investor(?:@\w+)?\s*(\S*)/.exec(msg.text);
+  if (iv) {
+    const k = iv[1] === 'new' ? await Investor.newKey() : (await Investor.loadKey()) || await Investor.newKey();
+    await tg.call('sendMessage', { chat_id: msg.chat.id, disable_web_page_preview: true, text: [
+      iv[1] === 'new' ? '🔑 New investor link (the old one no longer works):' : '📊 Investor page, read-only. Share it only with the people who should see the numbers:',
+      `${SHARE_URL}/investor#${k}`, '', '/investor new · make a new link, the old one stops working'].join('\n') });
+    return;
+  }
   const jc = isAdmin && /^\/join(?:@\w+)?\s*(\S*)/.exec(msg.text);
   if (jc) {
     const arg = jc[1];
@@ -2667,6 +2682,7 @@ location.href='instagram://story-camera';
       }
       return send(res, 404, { error: 'not found' });
     }
+    if (req.method === 'GET' && url.pathname === '/investor') { return serveStatic(req, res, '/investor.html'); }
     if (req.method === 'GET') { return serveStatic(req, res, url.pathname); }
     send(res, 405, { error: 'method not allowed' });
   } catch (e) {
