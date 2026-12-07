@@ -17,6 +17,7 @@ const DAYS = { // day: [new players, trees, games, instagram stories, shares]
 
 (async () => {
   await db.migrate();
+  await db.q('TRUNCATE users CASCADE');
   await db.q(`TRUNCATE stat_days, stat_hours, pay_orders, card_premium, broadcasts, broadcast_sends, gmsg_sends, channel_joins, channels, qb_groups, ny_letters RESTART IDENTITY CASCADE`);
   await db.q("DELETE FROM settings WHERE key IN ('investor_key', 'investor_manual', 'partners')");
   const today = (await db.q("SELECT to_char((now() AT TIME ZONE 'Asia/Tashkent')::date, 'YYYY-MM-DD') AS d, extract(hour FROM now() AT TIME ZONE 'Asia/Tashkent')::int AS h")).rows[0];
@@ -80,13 +81,19 @@ const DAYS = { // day: [new players, trees, games, instagram stories, shares]
   assert.strictEqual(await fresh.isViewer(1915), true, 'kept in settings');
   await inv.setViewer(1915, false);
   assert.strictEqual(await inv.isViewer(1915), false);
+  // launch night: players before the day counters existed
+  await db.q("INSERT INTO users (id, first_name, created_at) SELECT g, 'P', '2026-11-30T15:00:00Z' FROM generate_series(1, 7) g");
+  await inv.data(); await new Promise((r) => setTimeout(r, 300));
   const d = await inv.data();
   const L = d.live, M = d.money, S = d.sent;
   assert.strictEqual(L.players.total, 3063222);
   assert.strictEqual(L.players.telegram, 3063222 - 1218945);
   assert.strictEqual(L.players.perMinute, 41);
   assert.ok(Math.abs(L.players.rate.telegram - 0.49) < 1e-9);
-  assert.strictEqual(L.series[0].day, '2026-12-01', 'the chart starts at the first counted day');
+  assert.strictEqual(L.series[0].day, '2026-11-30', 'launch night comes from the players table');
+  assert.strictEqual(L.series[0].new_user, 7);
+  assert.strictEqual(L.series[0].tree_create, null);
+  assert.strictEqual(L.series[1].day, '2026-12-01');
   assert.strictEqual(L.today.new_user, 123456);
   assert.strictEqual(L.yesterday.day, '2026-12-06');
   assert.ok(L.sameTime.yesterday.new_user > 0 && L.sameTime.today.new_user > 0);

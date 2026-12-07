@@ -180,9 +180,17 @@ function create(opts) {
     };
   }
 
-  const cache = { live: { at: 0, v: null, p: null }, money: { at: 0, v: null, p: null }, sent: { at: 0, v: null, p: null } };
-  const TTL = { live: 60000, money: 300000, sent: 600000 };
-  const FN = { live, money, sent };
+  // ---- players per day, counted from the players table itself (by the users_day index), so the days add up to the
+  // total. The day counters (stat_days) only started on 1 Dec, after launch night. Side connection, every 10 minutes.
+  async function joined() {
+    const rows = (await side(`SELECT to_char(d, 'YYYY-MM-DD') AS day, n FROM (SELECT ((created_at AT TIME ZONE 'Asia/Tashkent')::date) AS d, count(*)::int AS n
+      FROM users GROUP BY 1) x WHERE d >= $1::date ORDER BY 1`, ['2026-11-28'])).rows;
+    return rows.map((r) => ({ day: r.day, n: Number(r.n) }));
+  }
+
+  const cache = { live: { at: 0, v: null, p: null }, money: { at: 0, v: null, p: null }, sent: { at: 0, v: null, p: null }, joined: { at: 0, v: null, p: null } };
+  const TTL = { live: 60000, money: 300000, sent: 600000, joined: 600000 };
+  const FN = { live, money, sent, joined };
   function get(part) {
     const c = cache[part];
     if (c.v && now() - c.at < TTL[part]) { return Promise.resolve(c.v); }
@@ -194,11 +202,24 @@ function create(opts) {
     return c.v ? Promise.resolve(c.v) : c.p;
   }
   async function data() {
-    const [l, m, s] = await Promise.all([get('live'), get('money'), get('sent')]);
-    return { asOf: now(), live: l, money: m, sent: s };
+    const [l, m, s, j] = await Promise.all([get('live'), get('money'), get('sent'), get('joined').catch(() => null)]);
+    return { asOf: now(), live: j && j.length ? withJoined(l, j) : l, money: m, sent: s };
   }
 
   return { check, loadKey, newKey, data, loadViewers, setViewer, isViewer, _cache: cache };
 }
 
-module.exports = { create, DEFAULT_MANUAL };
+// the day chart with real players per day: every day before today from the players table (launch night included, with
+// no other counters for it: null, shown as a dash), today from the live counter
+function withJoined(l, j) {
+  const by = new Map(l.series.map((r) => [r.day, r]));
+  const days = [...new Set(j.map((r) => r.day).concat(l.series.map((r) => r.day)))].sort();
+  const series = days.map((d) => {
+    const r = by.get(d) || Object.assign({ day: d }, ...SERIES.filter((t) => t !== 'new_user').map((t) => ({ [t]: null })));
+    const real = j.find((x) => x.day === d);
+    return Object.assign({}, r, { new_user: d < l.today.day && real ? real.n : Math.max(r.new_user || 0, real ? real.n : 0) });
+  }).filter((r) => r.new_user > 0 || r.day >= l.today.day);
+  return Object.assign({}, l, { series, seriesFrom: 'players' });
+}
+
+module.exports = { create, DEFAULT_MANUAL, withJoined };
