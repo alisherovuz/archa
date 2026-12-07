@@ -81,47 +81,44 @@ const DAYS = { // day: [new players, trees, games, instagram stories, shares]
   assert.strictEqual(await fresh.isViewer(1915), true, 'kept in settings');
   await inv.setViewer(1915, false);
   assert.strictEqual(await inv.isViewer(1915), false);
-  // launch night: players before the day counters existed
-  await db.q("INSERT INTO users (id, first_name, created_at) SELECT g, 'P', '2026-11-30T15:00:00Z' FROM generate_series(1, 7) g");
-  await inv.data(); await new Promise((r) => setTimeout(r, 300));
   const d = await inv.data();
   const L = d.live, M = d.money, S = d.sent;
   assert.strictEqual(L.players.total, 3063222);
   assert.strictEqual(L.players.telegram, 3063222 - 1218945);
   assert.strictEqual(L.players.perMinute, 41);
   assert.ok(Math.abs(L.players.rate.telegram - 0.49) < 1e-9);
-  assert.strictEqual(L.series[0].day, '2026-11-30', 'launch night comes from the players table');
-  assert.strictEqual(L.series[0].new_user, 7);
-  assert.strictEqual(L.series[0].tree_create, null);
-  assert.strictEqual(L.series[1].day, '2026-12-01');
   assert.strictEqual(L.today.new_user, 123456);
-  assert.strictEqual(L.yesterday.day, '2026-12-06');
-  assert.ok(L.sameTime.yesterday.new_user > 0 && L.sameTime.today.new_user > 0);
-  // money: cards 3,308,000; partners: SAT deal 1 at 130,000 (typo fixed) × 1,221 = 158,730, deal 2 4,001 × 130 = 520,130, IELTS capped at 20,000 × 80 = 1,600,000
-  assert.strictEqual(M.buyers.orders, 353);
-  assert.ok(Math.abs(M.income[0].uzs - 3308000) < 400, 'card payments');
-  const sat1 = M.deals.find((x) => x.title === 'SAT VALLEY' && x.deal === 1);
-  assert.strictEqual(sat1.price, 130000); assert.strictEqual(sat1.uzs, 158730);
-  assert.strictEqual(M.deals.find((x) => x.title === 'IELTS with Aziz').uzs, 1600000);
-  assert.strictEqual(M.income[1].uzs, 158730 + 520130 + 1600000);
-  assert.strictEqual(M.buyers.waitN, 10);
-  assert.strictEqual(M.buyers.stars, 570);
-  assert.strictEqual(M.income.find((x) => x.label === 'Telegram ad revenue share').uzs, 90 * 12025);
-  assert.strictEqual(M.profit, M.revenue - M.cost);
-  assert.deepStrictEqual(M.reach, { channels: 40, groups: 25, letters: 30 });
-  assert.strictEqual(S.broadcasts.length, 2);
-  assert.strictEqual(S.broadcasts[1].delivered, 1200 - 133);
-  assert.strictEqual(S.broadcasts[1].audience, 'Players without their own tree');
-  assert.strictEqual(S.broadcasts[1].text, '🎄 You don\'t have a tree yet!');
-  assert.strictEqual(S.posts[0].delivered, 240);
+  // money in three groups: ads (partners 158,730 + 520,130 + 1,600,000, plus 200,000 agreed outside), purchases, Telegram (Stars + $90)
+  const g = Object.fromEntries(M.groups.map((x) => [x.key, x.uzs]));
+  assert.strictEqual(g.ads, 158730 + 520130 + 1600000 + 200000);
+  assert.ok(Math.abs(g.shop - 3308000) < 400);
+  assert.strictEqual(g.telegram, Math.round(570 * 0.013 * 12025) + 90 * 12025);
+  assert.strictEqual(M.revenue, g.ads + g.shop + g.telegram);
+  assert.strictEqual(M.pipeline, 1000 * 12025);
+  assert.ok(M.adsDays >= 1);
+  assert.strictEqual(M.prices.joinPer1000, 300000);
+  // deal prices never reach the page
+  const leak = JSON.stringify(d).match(/.{40}("price"|\b130000\b|\b80000\b).{40}/);
+  assert.ok(!leak, 'no deal prices in the answer: ' + (leak && leak[0]));
+  // channels: EduGrants with its growth, then the IELTS and SAT partners with their real joins + the 10,000 being sent now
+  assert.deepStrictEqual(M.channels.map((c) => c.name), ['EduGrants', 'IELTS with Aziz', 'SAT VALLEY']);
+  assert.strictEqual(M.channels[0].to, 280000);
+  assert.strictEqual(M.channels[1].joined, 20500 + 10000);
+  assert.strictEqual(M.channels[2].joined, 1221 + 4001 + 10000);
+  assert.strictEqual(M.channels[1].logo, '/investor/ielts.jpg');
+  assert.strictEqual(M.adsDeals, g.ads + M.pipeline);
+  assert.strictEqual(M.team[0].name, 'Gulasal Saidjonova');
+  // broadcasts: audience and delivered, no texts
+  assert.strictEqual(S.length, 2);
+  assert.strictEqual(S[1].delivered, 1200 - 133);
+  assert.strictEqual(S[1].audience, 'Players without their own tree');
   // manual numbers come from settings when set
-  await db.q(`INSERT INTO settings (key, value) VALUES ('investor_manual', '{"income": [{"label": "X", "usd": 10}], "costs": []}')`);
+  await db.q(`INSERT INTO settings (key, value) VALUES ('investor_manual', '{"income": [{"label": "X", "usd": 10, "group": "telegram"}], "pipelineUsd": 0}')`);
   inv._cache.money.at = 0;
-  await inv.data(); // the old copy at once, the new one is being made
-  await new Promise((r) => setTimeout(r, 300));
+  await inv.data(); await new Promise((r) => setTimeout(r, 300));
   const d2 = await inv.data();
-  assert.strictEqual(d2.money.cost, 0);
-  assert.ok(d2.money.income.some((x) => x.label === 'X' && x.uzs === 120250));
+  assert.strictEqual(d2.money.pipeline, 0);
+  assert.strictEqual(Object.fromEntries(d2.money.groups.map((x) => [x.key, x.uzs])).ads, 158730 + 520130 + 1600000);
   if (process.env.INVESTOR_DUMP) { require('fs').writeFileSync(process.env.INVESTOR_DUMP, JSON.stringify(d)); }
   console.log('investor: ok');
   await db.pool.end();

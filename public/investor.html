@@ -12,11 +12,11 @@
 <style>
 @font-face { font-family: Nunito; font-weight: 800; font-display: swap; src: url(/fonts/nunito-latin-800-normal.woff2) format('woff2'); }
 @font-face { font-family: Nunito; font-weight: 900; font-display: swap; src: url(/fonts/nunito-latin-900-normal.woff2) format('woff2'); }
-:root { --ink: #111; --mute: #6b6b6b; --faint: #9a9a96; --line: #ececea; --soft: #f6f6f3; --green: #1f8a4c; --gold: #e0a21b; --navy: #13294d; --red: #c0392b;
+:root { --ink: #111; --mute: #6b6b6b; --faint: #9a9a96; --line: #ececea; --soft: #f6f6f3; --green: #1f8a4c; --navy: #13294d;
   --body: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif; --disp: Nunito, Inter, sans-serif; }
 * { box-sizing: border-box; margin: 0; padding: 0; }
-body { font: 400 15px/1.5 var(--body); color: var(--ink); background: #fff; -webkit-font-smoothing: antialiased; }
-.wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+body { font: 400 16px/1.6 var(--body); color: var(--ink); background: #fff; -webkit-font-smoothing: antialiased; }
+.wrap { max-width: 980px; margin: 0 auto; padding: 0 24px; }
 nav { display: flex; align-items: center; justify-content: space-between; height: 68px; border-bottom: 1px solid var(--line); }
 .logo { display: flex; align-items: center; gap: 10px; font: 800 20px var(--disp); }
 .logo img { width: 28px; height: 28px; }
@@ -25,48 +25,74 @@ nav { display: flex; align-items: center; justify-content: space-between; height
 .cur { display: flex; border: 1px solid var(--line); border-radius: 999px; padding: 2px; }
 .cur button { font: 600 12px var(--body); border: 0; background: none; padding: 5px 12px; border-radius: 999px; cursor: pointer; color: var(--mute); }
 .cur button.on { background: var(--ink); color: #fff; }
-section { padding: 44px 0 8px; }
-h1 { font: 900 clamp(30px, 4.6vw, 48px)/1.08 var(--disp); letter-spacing: -.02em; max-width: 820px; }
+section { padding: 56px 0 0; }
+h1 { font: 900 clamp(32px, 5vw, 52px)/1.06 var(--disp); letter-spacing: -.02em; }
 h1 em { font-style: normal; color: var(--green); }
-.lead { color: var(--mute); font-size: 16px; margin-top: 12px; max-width: 640px; }
-h2 { font: 800 22px var(--disp); letter-spacing: -.01em; margin-bottom: 4px; }
-.sub { color: var(--mute); font-size: 13.5px; margin-bottom: 20px; }
-.grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
-.card { border: 1px solid var(--line); border-radius: 16px; padding: 18px 18px 16px; background: #fff; }
-.card.soft { background: var(--soft); border-color: transparent; }
-.k { font-size: 12.5px; color: var(--mute); }
-.v { font: 900 28px/1.15 var(--disp); letter-spacing: -.01em; margin-top: 6px; font-variant-numeric: tabular-nums; }
+.lead { color: var(--mute); font-size: 17px; margin-top: 14px; max-width: 640px; }
+h2 { font: 800 26px var(--disp); letter-spacing: -.01em; margin-bottom: 6px; }
+.sub { color: var(--mute); margin-bottom: 22px; max-width: 640px; }
+.grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+.grid.top { grid-template-columns: 1.5fr repeat(4, minmax(0, 1fr)); } .grid.top .v:not(.big) { font-size: clamp(18px, 2vw, 24px); }
+.card { border: 1px solid var(--line); border-radius: 16px; padding: 18px; }
+.k { font-size: 13px; color: var(--mute); }
+.v { font: 900 26px/1.15 var(--disp); margin-top: 6px; font-variant-numeric: tabular-nums; }
 .v.big { font-size: clamp(30px, 3.4vw, 40px); }
-@media (min-width: 761px) { .grid.top { grid-template-columns: 1.7fr repeat(4, 1fr); } }
-@media (max-width: 760px) { .grid { grid-template-columns: 1fr 1fr; gap: 10px; } .card.hero { grid-column: span 2; } .card { padding: 14px; } .v { font-size: 22px; } .logo small { display: none; } section { padding-top: 36px; } }
-.n { font-size: 12.5px; color: var(--faint); margin-top: 4px; }
-.up { color: var(--green); font-weight: 600; } .down { color: var(--red); font-weight: 600; }
-.chart { border: 1px solid var(--line); border-radius: 16px; padding: 18px; margin-top: 12px; }
-.chart svg { display: block; width: 100%; height: auto; }
-.legend { display: flex; gap: 16px; font-size: 12px; color: var(--mute); margin-bottom: 10px; }
-.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
-table { width: 100%; border-collapse: collapse; font-size: 13.5px; font-variant-numeric: tabular-nums; }
-th { text-align: left; font-weight: 500; color: var(--mute); font-size: 12px; padding: 0 10px 8px 0; border-bottom: 1px solid var(--line); }
-td { padding: 10px 10px 10px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
-td.r, th.r { text-align: right; } td:first-child { white-space: nowrap; } tr:last-child td { border-bottom: 0; }
-.tbl { border: 1px solid var(--line); border-radius: 16px; padding: 14px 18px 4px; margin-top: 12px; overflow-x: auto; }
-.money { display: grid; grid-template-columns: 1.1fr 1fr; gap: 12px; }
-@media (max-width: 760px) { .money { grid-template-columns: 1fr; } .right .upd { display: none; } }
-.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.n { font-size: 13px; color: var(--faint); margin-top: 4px; }
+.stats { display: flex; gap: 48px; margin-top: 40px; padding-top: 26px; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.stat .n { color: var(--ink); margin: 0; font: 900 clamp(34px, 5vw, 48px)/1.1 var(--disp); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.stat .l { font-size: 15px; color: var(--mute); margin-top: 4px; display: flex; align-items: center; gap: 8px; }
+.stat .l img, .stat .l svg { width: 24px; height: 24px; border-radius: 6px; flex: none; }
+.pace { font-size: 13px; color: var(--faint); margin-top: 12px; }
+.team { display: flex; gap: 22px; align-items: flex-start; border: 1px solid var(--line); border-radius: 16px; padding: 20px; }
+.team img { width: 120px; height: 120px; border-radius: 16px; object-fit: cover; flex: none; }
+.team b { font-size: 18px; } .team .role { color: var(--mute); margin-bottom: 8px; }
+.team ul { list-style: none; margin-top: 6px; } .team li { padding: 6px 0; border-top: 1px solid var(--line); font-size: 15px; }
+.big1k { font: 900 clamp(48px, 8vw, 72px)/1 var(--disp); color: var(--green); letter-spacing: -.02em; }
+.earned { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+.earned .v { font-size: clamp(44px, 7vw, 64px); margin: 0; }
+.earned span { color: var(--mute); }
+.rows { border: 1px solid var(--line); border-radius: 16px; padding: 4px 20px; margin-top: 18px; }
+.row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--line); }
 .row:last-child { border-bottom: 0; }
-.row .lab { flex: 1; min-width: 0; }
-.bar { height: 6px; border-radius: 3px; background: var(--soft); margin-top: 6px; overflow: hidden; }
-.bar b { display: block; height: 100%; background: var(--green); border-radius: 3px; }
-.tag { font-size: 10.5px; color: var(--faint); border: 1px solid var(--line); border-radius: 999px; padding: 1px 7px; margin-left: 6px; white-space: nowrap; }
-.amt { font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; text-align: right; }
-.amt small { display: block; font-weight: 400; color: var(--faint); font-size: 11.5px; }
-.tot { font: 900 20px var(--disp); }
-.pill { display: inline-block; font-size: 11.5px; padding: 2px 9px; border-radius: 999px; background: var(--soft); color: var(--mute); white-space: nowrap; }
-.pill.g { background: #e8f5ed; color: var(--green); }
-.msg { color: var(--mute); font-size: 12.5px; max-width: 360px; }
-footer { color: var(--faint); font-size: 12.5px; padding: 40px 0 48px; border-top: 1px solid var(--line); margin-top: 44px; }
+.row small { display: block; color: var(--faint); font-size: 13px; }
+.amt { font-weight: 700; white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; }
+.amt small { display: block; font-weight: 400; color: var(--faint); font-size: 12px; }
+.notes { display: grid; gap: 12px; grid-template-columns: 1fr 1fr; margin-top: 12px; }
+.note { background: var(--soft); border-radius: 16px; padding: 18px 20px; }
+.note b { font: 900 22px var(--disp); display: block; margin-bottom: 2px; }
+.note.wide { grid-column: span 2; color: #444; }
+.price .v { font-size: 24px; }
+.chans { display: grid; gap: 12px; grid-template-columns: repeat(3, 1fr); }
+.chan { border: 1px solid var(--line); border-radius: 16px; padding: 18px; display: flex; gap: 14px; align-items: center; }
+.chan img, .chan .ph { width: 52px; height: 52px; border-radius: 50%; flex: none; object-fit: cover; background: var(--soft); }
+.chan .ph { display: flex; align-items: center; justify-content: center; font: 900 22px var(--disp); color: var(--navy); }
+.chan b { display: block; font-size: 15px; }
+.chan .g { font: 900 20px var(--disp); color: var(--green); }
+.chan span { color: var(--mute); font-size: 13px; }
+ol.road { list-style: none; counter-reset: r; display: grid; gap: 12px; }
+ol.road li { counter-increment: r; border: 1px solid var(--line); border-radius: 16px; padding: 18px 20px 18px 64px; position: relative; }
+ol.road li::before { content: counter(r); position: absolute; left: 20px; top: 18px; width: 28px; height: 28px; border-radius: 50%; background: var(--ink); color: #fff; font: 800 14px/28px var(--disp); text-align: center; }
+ol.road b { display: block; }
+ol.road span { color: var(--mute); font-size: 15px; }
+.me { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+.me p { margin-bottom: 12px; }
+.me ul { list-style: none; }
+.me li { padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
+.me li:last-child { border-bottom: 0; }
+.me li b { display: block; }
+.me li span { color: var(--mute); }
+table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+th { text-align: left; font-weight: 500; color: var(--mute); font-size: 12.5px; padding: 0 10px 8px 0; border-bottom: 1px solid var(--line); }
+td { padding: 11px 10px 11px 0; border-bottom: 1px solid var(--line); }
+td.r, th.r { text-align: right; } tr:last-child td { border-bottom: 0; } td:first-child { white-space: nowrap; }
+.tbl { border: 1px solid var(--line); border-radius: 16px; padding: 14px 20px 4px; overflow-x: auto; }
+footer { color: var(--faint); font-size: 13px; padding: 40px 0 48px; border-top: 1px solid var(--line); margin-top: 56px; }
 #state { padding: 120px 0; text-align: center; color: var(--mute); }
-.skel .v { color: transparent; background: var(--soft); border-radius: 8px; }
+@media (max-width: 760px) {
+  .grid, .grid.top { grid-template-columns: 1fr 1fr; gap: 10px; } .grid .hero { grid-column: span 2; } .card { padding: 14px; } .v { font-size: 22px; }
+  .notes, .me { grid-template-columns: 1fr; } .stats { gap: 28px; } .team { flex-direction: column; } .note.wide { grid-column: auto; } .chans { grid-template-columns: 1fr; }
+  .logo small, .right .upd { display: none; } section { padding-top: 44px; }
+}
 </style>
 </head>
 <body>
@@ -82,129 +108,88 @@ footer { color: var(--faint); font-size: 12.5px; padding: 40px 0 48px; border-to
   try { cur = localStorage.getItem('inv_cur') || 'usd'; } catch (e) { /* private mode */ }
   var nf = new Intl.NumberFormat('en-US');
   var N = function (x) { return nf.format(Math.round(Number(x) || 0)); };
-  var dash = function (x) { return x == null ? '—' : N(x); };
+  // rounded down, so a "+" after it is always true: 1,871,227 → 1.8M, 20,500 → 20K
   var short = function (x) { x = Number(x) || 0; var a = Math.abs(x);
-    return a >= 1e9 ? (x / 1e9).toFixed(2) + 'B' : a >= 1e6 ? (x / 1e6).toFixed(a >= 1e7 ? 1 : 2) + 'M' : a >= 1e4 ? Math.round(x / 1e3) + 'K' : N(x); };
-  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+    return a >= 1e6 ? String(Math.floor(x / 1e5) / 10) + 'M' : a >= 1e3 ? Math.floor(x / 1e3) + 'K' : N(x); };
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   function usd(uzs) { return uzs / (D.money.rate || 12025); }
-  function money(uzs, opt) {
-    var u = usd(uzs), s = Math.abs(uzs) >= 1e6 ? short(uzs) : N(uzs);
-    var d = Math.abs(u) < 20 && u !== 0 ? '$' + u.toFixed(2) : '$' + N(u); // small amounts with cents: an order is under a dollar
-    var main = cur === 'usd' ? d : s + " so'm", other = cur === 'usd' ? s + " so'm" : d;
-    return opt === 'one' ? main : main + '<small>' + other + '</small>';
+  function money(uzs, both) {
+    var u = usd(uzs), d = Math.abs(u) < 20 && u !== 0 ? '$' + u.toFixed(2) : '$' + N(u), s = (Math.abs(uzs) >= 1e6 ? short(uzs) : N(uzs)) + " so'm";
+    var main = cur === 'usd' ? d : s, other = cur === 'usd' ? s : d;
+    return both ? main + '<small>' + other + '</small>' : main;
   }
-  function pct(a, b) { if (!b) { return ''; } var p = Math.round((a / b - 1) * 100); return '<span class="' + (p >= 0 ? 'up' : 'down') + '">' + (p >= 0 ? '+' : '') + p + '%</span>'; }
-  function day(d) { var m = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']; var p = String(d).split('-'); return Number(p[2]) + ' ' + m[Number(p[1]) - 1]; }
-  function tash(iso) { if (!iso) { return ''; } var t = new Date(Date.parse(iso) + 5 * 3600000); return day(t.toISOString().slice(0, 10)) + ', ' + t.toISOString().slice(11, 16); }
+  function day(iso) { var m = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']; var t = new Date(Date.parse(iso) + 5 * 3600000); return t.getUTCDate() + ' ' + m[t.getUTCMonth()]; }
   function card(k, v, n, cls, id) { return '<div class="card' + (cls ? ' ' + cls : '') + '"><div class="k">' + k + '</div><div class="v' + (cls === 'hero' ? ' big' : '') + '"' + (id ? ' id="' + id + '"' : '') + '>' + v + '</div>' + (n ? '<div class="n">' + n + '</div>' : '') + '</div>'; }
-
-  // bars (and an optional line on top), drawn as one SVG
-  function bars(vals, labels, o) {
-    o = o || {}; var W = Math.round(Math.min(1000, Math.max(300, (app.clientWidth || 1000) - 40))), H = o.h || 220, pad = 26, top = 22, n = vals.length, line = o.line || null;
-    var raw = Math.max.apply(null, vals.concat(line || []).concat([1]));
-    // three round steps that cover the tallest bar: 571K → 200K, 400K, 600K
-    var st = raw / 3, p10 = Math.pow(10, Math.floor(Math.log(st) / Math.LN10)), f = st / p10;
-    st = (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p10;
-    var max = st * 3;
-    var bw = (W - 8) / n, out = '<svg viewBox="0 0 ' + W + ' ' + (H + pad + top) + '" role="img"><g transform="translate(0,' + top + ')">';
-    for (var g = 1; g <= 3; g++) { var gy = H - H * g / 3; out += '<line x1="0" x2="' + W + '" y1="' + gy + '" y2="' + gy + '" stroke="#f0f0ee"/><text x="0" y="' + (gy - 4) + '" font-size="11" fill="#b0b0ac">' + short(st * g) + '</text>'; }
-    vals.forEach(function (v, i) {
-      var h = Math.max(v ? 2 : 0, H * v / max), x = 4 + i * bw + bw * .15, w = bw * .7;
-      out += '<rect x="' + x.toFixed(1) + '" y="' + (H - h).toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="3" fill="' + (o.color || '#1f8a4c') + '"' + (o.dimLast && i === n - 1 ? ' opacity=".55"' : '') + '><title>' + esc(labels[i]) + ': ' + N(v) + '</title></rect>';
-      if (o.values && v) { out += '<text x="' + (x + w / 2).toFixed(1) + '" y="' + (H - h - 6).toFixed(1) + '" font-size="11" text-anchor="middle" fill="#6b6b6b">' + short(v) + '</text>'; }
-      var every = Math.ceil(n / Math.max(4, Math.floor(W / 80)));
-      if (i % every === 0 || i === n - 1) { var lx = Math.min(x + w / 2, W - 2); out += '<text x="' + lx.toFixed(1) + '" y="' + (H + 18) + '" font-size="11" text-anchor="' + (lx >= W - 20 ? 'end' : 'middle') + '" fill="#9a9a96">' + esc(labels[i]) + '</text>'; }
-    });
-    if (line) {
-      var pts = line.map(function (v, i) { return (4 + i * bw + bw / 2).toFixed(1) + ',' + (H - H * v / max).toFixed(1); }).join(' ');
-      out += '<polyline points="' + pts + '" fill="none" stroke="#e0a21b" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>';
-    }
-    return out + '</g></svg>';
-  }
+  function logoErr(img) { var d = document.createElement('div'); d.className = 'ph'; d.textContent = img.getAttribute('data-l'); img.replaceWith(d); }
+  window.logoErr = logoErr;
 
   function render() {
-    var L = D.live, M = D.money, S = D.sent, P = L.players, T = L.today, Y = L.yesterday, st = L.sameTime || { today: {}, yesterday: {} };
-    var launch = L.launched || '2026-11-30', days = Math.round((Date.parse(T.day) - Date.parse(launch)) / 864e5) + 1;
-    var buyers = M.buyers, conv = P.total ? buyers.buyers / P.total * 100 : 0;
+    var L = D.live, M = D.money, P = L.players, pr = M.prices || {};
     var h = '';
-    // headline
-    h += '<section><h1>' + short(P.total) + ' players in ' + days + ' days. <em>$0 spent on ads.</em></h1>' +
-      '<p class="lead">Archa is a New Year game in Telegram and on the web: you answer 10 questions about yourself, friends guess, and whoever knows you best goes to the top of your tree. Live numbers from Archa\'s database since launch on ' + day(launch) + ' 2026.</p></section>';
-    h += '<section style="padding-top:28px"><div class="grid top">' +
-      card('Players', N(shown.total || P.total), P.perMinute ? '+' + N(P.perMinute) + ' a minute right now' : 'all time', 'hero', 'c_total') +
-      card('On Telegram', N(shown.telegram || P.telegram), Math.round(P.telegram / (P.total || 1) * 100) + '% of players', '', 'c_telegram') +
-      card('From Instagram & web', N(shown.instagram || P.instagram), Math.round(P.instagram / (P.total || 1) * 100) + '% of players', '', 'c_instagram') +
-      card('Trees made', N(P.trees), 'each one shared to friends') +
-      card('Games played', N(P.games), (P.trees ? (P.games / P.trees).toFixed(1) : '0') + ' friends per tree') + '</div></section>';
-    // today
-    var tn = T.new_user || 0, yn = st.yesterday.new_user || 0;
-    h += '<section><h2>Today</h2><div class="sub">' + day(T.day) + ', Tashkent time, compared with yesterday at the same hour</div><div class="grid">' +
-      card('New players', N(tn), yn ? pct(st.today.new_user || tn, yn) + ' vs yesterday by now' : '') +
-      card('Trees made', N(T.tree_create || 0), st.yesterday.tree_create ? pct(st.today.tree_create || 0, st.yesterday.tree_create) + ' vs yesterday by now' : '') +
-      card('Games played', N(T.play_finish || 0), st.yesterday.play_finish ? pct(st.today.play_finish || 0, st.yesterday.play_finish) + ' vs yesterday by now' : '') +
-      card('Shared to Instagram stories', N(T.insta || 0), st.yesterday.insta ? pct(st.today.insta || 0, st.yesterday.insta) + ' vs yesterday by now' : 'yesterday: ' + N(Y.insta || 0)) + '</div>';
-    var hrs = []; for (var i = 0; i < 24; i++) { hrs.push(i + ':00'); }
-    var todayH = L.hourly.today.slice(0, (T.hour || 0) + 1);
-    while (todayH.length < 24) { todayH.push(0); }
-    h += '<div class="chart"><div class="legend"><span><i style="background:#1f8a4c"></i>New players per hour, today</span><span><i style="background:#e0a21b"></i>Yesterday</span></div>' +
-      bars(todayH, hrs, { h: 180, line: L.hourly.yesterday }) + '</div></section>';
-    // growth
-    var ser = L.series;
-    h += '<section><h2>Growth since launch</h2><div class="sub">New players a day, counted from the players table, so the days add up to the total. No paid ads: players come through friends\' links and Instagram stories. Today is still counting. Trees and games per day are counted from 1 Dec.</div>' +
-      '<div class="chart">' + bars(ser.map(function (r) { return r.new_user; }), ser.map(function (r) { return day(r.day); }), { values: true, dimLast: true }) + '</div>';
-    h += '<div class="tbl"><table><tr><th>Day</th><th class="r">New players</th><th class="r">Trees made</th><th class="r">Games played</th><th class="r">Instagram stories</th><th class="r">Shares</th></tr>' +
-      ser.slice().reverse().map(function (r) { return '<tr><td>' + day(r.day) + '</td><td class="r">' + N(r.new_user) + '</td><td class="r">' + dash(r.tree_create) + '</td><td class="r">' + dash(r.play_finish) + '</td><td class="r">' + dash(r.insta) + '</td><td class="r">' + dash(r.share) + '</td></tr>'; }).join('') +
-      '</table></div></section>';
+    // the top, like archa.site: the story, then two live numbers
+    h += '<section><h1>A New Year game that spread across Uzbekistan in a week.<br><em>$0 spent on ads.</em></h1>' +
+      '<p class="lead">On 30 November we launched a small game. You answer 10 questions about yourself, your friends guess, and whoever knows you best ends up at the top of your tree. It spread on its own, through friends and Instagram stories.</p>' +
+      '<div class="stats"><div class="stat"><div class="n" id="c_telegram">' + N(shown.telegram || P.telegram) + '</div><div class="l"><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#2AABEE"/><path fill="#fff" d="M17.9 7.1 16 16.6c-.1.6-.5.8-1 .5l-3-2.2-1.5 1.4c-.2.2-.3.3-.6.3l.2-3.1 5.6-5.1c.2-.2 0-.4-.4-.1L8.4 12.6l-3-.9c-.6-.2-.6-.6.1-.9l11.7-4.5c.5-.2 1 .1.7.8z"/></svg><span>people on Telegram</span></div></div>' +
+      '<div class="stat"><div class="n" id="c_instagram">' + N(shown.instagram || P.instagram) + '</div><div class="l"><img src="/ig.webp" alt="Instagram"><span>people from Instagram</span></div></div></div>' +
+      (P.perMinute ? '<p class="pace">Live · +' + N(P.perMinute) + ' new players a minute right now</p>' : '') + '</section>';
     // money
-    var maxInc = Math.max.apply(null, M.income.map(function (x) { return x.uzs; }).concat([1]));
-    h += '<section><h2>Revenue and profit</h2><div class="sub">Everything Archa has earned so far. Lines marked "reported" are entered by the team; the rest is counted from the database.</div><div class="grid">' +
-      card('Revenue', money(M.revenue, 'one'), cur === 'usd' ? short(M.revenue) + " so'm" : '$' + N(usd(M.revenue)), 'hero') +
-      card('Costs', money(M.cost, 'one'), 'servers and running costs') +
-      card('Profit', money(M.profit, 'one'), M.revenue ? Math.round(M.profit / M.revenue * 100) + '% margin' : '') +
-      card('Paying customers', N(buyers.buyers), N(buyers.orders) + ' orders · ' + (conv >= 0.1 ? conv.toFixed(1) : conv.toFixed(3)) + '% of players') + '</div>';
-    h += '<div class="money" style="margin-top:12px"><div class="chart"><div class="k" style="margin-bottom:4px">Where the money comes from</div>' +
-      M.income.map(function (x) { return '<div class="row"><div class="lab">' + esc(x.label) + (x.from === 'manual' ? '<span class="tag">reported</span>' : '') +
-        '<div class="bar"><b style="width:' + Math.max(1, x.uzs / maxInc * 100).toFixed(1) + '%"></b></div></div><div class="amt">' + money(x.uzs) + '</div></div>'; }).join('') +
-      M.costs.map(function (x) { return '<div class="row"><div class="lab" style="color:var(--mute)">− ' + esc(x.label) + '<span class="tag">reported</span></div><div class="amt">' + money(x.uzs) + '</div></div>'; }).join('') +
-      '<div class="row"><div class="lab tot">Profit</div><div class="amt tot">' + money(M.profit) + '</div></div></div>';
-    h += '<div class="chart"><div class="k" style="margin-bottom:4px">In-app purchases</div>' +
-      M.byItem.map(function (x) { return '<div class="row"><div class="lab">' + esc(x.kind) + ' <span class="pill">' + N(x.orders) + ' orders</span></div><div class="amt">' + money(x.uzs) + '</div></div>'; }).join('') +
-      '<div class="row"><div class="lab">Average order</div><div class="amt">' + money(buyers.avg) + '</div></div>' +
-      '<div class="row"><div class="lab">Telegram Stars</div><div class="amt">' + N(buyers.stars) + ' ⭐<small>' + N(buyers.starBuyers) + ' buyers</small></div></div>' +
-      (buyers.waitN ? '<div class="row"><div class="lab">Waiting for approval <span class="pill">' + N(buyers.waitN) + ' receipts</span></div><div class="amt">' + money(buyers.waitUzs) + '</div></div>' : '') + '</div></div>';
-    if (M.payDays.length) {
-      h += '<div class="chart"><div class="legend"><span><i style="background:#13294d"></i>In-app purchases per day (' + (cur === 'usd' ? 'USD' : "so'm") + ')</span></div>' +
-        bars(M.payDays.map(function (r) { return cur === 'usd' ? usd(r.uzs) : r.uzs; }), M.payDays.map(function (r) { return day(r.day); }), { color: '#13294d', values: true, h: 160 }) + '</div>';
+    var k = Math.floor(usd(M.adsDeals) / 1000);
+    h += '<section><h2>Money</h2><p class="sub">The game is free. It earns from ads, small purchases inside the game, and Telegram.</p>' +
+      (k >= 1 ? '<div class="earned"><div class="big1k">$' + k + 'K+</div><span>from ad services in the first ' + (M.adsDays || 3) + ' days, earned and agreed. It grows every day.</span></div>' : '') +
+      '<div class="rows">' +
+      M.groups.map(function (g) { return '<div class="row"><div>' + esc(g.label) + (g.note ? '<small>' + esc(g.note) + '</small>' : '') + '</div><div class="amt">' + money(g.uzs, true) + '</div></div>'; }).join('') +
+      (M.pipeline ? '<div class="row"><div>Ad deals agreed<small>the money is on the way</small></div><div class="amt">+' + money(M.pipeline, true) + '</div></div>' : '') +
+      '</div><div class="notes"><div class="note wide">This isn\'t money in our pocket. It all goes back into the game: servers and hosting for millions of players, the technical side, and the tools we build with. A lot of it we still pay out of our own pocket. We\'re doing our best ;)</div></div></section>';
+    // ad services
+    h += '<section><h2>Ad services</h2><p class="sub">Our public prices. Every player is a real person who came to play.</p><div class="grid">' +
+      card('Subscribers for a channel', money(pr.joinPer1000), 'per 1,000 subscribers, from ' + N(pr.joinMin) + '. Players join before they make their tree.', 'price') +
+      card('Message from the bot, one language or region', money(pr.msgSegment), 'a personal message to every player in it', 'price') +
+      card('Message from the bot, everyone', money(pr.msgAll), short(P.telegram) + '+ players on Telegram', 'price') +
+      '</div></section>';
+    // channels
+    if (M.channels && M.channels.length) {
+      h += '<section><h2>Channels that grew with Archa</h2><p class="sub">Players join a partner\'s channel before they make their own tree.</p><div class="chans">' +
+        M.channels.map(function (c) {
+          var l = esc(c.name.charAt(0));
+          var pic = c.logo ? '<img src="' + esc(c.logo) + '" alt="" data-l="' + l + '" onerror="logoErr(this)">' : '<div class="ph">' + l + '</div>';
+          var grow = c.from ? short(c.from) + ' → ' + short(c.to) : '+' + short(c.joined);
+          return '<div class="chan">' + pic + '<div><b>' + esc(c.name) + '</b><div class="g">' + grow + '</div><span>' + (c.from ? 'subscribers' : 'new subscribers') + '</span></div></div>';
+        }).join('') + '</div></section>';
     }
-    h += '</section>';
-    // partners
-    if (M.deals.length) {
-      h += '<section><h2>Partner channels</h2><div class="sub">Channels pay per 1,000 new subscribers. Players join them before making a tree; Telegram counts every join through Archa\'s own invite link.</div>' +
-        '<div class="tbl"><table><tr><th>Channel</th><th class="r">Subscribers sent</th><th class="r">Agreed</th><th class="r">Price per 1,000</th><th class="r">Earned</th><th></th></tr>' +
-        M.deals.map(function (d) { return '<tr><td>' + esc(d.title) + (d.deal > 1 ? ' <span class="pill">deal ' + d.deal + '</span>' : '') + '</td><td class="r">' + N(d.joined) + '</td><td class="r">' + (d.limit ? N(d.limit) : '—') +
-          '</td><td class="r">' + money(d.price, 'one') + '</td><td class="r"><b>' + money(d.uzs, 'one') + '</b></td><td class="r"><span class="pill' + (d.state === 'running' ? ' g' : '') + '">' + d.state + '</span></td></tr>'; }).join('') + '</table></div></section>';
+    // what's next
+    h += '<section><h2>What\'s next</h2><p class="sub">Archa is the first game. The plan is a home for many of them.</p><ol class="road">' +
+      '<li><b>All of Central Asia by the end of 2027</b><span>Kazakhstan, Kyrgyzstan, Tajikistan and Turkmenistan. The game already speaks Uzbek, Russian and English, and Telegram is everywhere there.</span></li>' +
+      '<li><b>A game for every holiday and tradition</b><span>Archa is built for New Year. The same idea works for Navruz, Ramadan and Eid, birthdays, graduation and every big day people share with friends.</span></li>' +
+      '<li><b>One home for all the games</b><span>The same players and the same friends move from one game to the next, so every new game starts with an audience instead of zero.</span></li>' +
+      '<li><b>Ads that grow with the audience</b><span>Partner channels and messages from the bot already earn. More players and more games make every ad worth more.</span></li>' +
+      '</ol></section>';
+    // the team
+    if (M.team && M.team.length) {
+      h += '<section><h2>Team</h2>' + M.team.map(function (t) {
+        return '<div class="team">' + (t.photo ? '<img src="' + esc(t.photo) + '" alt="">' : '') + '<div><b>' + esc(t.name) + '</b><div class="role">' + esc(t.role) + '</div>' +
+          (t.about ? '<p>' + esc(t.about) + '</p>' : '') + (t.projects.length ? '<ul>' + t.projects.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : '') + '</div></div>';
+      }).join('') + '</section>';
     }
-    // reach
-    var tot = L.totals || {};
-    h += '<section><h2>Reach</h2><div class="sub">How far the game travels on its own</div><div class="grid">' +
-      card('Shares', short(tot.share), 'trees sent to friends') + card('Instagram stories', short(tot.insta), 'stories posted with a tree') +
-      card('Telegram channels', N(M.reach.channels), 'posted their tree in their channel') + card('Telegram groups', N(M.reach.groups), 'play the group game') +
-      card('New Year letters', N(M.reach.letters), 'written to friends, open on 1 Jan') + '</div></section>';
     // broadcasts
-    h += '<section><h2>Broadcast history</h2><div class="sub">Messages the bot sent to players. Most are reminders to players who haven\'t made their own tree yet.</div>' +
-      '<div class="tbl"><table><tr><th>Started</th><th>To</th><th>Message</th><th class="r">Delivered</th><th class="r">Not delivered</th><th></th></tr>' +
-      (S.broadcasts.length ? S.broadcasts.map(function (b) { return '<tr><td style="white-space:nowrap">' + tash(b.at) + '</td><td>' + esc(b.audience) + '</td><td class="msg">' + esc(b.text) + '</td><td class="r">' + N(b.delivered) +
-        '</td><td class="r">' + N(b.failed) + '</td><td class="r"><span class="pill' + (b.status === 'sending' ? ' g' : '') + '">' + esc(b.status === 'sending' ? 'sending' : b.status) + '</span></td></tr>'; }).join('') : '<tr><td colspan="6" style="color:var(--mute)">No broadcasts yet.</td></tr>') +
-      '</table></div>';
-    if (S.posts.length) {
-      h += '<div class="tbl"><table><tr><th>Posts to groups and channels</th><th class="r">Delivered</th><th class="r">Tried</th><th class="r">Last sent</th></tr>' +
-        S.posts.map(function (p) { return '<tr><td>Run ' + p.run + ' · ' + tash(p.at) + '</td><td class="r">' + N(p.delivered) + '</td><td class="r">' + N(p.tried) + '</td><td class="r">' + tash(p.last) + '</td></tr>'; }).join('') + '</table></div>';
+    var S = D.sent || [];
+    if (S.length) {
+      h += '<section><h2>Messages from the bot</h2><p class="sub">The latest messages the bot sent to players.</p><div class="tbl"><table><tr><th>Started</th><th>To</th><th class="r">Delivered</th></tr>' +
+        S.map(function (b) { return '<tr><td>' + day(b.at) + '</td><td>' + esc(b.audience) + (b.status === 'sending' ? ' <span style="color:var(--green);font-size:12px">· sending now</span>' : '') + '</td><td class="r">' + N(b.delivered) + '</td></tr>'; }).join('') + '</table></div></section>';
     }
-    h += '</section><footer>Live from Archa\'s database. The page refreshes itself every minute. Dollar amounts at ' + N(M.rate) + " so'm per US dollar. Contact: Nurbek Alisherov · t.me/alisherov_nurbek</footer>";
+    h += '<footer>Live from Archa\'s database, refreshed every minute. Dollar amounts at ' + N(M.rate) + " so'm per US dollar. archa.site</footer>";
     app.innerHTML = h;
-    document.getElementById('upd').textContent = 'Live · updated ' + tash(new Date(D.asOf).toISOString()).split(', ')[1] + ' Tashkent';
+    document.getElementById('upd').textContent = 'Live · updated ' + new Date(D.asOf + 5 * 3600000).toISOString().slice(11, 16) + ' Tashkent';
   }
 
+  // the three player counters count up live: the last real count plus the current pace since then, never backwards
+  function tick() {
+    if (!base || !base.p.rate) { return; }
+    var dt = Math.min((Date.now() - base.at) / 1000, 180);
+    ['telegram', 'instagram'].forEach(function (k) {
+      var v = Math.floor(base.p[k] + (base.p.rate[k] || 0) * dt);
+      if (!shown[k] || v > shown[k]) { shown[k] = v; var el = document.getElementById('c_' + k); if (el) { el.textContent = N(v); } }
+    });
+  }
   function load() {
     if (!KEY) { app.innerHTML = '<div id="state">This link is missing its key. Ask for the full link.</div>'; return; }
     fetch('/api/investor', { headers: { 'x-key': KEY }, cache: 'no-store' }).then(function (r) {
@@ -224,19 +209,7 @@ footer { color: var(--faint); font-size: 12.5px; padding: 40px 0 48px; border-to
       if (D) { render(); }
     });
   });
-  // the three player counters count up live: the last real count plus the current pace since then. They never go
-  // back: if a real count comes in below what is shown, the number waits until the real one passes it.
-  function tick() {
-    if (base && base.p.rate) {
-      var dt = (Date.now() - base.at) / 1000;
-      ['total', 'telegram', 'instagram'].forEach(function (k) {
-        var v = Math.floor(base.p[k] + (base.p.rate[k] || 0) * Math.min(dt, 180));
-        if (!shown[k] || v > shown[k]) { shown[k] = v; var el = document.getElementById('c_' + k); if (el) { el.textContent = N(v); } }
-      });
-    }
-  }
   setInterval(function () { if (document.visibilityState !== 'hidden') { tick(); } }, 250);
-  var lastW = 0; window.addEventListener('resize', function () { var w = app.clientWidth; if (D && Math.abs(w - lastW) > 40) { lastW = w; render(); } });
   load();
   setInterval(function () { if (KEY && document.visibilityState !== 'hidden') { load(); } }, 60000);
 })();

@@ -1,19 +1,22 @@
-// The investor page (/investor#<key>): Archa's numbers on one read-only page, for showing the project to investors.
+// The investor page (/investor#<key>): Archa's story and numbers on one read-only page.
 //
 // Nothing here changes anything. The page asks /api/investor with the key from the link; without the right key it
 // gets 404. The key lives in settings ('investor_key'): an admin gets the link with /investor in the bot's private chat
-// and makes a new one (the old link stops working) with /investor new.
+// and makes a new one (the old link stops working) with /investor new. Viewers added with /investor add <id> can get
+// the link too, and nothing else.
 //
 // It must never slow the game down, so it only reads what is cheap:
 //  · players, trees and games from the landing page's own count (already in memory)
-//  · the day and hour counters (stat_days, stat_hours), never the big tables
-//  · small tables: pay_orders, card_premium, broadcasts, the partner report, gmsg_sends
-// The live part is cached for 60 s, the money and history part for 5 minutes, the broadcast counts for 10 minutes
-// (those read broadcast_sends, so they go through the side connection). Everyone who opens the page shares one copy.
+//  · today's counters (stat_days), never the big tables
+//  · small tables: pay_orders, card_premium, broadcasts, the partner report
+// The live part is cached for 60 s, money for 5 minutes, broadcasts for 10 minutes (those read broadcast_sends, so
+// through the side connection). Everyone who opens the page shares one copy.
 //
-// Money that the database doesn't know (Telegram's ad revenue share, deals agreed outside the gate) and the running
-// costs come from settings ('investor_manual', JSON) so they can be changed without a deploy:
-//   {"rate": 12025, "income": [{"label": "...", "usd": 90}, {"label": "...", "uzs": 200000}], "costs": [{"label": "...", "usd": 70}]}
+// Deal prices are never sent to the page: friends got cheaper deals, and new partners pay the public prices below.
+//
+// Numbers the database doesn't know live in settings ('investor_manual', JSON) and can be changed without a deploy:
+//   rate, income (Telegram's ad revenue share, deals agreed outside the gate), pipelineUsd (deals agreed, money on the
+//   way), adsSince (the day the ad services started), showcase (channels shown with their growth), prices
 'use strict';
 const crypto = require('crypto');
 
@@ -21,31 +24,34 @@ const DEFAULT_MANUAL = {
   rate: 12025, // so'm per US dollar
   starUsd: 0.013, // what a developer gets for one Telegram Star
   income: [
-    { label: 'Telegram ad revenue share', usd: 90 },
-    { label: 'Partner deals agreed outside the gate', uzs: 200000 }
+    { label: 'Telegram ad revenue share', usd: 90, group: 'telegram' },
+    { label: 'Partner deals agreed outside the gate', uzs: 200000, group: 'ads' }
   ],
-  costs: [
-    { label: 'Server (Hetzner CPX42), per month', usd: 70 }
-  ]
+  pipelineUsd: 1000,
+  adsSince: '2026-12-04',
+  // the three channels shown: a fixed growth (from → to), or the paid partner whose title matches, with its real joins
+  // (+ add: subscribers already agreed and being sent now)
+  showcase: [
+    { name: 'EduGrants', logo: '/investor/edugrants.jpg', from: 40000, to: 280000 },
+    { name: 'IELTS', match: '\\bielts\\b', logo: '/investor/ielts.jpg', add: 10000 },
+    { name: 'SAT', match: '\\bsat\\b', logo: '/investor/sat.jpg', add: 10000 }
+  ],
+  team: [{ name: 'Gulasal Saidjonova', role: 'Co-founder', photo: '/investor/gulasal.jpg', about: '', projects: [] }],
+  // the public prices (the @archa_ads post)
+  prices: { joinPer1000: 300000, joinMin: 5000, msgSegment: 5000000, msgAll: 10000000 }
 };
-// how broadcasts are named on the page
 const AUDIENCE = {
   all: 'Everyone', owners: 'Tree owners', no_tree: 'Players without their own tree', quiet: 'Players away for a day',
   stuck: 'Owners with few friends yet', circle: 'Owners with 3+ friends (group game invite)'
 };
-const ITEM = { pro: 'Pro', tree: 'Tree styles', card: 'Greeting cards' };
-// the counters shown for today and yesterday, and the ones drawn day by day
-const DAY_TYPES = ['new_user', 'tree_create', 'play_finish', 'share', 'insta', 'story', 'copy_link', 'ny_letter', 'card_send', 'qb_finish', 'join_ok'];
-const SERIES = ['new_user', 'tree_create', 'play_finish', 'insta', 'share'];
-const LAUNCH = '2026-11-29';
-const LAUNCHED = '2026-11-30'; // the night the game went live
 
 function create(opts) {
   const q = opts.q, side = opts.sideQuery || opts.q;
-  const pub = opts.pub || (() => null), pace = opts.pace || (() => 0);
+  const pub = opts.pub || (() => null), pace = opts.pace || (() => [0, 0]);
   const partners = opts.partners || null;
   const now = opts.now || (() => Date.now());
 
+  // ---- the link's key and the people who may get it
   let key = null, keyLoaded = false;
   async function loadKey() {
     if (keyLoaded) { return key; }
@@ -58,7 +64,6 @@ function create(opts) {
     await q("INSERT INTO settings (key, value) VALUES ('investor_key', $1) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value", [key]);
     return key;
   }
-  // people who may get the link from the bot without being admins (an investor-facing partner): settings 'investor_ids'
   let viewers = null;
   async function loadViewers() {
     if (viewers) { return viewers; }
@@ -74,7 +79,6 @@ function create(opts) {
     return v;
   }
   const isViewer = async (id) => (await loadViewers()).has(String(id));
-
   async function check(given) {
     const k = await loadKey();
     const a = Buffer.from(String(given || '')), b = Buffer.from(String(k || ''));
@@ -85,112 +89,74 @@ function create(opts) {
     const r = (await q("SELECT value FROM settings WHERE key='investor_manual'")).rows[0];
     let m = {};
     if (r) { try { m = JSON.parse(r.value) || {}; } catch (e) { m = {}; } }
-    return Object.assign({}, DEFAULT_MANUAL, m);
+    return Object.assign({}, DEFAULT_MANUAL, m, { prices: Object.assign({}, DEFAULT_MANUAL.prices, m.prices || {}) });
   }
 
-  // ---- the live part: counters, cheap
+  // ---- the live part
   async function live() {
-    const today = (await q("SELECT to_char((now() AT TIME ZONE 'Asia/Tashkent'), 'YYYY-MM-DD') AS d, extract(hour FROM (now() AT TIME ZONE 'Asia/Tashkent'))::int AS h")).rows[0];
-    const days = (await q(`SELECT to_char(day, 'YYYY-MM-DD') AS day, type, n::bigint AS n FROM stat_days
-      WHERE day >= $1::date AND type = ANY($2::text[]) ORDER BY day`, [LAUNCH, DAY_TYPES])).rows;
-    const hours = (await q(`SELECT to_char(day, 'YYYY-MM-DD') AS day, hour, type, n::bigint AS n FROM stat_hours
-      WHERE day >= $1::date - 1 AND type IN ('new_user', 'play_finish', 'tree_create', 'insta')`, [today.d])).rows;
-    const byDay = {};
-    for (const r of days) { (byDay[r.day] = byDay[r.day] || {})[r.type] = Number(r.n); }
-    const dayList = Object.keys(byDay).sort();
-    const yesterday = dayList.filter((d) => d < today.d).pop();
-    // the day counters for players started on 1 Dec (launch night, 30 Nov, was before them): the chart starts at the first counted day
-    const firstDay = dayList.find((d) => (byDay[d].new_user || 0) > 0) || dayList[0];
-    const series = dayList.filter((d) => d >= firstDay).map((d) => Object.assign({ day: d }, ...SERIES.map((t) => ({ [t]: byDay[d][t] || 0 }))));
-    // hour by hour, today and yesterday; "yesterday by now" is the fair comparison for a day that isn't over
-    const hourly = { today: new Array(24).fill(0), yesterday: new Array(24).fill(0) };
-    const sameTime = { today: {}, yesterday: {} };
-    for (const r of hours) {
-      const which = r.day === today.d ? 'today' : r.day === yesterday ? 'yesterday' : null;
-      if (!which) { continue; }
-      if (r.type === 'new_user') { hourly[which][r.hour] = Number(r.n); }
-      if (r.hour <= today.h) { sameTime[which][r.type] = (sameTime[which][r.type] || 0) + Number(r.n); }
-    }
+    const t = (await q(`SELECT type, n::bigint AS n FROM stat_days WHERE day = (now() AT TIME ZONE 'Asia/Tashkent')::date
+      AND type IN ('new_user', 'tree_create', 'play_finish', 'insta')`)).rows;
+    const today = {}; for (const r of t) { today[r.type] = Number(r.n); }
     const p = pub() || {};
     const users = Number(p.users) || 0, insta = Number(p.insta) || 0;
     // new players per second [everyone, from Instagram & web]: the page counts up at this pace between refreshes
     const pc = pace() || [0, 0], ps = Number(pc[0]) || 0, pi = Math.min(ps, Number(pc[1]) || 0);
     return {
-      players: { total: users, telegram: Math.max(0, users - insta), instagram: insta, trees: Number(p.trees) || 0, games: Number(p.games) || 0, perMinute: Math.round(ps * 60), rate: { total: ps, telegram: ps - pi, instagram: pi } },
-      today: Object.assign({ day: today.d, hour: today.h }, byDay[today.d] || {}),
-      yesterday: Object.assign({ day: yesterday || null }, (yesterday && byDay[yesterday]) || {}),
-      launched: LAUNCHED, sameTime, hourly, series,
-      totals: DAY_TYPES.reduce((o, t) => { o[t] = dayList.reduce((s, d) => s + (byDay[d][t] || 0), 0); return o; }, {})
+      players: { total: users, telegram: Math.max(0, users - insta), instagram: insta, trees: Number(p.trees) || 0, games: Number(p.games) || 0,
+        perMinute: Math.round(ps * 60), rate: { total: ps, telegram: ps - pi, instagram: pi } },
+      today
     };
   }
 
-  // ---- money and reach: small tables, every 5 minutes
+  // ---- money, prices and the channels that grew with Archa
   async function money() {
     const m = await manual();
-    const rate = Number(m.rate) || DEFAULT_MANUAL.rate;
-    const pay = (await q(`SELECT split_part(item, ':', 1) AS kind, count(*)::int AS orders, coalesce(sum(amount), 0)::bigint AS uzs
-      FROM pay_orders WHERE status='ok' GROUP BY 1 ORDER BY 3 DESC`)).rows;
-    const payTotals = (await q(`SELECT count(*) FILTER (WHERE status='ok')::int AS orders, count(DISTINCT user_id) FILTER (WHERE status='ok')::int AS buyers,
-        coalesce(sum(amount) FILTER (WHERE status='ok'), 0)::bigint AS uzs,
-        count(*) FILTER (WHERE status='wait')::int AS wait_n, coalesce(sum(amount) FILTER (WHERE status='wait'), 0)::bigint AS wait_uzs,
-        count(DISTINCT user_id)::int AS tried
-      FROM pay_orders`)).rows[0];
-    const payDays = (await q(`SELECT to_char((coalesce(decided_at, created_at) AT TIME ZONE 'Asia/Tashkent')::date, 'YYYY-MM-DD') AS day,
-        count(*)::int AS orders, coalesce(sum(amount), 0)::bigint AS uzs FROM pay_orders WHERE status='ok' GROUP BY 1 ORDER BY 1`)).rows;
-    const stars = (await q('SELECT count(*)::int AS buyers, coalesce(sum(stars), 0)::int AS stars FROM card_premium')).rows[0];
+    const rate = Number(m.rate) || DEFAULT_MANUAL.rate, starUsd = Number(m.starUsd) || DEFAULT_MANUAL.starUsd;
+    const toUzs = (x) => Math.round(x.uzs != null ? Number(x.uzs) : Number(x.usd || 0) * rate);
+    const pay = (await q(`SELECT count(*)::int AS orders, count(DISTINCT user_id)::int AS buyers, coalesce(sum(amount), 0)::bigint AS uzs
+      FROM pay_orders WHERE status='ok'`)).rows[0];
+    const stars = (await q('SELECT coalesce(sum(stars), 0)::int AS stars FROM card_premium')).rows[0];
     let deals = [];
     if (partners && partners.money) { deals = await partners.money().catch(() => []); }
-    const partnerUzs = deals.reduce((s, d) => s + d.uzs, 0);
-    const starUsd = Number(m.starUsd) || DEFAULT_MANUAL.starUsd;
-    const toUzs = (x) => (x.uzs != null ? Number(x.uzs) : Number(x.usd || 0) * rate);
-    const income = [
-      { label: 'Card payments (Pro, tree styles, cards)', uzs: Number(payTotals.uzs), from: 'db' },
-      { label: 'Partner channels (paid subscribers)', uzs: Math.round(partnerUzs), from: 'db' },
-      { label: 'Telegram Stars', uzs: Math.round(stars.stars * starUsd * rate), from: 'db' },
-      ...(m.income || []).map((x) => ({ label: x.label, uzs: Math.round(toUzs(x)), from: 'manual' }))
+    const manualIn = (m.income || []).map((x) => ({ label: x.label, uzs: toUzs(x), group: x.group || 'ads' }));
+    const sumG = (g) => manualIn.filter((x) => x.group === g).reduce((s, x) => s + x.uzs, 0);
+    const groups = [
+      { key: 'ads', label: 'Ad services', note: 'partner channels and messages from the bot', uzs: Math.round(deals.reduce((s, d) => s + d.uzs, 0)) + sumG('ads') },
+      { key: 'shop', label: 'In-app purchases', note: `${pay.orders.toLocaleString('en-US')} orders from ${pay.buyers.toLocaleString('en-US')} players`, uzs: Number(pay.uzs) },
+      { key: 'telegram', label: 'Telegram', note: 'ad revenue share and Stars', uzs: Math.round(stars.stars * starUsd * rate) + sumG('telegram') }
     ];
-    const costs = (m.costs || []).map((x) => ({ label: x.label, uzs: Math.round(toUzs(x)) }));
-    const revenue = income.reduce((s, x) => s + x.uzs, 0), cost = costs.reduce((s, x) => s + x.uzs, 0);
-    const reach = (await q(`SELECT (SELECT count(*) FROM channels)::int AS channels, (SELECT count(*) FROM qb_groups)::int AS groups,
-        (SELECT count(*) FROM ny_letters)::int AS letters`)).rows[0];
+    for (const x of manualIn) { if (!['ads', 'telegram'].includes(x.group)) { groups.push({ key: x.group, label: x.label, uzs: x.uzs }); } }
+    const revenue = groups.reduce((s, g) => s + g.uzs, 0);
+    const since = Date.parse(m.adsSince + 'T00:00:00+05:00');
+    // the channels: each showcase entry is either a fixed growth or the biggest paid partner whose title matches
+    const byTitle = new Map();
+    for (const d of deals) { byTitle.set(d.title, (byTitle.get(d.title) || 0) + d.joined); }
+    const channels = (m.showcase || []).slice(0, 3).map((c) => {
+      if (c.from) { return { name: c.name, logo: c.logo || null, from: c.from, to: c.to, joined: null }; }
+      const re = new RegExp(c.match || '^$', 'i');
+      const best = [...byTitle].filter(([t]) => re.test(t)).sort((x, y) => y[1] - x[1])[0];
+      return { name: best ? best[0] : c.name, logo: c.logo || null, from: null, to: null, joined: (best ? best[1] : 0) + (Number(c.add) || 0) };
+    });
+    const ads = groups.find((g) => g.key === 'ads').uzs, pipeline = Math.round(Number(m.pipelineUsd || 0) * rate);
     return {
-      rate, income, costs, revenue, cost, profit: revenue - cost,
-      buyers: { orders: payTotals.orders, buyers: payTotals.buyers, tried: payTotals.tried, waitN: payTotals.wait_n, waitUzs: Number(payTotals.wait_uzs),
-        avg: payTotals.orders ? Math.round(Number(payTotals.uzs) / payTotals.orders) : 0, stars: stars.stars, starBuyers: stars.buyers },
-      byItem: pay.map((r) => ({ kind: ITEM[r.kind] || r.kind, orders: r.orders, uzs: Number(r.uzs) })),
-      payDays: payDays.map((r) => ({ day: r.day, orders: r.orders, uzs: Number(r.uzs) })),
-      deals: deals.map((d) => ({ title: d.title, deal: d.deal, joined: d.joined, limit: d.limit, price: d.price, uzs: Math.round(d.uzs), state: d.state })),
-      reach
+      rate, revenue, groups, pipeline, adsDeals: ads + pipeline,
+      adsDays: Number.isFinite(since) ? Math.max(1, Math.floor((now() - since) / 864e5)) : null,
+      prices: m.prices, channels,
+      team: (m.team || []).map((t) => ({ name: t.name, role: t.role || '', photo: t.photo || null, about: t.about || '', projects: (t.projects || []).slice(0, 4) }))
     };
   }
 
-  // ---- what was sent: broadcasts (reads broadcast_sends, so the side connection) and the group/channel posts
+  // ---- what the bot sent
   async function sent() {
-    const list = (await side(`SELECT b.id, b.audience, b.texts, b.status, b.total, b.created_at, b.finished_at,
-        (SELECT count(*) FROM broadcast_sends s WHERE s.broadcast_id=b.id AND s.ok)::int AS delivered,
-        (SELECT count(*) FROM broadcast_sends s WHERE s.broadcast_id=b.id AND NOT s.ok)::int AS failed
-      FROM broadcasts b WHERE b.total > 1 ORDER BY b.id DESC LIMIT 30`)).rows;
-    const posts = (await q(`SELECT run, count(*) FILTER (WHERE ok)::int AS delivered, count(*)::int AS tried, min(at) AS started, max(at) AS last
-      FROM gmsg_sends GROUP BY run ORDER BY run DESC LIMIT 10`)).rows;
-    const first = (t) => { const v = (t && (t.en || t.uz || t.ru)) || ''; const line = String(v).replace(/<[^>]+>/g, '').split('\n').find((x) => x.trim()) || ''; return line.trim().slice(0, 110); };
-    return {
-      broadcasts: list.map((b) => ({ id: b.id, audience: AUDIENCE[b.audience] || String(b.audience).replace(/_/g, ' '), text: first(b.texts), status: b.status,
-        total: b.total, delivered: b.delivered, failed: b.failed, at: b.created_at, done: b.finished_at })),
-      posts: posts.map((r) => ({ run: r.run, delivered: r.delivered, tried: r.tried, at: r.started, last: r.last }))
-    };
+    const list = (await side(`SELECT b.id, b.audience, b.status, b.created_at,
+        (SELECT count(*) FROM broadcast_sends s WHERE s.broadcast_id=b.id AND s.ok)::int AS delivered
+      FROM broadcasts b WHERE b.total > 1 ORDER BY b.id DESC LIMIT 6`)).rows;
+    return list.map((b) => ({ audience: AUDIENCE[b.audience] || String(b.audience).replace(/_/g, ' '), status: b.status, delivered: b.delivered, at: b.created_at }));
   }
 
-  // ---- players per day, counted from the players table itself (by the users_day index), so the days add up to the
-  // total. The day counters (stat_days) only started on 1 Dec, after launch night. Side connection, every 10 minutes.
-  async function joined() {
-    const rows = (await side(`SELECT to_char(d, 'YYYY-MM-DD') AS day, n FROM (SELECT ((created_at AT TIME ZONE 'Asia/Tashkent')::date) AS d, count(*)::int AS n
-      FROM users GROUP BY 1) x WHERE d >= $1::date ORDER BY 1`, ['2026-11-28'])).rows;
-    return rows.map((r) => ({ day: r.day, n: Number(r.n) }));
-  }
-
-  const cache = { live: { at: 0, v: null, p: null }, money: { at: 0, v: null, p: null }, sent: { at: 0, v: null, p: null }, joined: { at: 0, v: null, p: null } };
-  const TTL = { live: 60000, money: 300000, sent: 600000, joined: 600000 };
-  const FN = { live, money, sent, joined };
+  const cache = { live: { at: 0, v: null, p: null }, money: { at: 0, v: null, p: null }, sent: { at: 0, v: null, p: null } };
+  const TTL = { live: 60000, money: 300000, sent: 600000 };
+  const FN = { live, money, sent };
   function get(part) {
     const c = cache[part];
     if (c.v && now() - c.at < TTL[part]) { return Promise.resolve(c.v); }
@@ -202,24 +168,11 @@ function create(opts) {
     return c.v ? Promise.resolve(c.v) : c.p;
   }
   async function data() {
-    const [l, m, s, j] = await Promise.all([get('live'), get('money'), get('sent'), get('joined').catch(() => null)]);
-    return { asOf: now(), live: j && j.length ? withJoined(l, j) : l, money: m, sent: s };
+    const [l, m, s] = await Promise.all([get('live'), get('money'), get('sent')]);
+    return { asOf: now(), live: l, money: m, sent: s };
   }
 
-  return { check, loadKey, newKey, data, loadViewers, setViewer, isViewer, _cache: cache };
+  return { check, loadKey, newKey, loadViewers, setViewer, isViewer, data, _cache: cache };
 }
 
-// the day chart with real players per day: every day before today from the players table (launch night included, with
-// no other counters for it: null, shown as a dash), today from the live counter
-function withJoined(l, j) {
-  const by = new Map(l.series.map((r) => [r.day, r]));
-  const days = [...new Set(j.map((r) => r.day).concat(l.series.map((r) => r.day)))].sort();
-  const series = days.map((d) => {
-    const r = by.get(d) || Object.assign({ day: d }, ...SERIES.filter((t) => t !== 'new_user').map((t) => ({ [t]: null })));
-    const real = j.find((x) => x.day === d);
-    return Object.assign({}, r, { new_user: d < l.today.day && real ? real.n : Math.max(r.new_user || 0, real ? real.n : 0) });
-  }).filter((r) => r.new_user > 0 || r.day >= l.today.day);
-  return Object.assign({}, l, { series, seriesFrom: 'players' });
-}
-
-module.exports = { create, DEFAULT_MANUAL, withJoined };
+module.exports = { create, DEFAULT_MANUAL };
