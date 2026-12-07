@@ -36,7 +36,7 @@ const DEFAULT_MANUAL = {
     { name: 'IELTS', match: '\\bielts\\b', logo: '/investor/ielts.jpg', add: 10000 },
     { name: 'SAT', match: '\\bsat\\b', logo: '/investor/sat.jpg', add: 10000 }
   ],
-  team: [{ name: 'Gulasal Saidjonova', role: 'Co-founder', photo: '/investor/gulasal.jpg', about: '', projects: [] }],
+  team: [{ name: 'Gulasal Saidjonova', role: 'Founder', photo: '/investor/gulasal.jpg', about: '', projects: [] }],
   // the public prices (the @archa_ads post)
   prices: { joinPer1000: 300000, joinMin: 5000, msgSegment: 5000000, msgAll: 10000000 }
 };
