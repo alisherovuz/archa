@@ -224,8 +224,9 @@
     var webHome = !tg && me.user && (me.user.id <= 0 || me.user.anon);
     p.innerHTML = '<p class="sub">' + t('home.sub') + '</p>' +
       '<button class="btn" id="go">' + t('home.cta') + '</button>' +
-      (webHome ? '<div class="row2"><a class="btn tg half" id="hometg" href="/go" target="_blank" rel="noopener">✈️ Telegram</a><button class="btn ghost-card half" id="mkcard">🎁 ' + t('card.title') + '</button></div>' + qbButton()
-               : '<button class="btn ghost-card" id="mkcard">' + t('home.card') + '</button>' + qbButton()) +
+      // home keeps two buttons: the group game lives in groups, regions on the player's own tree and after playing
+      (webHome ? '<div class="row2"><a class="btn tg half" id="hometg" href="/go" target="_blank" rel="noopener">✈️ Telegram</a><button class="btn ghost-card half" id="mkcard">🎁 ' + t('card.title') + '</button></div>'
+               : '<button class="btn ghost-card" id="mkcard">' + t('home.card') + '</button>') +
       // a visitor who followed a Story link to archa.site itself (not a personal ?t=ny<id> box link) still has a
       // door into Letters here, so it can go viral the same way Trees does: see one on a friend's Story, land on
       // the bare homepage, write one in the browser, no Telegram, no app switch.
@@ -236,7 +237,6 @@
     $('#mkcard').onclick = function () { S.unlock(); S.tap(); haptic(); cardMaker(); };
     if ($('#letters')) { $('#letters').onclick = function () { S.tap(); haptic(); lettersGo(function () { Mo.letterBox(); }); }; }
     qbBind();
-    if (rgCanPick()) { var rgw = document.createElement('div'); rgw.innerHTML = rgCardHtml(); p.insertBefore(rgw.firstChild, p.querySelector('.small')); rgCardBind(home); }
     if (!tg && me.user && me.user.id <= 0 || !tg && me.user && me.user.anon) {
       // the website is also the landing page (people come from LinkedIn, Instagram, Telegram posts):
       // what it is, how many already played, play here or open the bot
@@ -245,7 +245,6 @@
       fetch('/api/public/stats').then(function (r) { return r.json(); }).then(function (s) {
         if (s && s.users > 1000) { cnt.innerHTML = '<i></i>' + t('home.count', { n: '<b>' + Number(s.users).toLocaleString('en-US') + '</b>' }); cnt.hidden = false; }
         // a first-time visitor has no account yet, so the same answer also says whether the group game is open to everyone
-        if (s && s.qb && current === home && !$('#qbplay') && p.querySelector('.row2')) { me.qb = true; p.querySelector('.row2').insertAdjacentHTML('afterend', qbButton()); qbBind(); }
       }).catch(function () {});
       if ($('#hometg')) { $('#hometg').onclick = function () { S.tap(); }; }
       var hl = document.createElement('button'); hl.className = 'link'; hl.textContent = t('tgl.have'); hl.onclick = function () { S.tap(); tgLogin(); };
@@ -473,7 +472,22 @@
     tree.decorateAll();
     tree.level(levelOf(d.board.length)); tree.skin(d.tree.skin || 0);
     zoomControls();
-    return tree.placeFriends(d.board, { onTap: function (pl) { showPlayer(pl, d); }, onGroup: function (list, n) { showGroup(list, n, d); }, skip: opts.skip });
+    var placed = tree.placeFriends(d.board, { onTap: function (pl) { showPlayer(pl, d); }, onGroup: function (list, n) { showGroup(list, n, d); }, skip: opts.skip });
+    allButton(d);
+    return placed;
+  }
+  /** Big trees show a few baubles a string; "👥 412" opens everyone, best first. */
+  function allButton(d) {
+    var st = $('#stage'); if (!st) { return; }
+    var old = $('.all-btn', st); if (old) { old.remove(); }
+    if (!tree.bigTree(d.board.length)) { return; }
+    var b = document.createElement('button'); b.className = 'all-btn'; b.textContent = '👥 ' + d.board.length;
+    b.onclick = function (e) {
+      e.stopPropagation(); S.tap();
+      var all = d.board.slice().sort(function (a, c) { return (a.rank || 9e9) - (c.rank || 9e9); });
+      showGroup(all, 'all', d);
+    };
+    st.appendChild(b);
   }
 
   /** ＋ / － / ⤢ over the tree, plus a one-time hint about pinching. */
@@ -509,7 +523,7 @@
   function showGroup(list, n, d) {
     S.pop(); haptic();
     var m = document.createElement('div'); m.className = 'modal';
-    m.innerHTML = '<div class="sheet"><h2>' + t(n >= 10 ? 'group.star' : 'group.title', { n: n, of: ofOf(d) }) + '</h2><div class="board" style="max-height:50vh;overflow:auto">' +
+    m.innerHTML = '<div class="sheet"><h2>' + (n === 'all' ? t('group.all', { k: list.length }) : t(n >= 10 ? 'group.star' : 'group.title', { n: n, of: ofOf(d) })) + '</h2><div class="board" style="max-height:50vh;overflow:auto">' +
       list.map(function (r) { return '<div class="prow' + (r.you ? ' you' : '') + '" data-id="' + r.id + '"><span class="rk">' + r.rank + '</span><span class="nm">' + esc(r.name) + '</span>' + (r.hasWish ? '<span class="wi">💌</span>' : '') + '<span class="sc">' + (r.re ? '<i class="re">🔁</i>' : '') + ptsOf(r) + '/' + ofOf(d) + '</span></div>'; }).join('') +
       '</div><div style="height:14px"></div><button class="btn green" id="ok">OK</button></div>';
     m.onclick = function (e) {

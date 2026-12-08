@@ -264,6 +264,7 @@
   }
 
   var R_MIN = 6; // smallest bauble; names on it are read by zooming in
+  var BIG_TREE = 40, PER_STRING = 6; // past 40 friends: at most 6 readable baubles a string (+N for the rest)
 
   /** The star club: right under the star, then fanning out down both sides, spaced by bauble size. */
   function starSpots(r) {
@@ -285,6 +286,8 @@
     var y0 = tierY(n) + r + 3, per = Math.max(1, Math.floor((2 * (w(y0) - 10)) / (2 * r + 4)));
     return per * rowsFor(r);
   }
+  /** How many baubles of radius r fit side by side on string n (one row, nothing hanging over the next string). */
+  function perRow(n, r) { var y0 = tierY(n) + r + 3; return Math.max(1, Math.floor((2 * (w(y0) - 10)) / (2 * r + 4))); }
   /** Small baubles stack in more rows within the gap to the next string. */
   function rowsFor(r) { return Math.max(2, Math.floor(34 / (r * 1.15))); }
 
@@ -604,17 +607,23 @@
       },
       decorateAll: function () { for (var i = 0; i < 10; i++) { api.decorate(i, false); } },
       /** Hangs every friend on the light string that matches their score; returns {where: {id: [x, y]}, r: {id: radius}}. */
+      bigTree: function (n) { return n > BIG_TREE; },
       placeFriends: function (players, opts2) {
         opts2 = opts2 || {};
         ballLayer.textContent = '';
         ballLayer.style.opacity = opts2.dim ? '.45' : '';
         var crowd = players.length, R = opts2.R || (crowd <= 6 ? 23 : crowd <= 14 ? 19 : crowd <= 30 ? 16 : 15);
+        // a tree shared in a big channel gets hundreds of friends: instead of shrinking everyone to unreadable dots,
+        // each string keeps a few normal-size baubles and a gold "+N" holds the rest (the full list opens from it)
+        var big = crowd > BIG_TREE;
+        if (big && !opts2.R) { R = 15; }
         decoLayer.classList.toggle('quiet', crowd > 0);
         var where = {}, radius = {}, byTier = {}, groups = [];
         players.forEach(function (p) { var n = Math.max(0, Math.min(10, p.score)); (byTier[n] = byTier[n] || []).push(p); });
         Object.keys(byTier).forEach(function (n) {
           n = Number(n); if (!n) { return; }
-          var list = byTier[n], r = fitRadius(n, list.length, n >= 10 ? R + 2 : R), cap = tierCap(n, r);
+          var list = byTier[n], r = big ? (n >= 10 ? R + 2 : R) : fitRadius(n, list.length, n >= 10 ? R + 2 : R);
+          var cap = big ? (n >= 10 ? Math.min(tierCap(n, r), 4) : Math.max(2, Math.min(perRow(n, r), PER_STRING))) : tierCap(n, r);
           var shown = list.length > cap ? list.slice(0, cap - 1) : list;
           var s = opts2.spread && n < 10 && list.length <= 2 ? spreadSpots(n, list.length, r) : tierSpots(n, Math.min(list.length, cap), r);
           shown.forEach(function (p, i) { where[p.id] = s[i]; radius[p.id] = r; });
