@@ -1422,6 +1422,8 @@ route('POST', '/api/event', async (req) => {
 for (const v of VITALS) { CLIENT_EVENTS.add(v); }
 // reward ads (public/pay.js showAd): the button was on screen, tapped, or the ad ended without a reward
 for (const v of ['ad_show', 'ad_open', 'ad_skip']) { CLIENT_EVENTS.add(v); }
+// the 📣 ads-and-partnerships line at the bottom of the home screen (public/app.js home)
+CLIENT_EVENTS.add('ads_foot');
 CLIENT_EVENTS.add('rg_ask');
 
 // Share cards live in memory for 30 minutes: they're only needed while being shared, and writing
