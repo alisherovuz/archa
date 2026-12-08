@@ -313,9 +313,11 @@ const Shop = require('../public/catalog.js');
 const Top = require('./top').create({ q });
 // 💵 Monetag on the website (src/webads.js, /webads in the bot); its counters are counted, not logged
 const WebAds = require('./webads').create({ q, onMeta: () => { try { buildLanding(pubStats || {}); } catch (e) { /* the next count rebuilds it */ } } });
-const Pay = require('./pay').create({ q, tg, adminIds: ADMIN_IDS, appUrl: APP_URL, inviteLink: (id) => inviteLink(id), friends: (id) => cardFriends(id), log: (u, type, tree, data) => log(u, type, tree, data), clickOn: () => Click.on() });
+const Pay = require('./pay').create({ q, tg, adminIds: ADMIN_IDS, appUrl: APP_URL, inviteLink: (id) => inviteLink(id), friends: (id) => cardFriends(id), log: (u, type, tree, data) => log(u, type, tree, data), clickOn: () => Click.on(), paymeOn: () => Payme.on() });
 // Click SHOP-API (src/click.js): pay on Click's page, the item opens by itself (no receipt, no code)
 const Click = require('./click').create({ q, pay: Pay, tg, appUrl: APP_URL, log: (u, type, tree, data) => log(u, type, tree, data) });
+// Payme Merchant API (src/payme.js): the same, through checkout.paycom.uz
+const Payme = require('./payme').create({ q, pay: Pay, appUrl: APP_URL, log: (u, type, tree, data) => log(u, type, tree, data) });
 // one message to every group and channel the bot is in (src/groupmsg.js), sent by an admin with /groupmsg
 const GroupMsg = require('./groupmsg').create({ q, tg, stat: (type, n) => bump(type, n), deepLink: (p) => deepLink(p),
   reached: () => !!M2._state.at, busy: () => QB.liveCount() > 90,
@@ -738,6 +740,11 @@ route('POST', '/api/pay/stars', async (req) => {
   const me = await auth(req);
   const b = await readBody(req);
   try { return await Pay.starsLink(me.id, String(b.item || '')); } catch (e) { throw new HttpError(e.status || 500, e.message); }
+});
+route('POST', '/api/pay/payme', async (req) => {
+  const me = await auth(req);
+  const b = await readBody(req);
+  try { return await Payme.link(me.id, String(b.item || ''), me.id > 0 ? 'https://t.me/' + BOT_USERNAME + '?start=paid' : APP_URL + '/?paid=1'); } catch (e) { throw new HttpError(e.status || 500, e.message); }
 });
 route('POST', '/api/pay/click', async (req) => {
   const me = await auth(req);
@@ -1429,6 +1436,8 @@ route('POST', '/api/event', async (req) => {
 for (const v of VITALS) { CLIENT_EVENTS.add(v); }
 // reward ads (public/pay.js showAd): the button was on screen, tapped, or the ad ended without a reward
 for (const v of ['ad_show', 'ad_open', 'ad_skip']) { CLIENT_EVENTS.add(v); }
+// paying with Click or Payme from the checkout (public/pay.js clickPay)
+for (const v of ['pay_click', 'pay_click_done', 'pay_payme', 'pay_payme_done']) { CLIENT_EVENTS.add(v); }
 CLIENT_EVENTS.add('rg_ask');
 
 // Share cards live in memory for 30 minutes: they're only needed while being shared, and writing
@@ -2617,6 +2626,15 @@ const server = http.createServer(async (req, res) => {
     // archa.site/ (not the Telegram mini app's address) is the landing page; links that carry a tree
     // or other game parameters (?t=, ?make=, ?dev=) still open the game directly
     // (the mini app opens archa.site/ too: the landing page sends it on to /?tg=1 with Telegram's data, which is the game)
+    // Payme's JSON-RPC (src/payme.js): Basic auth, always HTTP 200 with Payme's own error codes
+    if (req.method === 'POST' && url.pathname === '/payme') {
+      const chunks = []; let size = 0;
+      for await (const ch of req) { size += ch.length; if (size > 50000) { break; } chunks.push(ch); }
+      let b = null; try { b = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch (e) { b = null; }
+      const out = await Payme.rpc(b, req.headers.authorization).catch((e) => { console.warn('[payme]', e.message); return { jsonrpc: '2.0', id: b && b.id, error: { code: -31008, message: 'Error' } }; });
+      if (out.error && out.error.code !== -32504) { console.warn('[payme] answer', b && b.method, out.error.code); }
+      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' }); return res.end(JSON.stringify(out));
+    }
     // Click's Prepare and Complete (src/click.js): form-encoded, answered with Click's own error codes
     if (req.method === 'POST' && (url.pathname === '/click/prepare' || url.pathname === '/click/complete')) {
       const chunks = []; let size = 0;

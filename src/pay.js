@@ -58,7 +58,7 @@ function bankOf(num) {
   return '';
 }
 
-function create({ q, tg, adminIds = new Set(), appUrl = '', inviteLink = () => '', friends = async () => 0, log = () => {}, clickOn = null }) {
+function create({ q, tg, adminIds = new Set(), appUrl = '', inviteLink = () => '', friends = async () => 0, log = () => {}, clickOn = null, paymeOn = null }) {
   let cfg = { card: '', name: '', bank: '', prices: Object.assign({}, DEFAULT_PRICES), stars: Object.assign({}, DEFAULT_STARS), admin: null, ads: { reward: '', share: 10 } };
   const skins = new Map();   // owner id → style (only owners who picked one; read on every tree view)
   let skinsAt = null;        // the newest change already read
@@ -172,7 +172,8 @@ function create({ q, tg, adminIds = new Set(), appUrl = '', inviteLink = () => '
       skin: skinOf(userId), link: inviteLink(userId),
       ads: adsFor(userId),
       click: !!(clickOn && clickOn()),
-      stars: Number(userId) > 0 && cfg.starsOn !== false ? Object.assign({}, cfg.stars) : null
+      stars: Number(userId) > 0 && cfg.starsOn !== false ? Object.assign({}, cfg.stars) : null,
+      payme: !!(paymeOn && paymeOn())
     };
   }
 
