@@ -5,7 +5,8 @@
   root.ArchaPay = function (x) {
     // x: { http, t, esc, haptic, toast, tg, S, me(), tree() }
     var t = x.t, esc = x.esc, state = null, Shop = root.ArchaShop;
-    var ICON = { card: '🎁', tree: '🎄', pro: '⭐' };
+    var ICON = { card: '🎁', tree: '🎄', pro: '⭐', retry: '🔁' };
+    var retryBase = 0; // one-more-try purchases left when the checkout opened: one more means it was bought
     var SKIN_N = root.ArchaTree.SKINS.length;
     function lang() { return root.I18N && I18N.get ? I18N.get() : 'uz'; }
     function skinName(i) { return (Shop.NAMES[lang()] || Shop.NAMES.uz).tree[i]; }
@@ -15,6 +16,8 @@
     /** Open for this person: the classic always, otherwise as the server says (bought, a bundle, or tier 1 with friends). */
     function treeOpen(i) { return i === 0 || !!(state && state.owned && state.owned.trees && state.owned.trees.indexOf(Shop.TREES[i].id) >= 0); }
     function owns(item) {
+      // a retake is bought again each time: "owned" here means one more arrived since the checkout opened
+      if (item === 'retry') { return !!(state && (state.owned && state.owned.pro || Number(state.retries || 0) > retryBase)); }
       var p = Shop.parse(item), o = state && state.owned; if (!p || !o) { return false; }
       if (p.kind === 'bundle') { return item === 'pro' ? !!o.pro : !!o[item]; }
       return (p.kind === 'tree' ? o.trees : o.cards).indexOf(p.id) >= 0;
@@ -112,7 +115,7 @@
       function close() { if (closed) { return; } closed = true; m.classList.add('gone'); setTimeout(function () { m.remove(); }, 220); if (opts.onClose) { opts.onClose(); } }
       m.addEventListener('click', function (e) { if (e.target === m || (e.target.closest && e.target.closest('[data-x]'))) { x.S.tap(); close(); } });
       x.http('GET', '/api/pay').then(function (s) {
-        state = s;
+        state = s; retryBase = Number(s.retries || 0);
         x.http('POST', '/api/event', { type: 'pay_open', data: { item: item, from: opts.retry ? 'retry' : undefined } }).catch(function () {});
         if (s.wait) { return waiting(); }
         offer();
@@ -131,6 +134,8 @@
         var choices = (item === 'pro' ? ['pro'] : [item, 'pro']).filter(function (it) { return !owns(it); });
         if (!choices.length) { x.toast(t('pay.open')); return close(); }
         if (choices.indexOf(pick) < 0) { pick = choices[0]; }
+        // from the retake lock: Pro is chosen at first (the better deal), one try is a tap away
+        if (item === 'retry' && !offer.seen && choices.indexOf('pro') >= 0) { pick = 'pro'; } offer.seen = true;
         // opened from the retake lock: the window talks about the retake (it used to sell styles and cards only,
         // and asked for 5 friends where the lock had said 3)
         var rt = opts.retry || null;

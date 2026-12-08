@@ -62,6 +62,8 @@ CREATE INDEX IF NOT EXISTS tree_friends_n ON tree_friends (n DESC, tree_id);
 ALTER TABLE trees ADD COLUMN IF NOT EXISTS short_code INT;
 -- a shop order paid in Telegram Stars: how many Stars (amount then stays 0 so'm, so so'm income isn't inflated)
 ALTER TABLE pay_orders ADD COLUMN IF NOT EXISTS stars INT;
+-- one-more-go purchases (src/pay.js 'retry'): bought and used, one row a person
+CREATE TABLE IF NOT EXISTS retry_credits (user_id BIGINT PRIMARY KEY, bought INT NOT NULL DEFAULT 0, used INT NOT NULL DEFAULT 0);
 CREATE UNIQUE INDEX IF NOT EXISTS trees_short ON trees(short_code) WHERE short_code IS NOT NULL;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS last_seen TIMESTAMPTZ;
 ALTER TABLE plays ADD COLUMN IF NOT EXISTS reply TEXT;

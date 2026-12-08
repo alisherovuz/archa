@@ -1872,7 +1872,7 @@
         try { tg.openTelegramLink(url); } catch (e) { window.open(url, '_blank'); }
       };
     }
-    if ($('#rpro', m)) { $('#rpro', m).onclick = function () { S.tap(); close(); Pay.open('pro', { retry: { need: s.need, have: s.have, link: s.link } }); }; }
+    if ($('#rpro', m)) { $('#rpro', m).onclick = function () { S.tap(); close(); Pay.open('retry', { retry: { need: s.need, have: s.have, link: s.link } }); }; }
     api.event('retry_lock');
   }
 

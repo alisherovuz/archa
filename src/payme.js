@@ -38,7 +38,7 @@ function create({ q, pay, log = () => {}, appUrl = '', env = process.env, now = 
   /** A new order and the Payme page that pays it. */
   async function link(userId, item, returnUrl) {
     if (!on()) { const e = new Error('payme is off'); e.status = 503; throw e; }
-    const amount = Shop.parse(String(item || '')) ? pay.priceOf(item) : 0;
+    const amount = Shop.parse(String(item || '')) ? pay.priceFor(userId, item) : 0;
     if (!amount) { const e = new Error('bad item'); e.status = 400; throw e; }
     if (await pay.has(userId, item)) { const e = new Error('already yours'); e.status = 409; throw e; }
     let o = (await q("SELECT id FROM pay_orders WHERE user_id=$1 AND item=$2 AND status='payme' AND amount=$3 AND created_at > now() - interval '1 day' ORDER BY id DESC LIMIT 1",
