@@ -254,6 +254,14 @@
       by.innerHTML = '@archa_ai · <a href="https://alisherov.com" target="_blank" rel="noopener">' + t('home.by') + '</a>';
       p.appendChild(by);
     }
+    // for brands, not players: a quiet line at the very bottom that leads to the ads channel
+    var ads = document.createElement('p'); ads.className = 'made-by ads-foot';
+    ads.innerHTML = '<a href="https://t.me/archa_ads" target="_blank" rel="noopener">📣 ' + t('home.ads') + ' · @archa_ads</a>';
+    ads.firstChild.onclick = function (e) {
+      api.event('ads_foot');
+      if (tg && tg.openTelegramLink) { e.preventDefault(); tg.openTelegramLink('https://t.me/archa_ads'); }
+    };
+    p.appendChild(ads);
     if ($('#demoFriend')) { $('#demoFriend').onclick = function () { S.unlock(); openTree(window.ArchaMock.friendCode); }; }
   }
 

@@ -67,6 +67,7 @@ a.btn { text-align: center; text-decoration: none; box-sizing: border-box; }
 @keyframes livepulse { 70% { box-shadow: 0 0 0 8px rgba(47,191,134,0); } 100% { box-shadow: 0 0 0 0 rgba(47,191,134,0); } }
 .made-by { text-align: center; color: var(--muted); font-size: 12px; font-weight: 700; margin: 18px 0 0; opacity: .8; }
 .made-by a { color: inherit; }
+.ads-foot { margin-top: 26px; opacity: .55; font-weight: 600; }
 .row { display: flex; gap: 10px; margin-top: 12px; }
 .row .btn { font-size: 15px; padding: 13px 10px; }
 .link { display: block; margin: 16px auto 0; background: none; color: var(--muted); font-weight: 800; font-size: 14px; text-decoration: underline; text-underline-offset: 3px; }
