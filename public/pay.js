@@ -375,6 +375,7 @@
             if (bb) { bb.onclick = function () { x.S.tap(); x.haptic(); open(item, { preview: true, onClose: function () { markOpen(m); if (treeOpen(pick)) { apply(pick).catch(function () {}); } } }); }; }
             if (!s.on) { cta.onclick = function () { open(item); }; }
             var ab = cta.querySelector('#stad');
+            if (ab && !m.adShown) { m.adShown = true; x.http('POST', '/api/event', { type: 'ad_show' }).catch(function () {}); }
             if (ab) {
               ab.onclick = function (e) {
                 e.stopPropagation(); x.S.tap(); x.haptic();
@@ -387,7 +388,12 @@
                     markOpen(m); x.toast(t('skin.adDone', { n: skinName(want) }));
                     if (pick === want) { return apply(want); }
                   }, function (er) { x.toast(t(er && er.status === 429 ? 'skin.adMax' : 'error')); });
-                }, function () { x.toast(t('skin.adNo')); }).then(function () { ab.disabled = false; }, function () { ab.disabled = false; });
+                }, function (r) {
+                  // AdsGram: closed before the end, or nothing to show right now (description says which)
+                  var why = String((r && (r.description || r.state || r.message)) || 'unknown').slice(0, 60);
+                  x.http('POST', '/api/event', { type: 'ad_skip', data: { why: why } }).catch(function () {});
+                  x.toast(t('skin.adNo'));
+                }).then(function () { ab.disabled = false; }, function () { ab.disabled = false; });
               };
             }
           }).catch(function () { x.toast(t('error')); });

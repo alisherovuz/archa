@@ -328,11 +328,42 @@ function create({ q, tg, adminIds = new Set(), appUrl = '', inviteLink = () => '
     const it = Shop.parse(String(item || ''));
     if (!it || it.kind !== 'tree' || !it.tier) { const e = new Error('bad item'); e.status = 400; throw e; }
     const n = (await q("SELECT count(*)::int AS n FROM ad_unlocks WHERE user_id=$1 AND at > now() - interval '1 day'", [userId])).rows[0].n;
-    if (n >= AD_PER_DAY) { const e = new Error('too many'); e.status = 429; throw e; }
+    if (n >= AD_PER_DAY) { log({ id: userId }, 'ad_limit', null, { item: String(item) }); const e = new Error('too many'); e.status = 429; throw e; }
     const r = (await q(`INSERT INTO ad_unlocks (user_id, item, until) VALUES ($1, $2, now() + interval '24 hours')
                         ON CONFLICT (user_id, item) DO UPDATE SET until = now() + interval '24 hours', at = now() RETURNING until`, [userId, String(item)])).rows[0];
     log({ id: userId }, 'ad_reward', null, { item: String(item) });
     return { ok: true, item: String(item), until: r.until };
+  }
+
+  /** How reward ads are doing: the steps from the button to the style, the last 24 hours and today (Tashkent). */
+  async function adReport() {
+    const r = (await q(`SELECT type, count(*)::int AS n, count(DISTINCT user_id)::int AS u,
+                               count(*) FILTER (WHERE at >= date_trunc('day', now() AT TIME ZONE 'Asia/Tashkent') AT TIME ZONE 'Asia/Tashkent')::int AS today
+                        FROM events WHERE type IN ('ad_show','ad_open','ad_reward','ad_skip','ad_limit','ad_verified') AND at > now() - interval '1 day'
+                        GROUP BY type`)).rows;
+    const g = (t) => r.find((x) => x.type === t) || { n: 0, u: 0, today: 0 };
+    const pct = (a, b) => (b ? Math.round(a * 100 / b) + '%' : '–');
+    const show = g('ad_show'), open = g('ad_open'), done = g('ad_reward'), skip = g('ad_skip'), lim = g('ad_limit'), ver = g('ad_verified');
+    const why = (await q(`SELECT coalesce(data->>'why', '?') AS why, count(*)::int AS n FROM events
+                          WHERE type='ad_skip' AND at > now() - interval '1 day' GROUP BY 1 ORDER BY 2 DESC LIMIT 4`)).rows;
+    const styles = (await q(`SELECT item, count(*)::int AS n FROM ad_unlocks WHERE at > now() - interval '1 day' GROUP BY 1 ORDER BY 2 DESC LIMIT 5`)).rows;
+    const live = (await q('SELECT count(DISTINCT user_id)::int AS n FROM ad_unlocks WHERE until > now()')).rows[0].n;
+    const bought = (await q(`SELECT count(DISTINCT o.user_id)::int AS n FROM pay_owned o JOIN ad_unlocks a ON a.user_id = o.user_id
+                             WHERE o.at > a.at AND a.at > now() - interval '7 days'`).catch(() => ({ rows: [{ n: '?' }] }))).rows[0].n;
+    return [
+      '<b>Last 24 h</b> (today since 00:00 in brackets)',
+      `👀 Saw the button: ${show.n} (${show.today}) · ${show.u} people`,
+      `👆 Tapped it: ${open.n} (${open.today}) · ${pct(open.n, show.n)} of views`,
+      `✅ Watched to the end, style opened: ${done.n} (${done.today}) · ${done.u} people · ${pct(done.n, open.n)} of taps`,
+      `↩️ Closed early or no ad to show: ${skip.n}` + (why.length ? ' · ' + why.map((w) => `${escH(w.why)} ${w.n}`).join(', ') : ''),
+      `⛔ Hit the 3-a-day limit: ${lim.n}`,
+      `📡 AdsGram's own count of finished ads: ${ver.n}`,
+      '',
+      `🎄 Styles opened: ${styles.length ? styles.map((x) => `${escH(Shop.name ? Shop.name(x.item, 'uz') : x.item)} ${x.n}`).join(', ') : 'none yet'}`,
+      `Using an ad style right now: ${live} people · bought something after watching an ad (7 days): ${bought}`,
+      '',
+      'Money per view is in the AdsGram dashboard (partner.adsgram.ai), with a day\'s delay.'
+    ].join('\n');
   }
 
   /** Someone paid with Click's "send to a phone number": that transfer only reaches the admin with the 3-digit code
@@ -408,11 +439,12 @@ function create({ q, tg, adminIds = new Set(), appUrl = '', inviteLink = () => '
       if (k === 'reward') { if (!/^\d{1,12}$/.test(v)) { return say('The reward block ID is a number, e.g. /pay ads reward 12345'); } a.reward = v; await save(); }
       else if (k === 'share') { const p = Number(v); if (!(p >= 0 && p <= 100)) { return say('A share from 0 to 100, e.g. /pay ads share 10'); } a.share = p; await save(); }
       else if (k === 'off') { a.reward = ''; await save(); }
-      const st = (await q("SELECT count(*)::int AS n, count(DISTINCT user_id)::int AS u FROM ad_unlocks WHERE at > now() - interval '1 day'")).rows[0];
       return say([
         '🎬 <b>Reward ads (AdsGram)</b>',
         a.reward ? `On · block <code>${escH(a.reward)}</code> · shown to ${a.share}% of Telegram players` : 'Off',
-        `Last 24 h: ${st.n} ads watched to the end by ${st.u} people`,
+        'The reward: the locked tree style they tapped, on their tree for 24 hours (3 a day at most).',
+        '',
+        await adReport(),
         '',
         '/pay ads reward 12345 · the Reward block ID from AdsGram (turns it on)',
         '/pay ads share 10 · the % of players who see it (0–100)',

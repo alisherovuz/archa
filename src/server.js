@@ -1413,6 +1413,8 @@ route('POST', '/api/event', async (req) => {
   return { ok: true };
 });
 for (const v of VITALS) { CLIENT_EVENTS.add(v); }
+// reward ads (public/pay.js showAd): the button was on screen, tapped, or the ad ended without a reward
+for (const v of ['ad_show', 'ad_open', 'ad_skip']) { CLIENT_EVENTS.add(v); }
 CLIENT_EVENTS.add('rg_ask');
 
 // Share cards live in memory for 30 minutes: they're only needed while being shared, and writing
@@ -2597,6 +2599,13 @@ const server = http.createServer(async (req, res) => {
     // archa.site/ (not the Telegram mini app's address) is the landing page; links that carry a tree
     // or other game parameters (?t=, ?make=, ?dev=) still open the game directly
     // (the mini app opens archa.site/ too: the landing page sends it on to /?tg=1 with Telegram's data, which is the game)
+    // AdsGram calls this (the Reward block's "reward URL", archa.site/?ag=[userId]) when someone watched a reward ad to
+    // the end: their own count, next to what the app reports (src/pay.js adReport)
+    if (req.method === 'GET' && url.pathname === '/' && url.searchParams.has('ag')) {
+      const uid = Number(url.searchParams.get('ag'));
+      if (uid > 0 && uid < 1e13) { log({ id: uid }, 'ad_verified', null, null); }
+      res.writeHead(200, { 'content-type': 'text/plain' }); return res.end('ok');
+    }
     if (req.method === 'GET' && url.pathname === '/' && /(^|\.)archa\.site$/i.test(String(req.headers.host || '').split(':')[0])
         && [...url.searchParams.keys()].every((k) => k === 'lang' || k === 'million' || /^(utm_|fbclid|gclid|igsh|li_)/.test(k))) {
       return assets.serve(req, res, landingLive || ASSETS.landing);

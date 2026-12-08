@@ -13,11 +13,13 @@ const ADMIN = 1, IN = 7005, OUT = 7055, WEB = -5; // 7005 % 100 = 5 (inside a 10
 (async () => {
   await db.migrate();
   await db.q('TRUNCATE pay_orders, pay_owned, tree_skins, ad_unlocks, users RESTART IDENTITY CASCADE');
+  await db.q("DELETE FROM events WHERE type LIKE 'ad_%'");
   await db.q("DELETE FROM settings WHERE key='pay'");
   for (const id of [IN, OUT, WEB]) { await db.q('INSERT INTO users (id, first_name, lang) VALUES ($1,$2,$3)', [id, 'U', 'uz']); }
   const out = [];
   const tg = { call: async (m, b) => { out.push(b); return { ok: true, result: { message_id: 1 } }; }, sendPhotoTo: async () => ({ ok: true, result: { message_id: 1 } }) };
-  const pay = create({ q: db.q, tg, adminIds: new Set([String(ADMIN)]) });
+  const log = (u, type, tree, data) => db.q('INSERT INTO events (user_id, type, data) VALUES ($1,$2,$3)', [u && u.id, type, data || null]);
+  const pay = create({ q: db.q, tg, adminIds: new Set([String(ADMIN)]), log });
   await pay.start();
   const cmd = async (text) => { await pay.command({ text, chat: { id: ADMIN }, from: { id: ADMIN } }); return out.pop().text; };
   const style = Shop.TREES.findIndex((x, i) => i > 0 && x.tier >= 1), item = 'tree:' + Shop.TREES[style].id;
@@ -58,7 +60,18 @@ const ADMIN = 1, IN = 7005, OUT = 7055, WEB = -5; // 7005 % 100 = 5 (inside a 10
   const others = Shop.TREES.map((x, i) => i).filter((i) => i > 0 && Shop.TREES[i].tier);
   for (let k = 0; k < 3; k++) { await pay.adReward(IN, 'tree:' + Shop.TREES[others[k]].id); }
   await assert.rejects(pay.adReward(IN, 'tree:' + Shop.TREES[others[3]].id), /too many/);
-  assert(/3 ads watched to the end by 1 people/.test(await cmd('/pay ads')));
+  for (const [type, data] of [['ad_show'], ['ad_show'], ['ad_open'], ['ad_skip', { why: 'no ads' }], ['ad_verified']]) { await log({ id: IN }, type, null, data); }
+  await new Promise((r) => setTimeout(r, 50));
+  const rep = await cmd('/pay ads');
+  assert(/The reward: the locked tree style they tapped, on their tree for 24 hours/.test(rep), rep);
+  assert(/Saw the button: 2 \(2\) · 1 people/.test(rep), rep);
+  assert(/Tapped it: 1 \(1\) · 50% of views/.test(rep), rep);
+  assert(/Watched to the end, style opened: \d+ \(\d+\) · 1 people/.test(rep), rep);
+  assert(/Closed early or no ad to show: 1 · no ads 1/.test(rep), rep);
+  assert(/Hit the 3-a-day limit: 1/.test(rep), rep);
+  assert(/AdsGram's own count of finished ads: 1/.test(rep), rep);
+  assert(/Styles opened: .+ 1/.test(rep), rep);
+  console.log(rep.replace(/<[^>]+>/g, ''));
   assert(/Off/.test(await cmd('/pay ads off')));
   console.log('✓ reward ads: off by default, 10% of Telegram players, a style for 24 h, 3 a day, bought styles untouched');
   await db.pool.end();
