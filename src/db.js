@@ -186,6 +186,10 @@ ALTER TABLE trees ADD COLUMN IF NOT EXISTS next_code TEXT;
 CREATE TABLE IF NOT EXISTS pay_owned (user_id BIGINT NOT NULL, item TEXT NOT NULL, via TEXT NOT NULL, at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (user_id, item));
 CREATE TABLE IF NOT EXISTS tree_skins (user_id BIGINT PRIMARY KEY, skin SMALLINT NOT NULL, at TIMESTAMPTZ NOT NULL DEFAULT now());
 -- a tree style opened for 24 hours by watching one AdsGram reward ad (src/pay.js adReward)
+-- Payme Merchant API transactions (src/payme.js): Payme's id, our order, state 1 created / 2 paid / -1 / -2 cancelled
+CREATE TABLE IF NOT EXISTS payme_tx (id TEXT PRIMARY KEY, order_id INT NOT NULL, amount BIGINT NOT NULL, state SMALLINT NOT NULL, create_time BIGINT NOT NULL, perform_time BIGINT, cancel_time BIGINT, reason SMALLINT, payme_time BIGINT);
+CREATE INDEX IF NOT EXISTS payme_tx_order ON payme_tx (order_id);
+CREATE INDEX IF NOT EXISTS payme_tx_time ON payme_tx (payme_time);
 CREATE TABLE IF NOT EXISTS ad_unlocks (user_id BIGINT NOT NULL, item TEXT NOT NULL, until TIMESTAMPTZ NOT NULL, at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (user_id, item));
 -- Yangi yil maktublari (src/letters.js): letters sealed until New Year, and who is writing one right now
 CREATE TABLE IF NOT EXISTS ny_letters (id SERIAL PRIMARY KEY, to_id BIGINT NOT NULL, from_id BIGINT NOT NULL, from_name TEXT NOT NULL, text TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), opened_at TIMESTAMPTZ);

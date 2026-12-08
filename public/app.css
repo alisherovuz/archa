@@ -839,3 +839,4 @@ a.btn { text-decoration: none; text-align: center; box-sizing: border-box; }
 .pay-spin { font-size: 44px; margin: 6px 0 4px; animation: payPulse 1.4s ease-in-out infinite; }
 @keyframes payPulse { 50% { transform: scale(1.12); } }
 .pay-alt { display: block; margin: 12px auto 0; background: none; border: 0; color: inherit; opacity: .7; text-decoration: underline; font: inherit; font-size: 14px; }
+.pay-payme { margin-top: 10px; background: #33cccc; }
