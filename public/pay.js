@@ -151,6 +151,8 @@
           (state.on ? '<button class="btn paygo" id="pgo"><span class="pay-cardico"></span>' + t(x.tg ? 'pay.go' : 'pay.goTg', { n: som(priceOf(pick)) }) + '</button>' +
             (x.tg ? '' : '<p class="pay-note">' + t('pay.goTgSub') + '</p>')
             : '<p class="pay-note">' + t('pay.off') + '</p>') +
+          // ⭐ Telegram Stars as the second way: any country, no card (src/pay.js starsLink sets the price)
+          (x.tg && x.tg.openInvoice && state.stars && starsFor(pick) ? '<button class="btn ghost-card pay-stars" id="pstars">' + t('pay.stars', { n: starsFor(pick) }) + '</button>' : '') +
           // the free way (friends through your invite link) is offered in Telegram only; the website just sells
           (x.tg ? '<div class="pay-or"><span>' + t('pay.or') + '</span></div>' + '<div class="pay-fr"><div class="pay-frt">👥 ' + t(rt ? 'pay.retryFriends' : 'pay.friends', { k: k }) + '</div>' +
             '<div class="pay-dots">' + Array.apply(null, Array(k)).map(function (_, i) { return '<i class="' + (i < have ? 'on' : '') + '">' + (i < have ? '✓' : i + 1) + '</i>'; }).join('') + '</div>' +
@@ -171,6 +173,39 @@
           };
         }
         if (sheet.querySelector('#pinv')) { sheet.querySelector('#pinv').onclick = function () { x.S.tap(); x.haptic(); invite(rt && rt.link); }; }
+        if (sheet.querySelector('#pstars')) { sheet.querySelector('#pstars').onclick = function () { x.S.tap(); x.haptic(); starsPay(this); }; }
+      }
+
+      // ── ⭐ Telegram Stars: Telegram's own payment sheet; the item opens when the bot hears the payment ──
+      function starsFor(it) { var b = Shop.sellAs(it); return state.stars && Number(state.stars[b]) > 0 ? Number(state.stars[b]) : 0; }
+      function starsPay(btn) {
+        if (btn) { btn.disabled = true; }
+        x.http('POST', '/api/pay/stars', { item: pick }).then(function (r) {
+          x.http('POST', '/api/event', { type: 'pay_stars', data: { item: pick, stars: r.stars } }).catch(function () {});
+          x.tg.openInvoice(r.url, function (status) {
+            if (btn) { btn.disabled = false; }
+            if (status !== 'paid') { x.http('POST', '/api/event', { type: 'pay_stars_cancel', data: { item: pick, status: status } }).catch(function () {}); return; }
+            // Telegram says paid; the grant lands a moment later through the bot, so this watches for it
+            sheet.innerHTML = head(false) + '<div class="pay-wait"><div class="pay-spin">⭐</div><h2 class="pay-h">' + t('pay.clickDone') + '</h2><p class="sub pay-sub">' + esc(label(pick)) + '</p></div>';
+            var tries = 0;
+            (function poll() {
+              if (closed || ++tries > 40) { return; }
+              setTimeout(function () {
+                x.http('GET', '/api/pay').then(function (s) {
+                  state = s;
+                  if (owns(pick)) {
+                    x.haptic();
+                    x.http('POST', '/api/event', { type: 'pay_stars_done', data: { item: pick } }).catch(function () {});
+                    sheet.innerHTML = head(false) + '<div class="pay-wait"><div class="pay-spin">🎉</div><h2 class="pay-h">' + t('pay.clickDone') + '</h2>' +
+                      '<p class="sub pay-sub">' + esc(label(pick)) + '</p><button class="btn paygo" data-x>' + t('pay.clickOk') + '</button></div>';
+                    return;
+                  }
+                  poll();
+                }, poll);
+              }, 1500);
+            })();
+          });
+        }).catch(function () { if (btn) { btn.disabled = false; } x.toast(t('error')); });
       }
 
       // ── 2a · Click: pay on Click's page, the item opens here by itself (src/click.js) ──

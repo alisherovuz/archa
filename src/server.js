@@ -734,6 +734,11 @@ route('GET', '/api/pay', async (req) => {
   const me = await auth(req);
   return Pay.state(me.id);
 });
+route('POST', '/api/pay/stars', async (req) => {
+  const me = await auth(req);
+  const b = await readBody(req);
+  try { return await Pay.starsLink(me.id, String(b.item || '')); } catch (e) { throw new HttpError(e.status || 500, e.message); }
+});
 route('POST', '/api/pay/click', async (req) => {
   const me = await auth(req);
   const b = await readBody(req);
@@ -1411,7 +1416,8 @@ route('GET', '/api/admin/tree/:code', async (req, m) => {
 const CLIENT_EVENTS = new Set(['retry_lock', 'pay_open', 'pay_card', 'nl_open_box', 'wrap_open', 'style_open', 'card_open_bot', 'card_make', 'card_share', 'card_lock_tg', 'tgp_show', 'tgc_tap_sheet', 'insta_friend', 'igf_show', 'igf_tap', 'igf_done', 'tgc_tap_owner', 'tgc_tap_friend', 'insta_shot', 'insta_save', 'insta_open', 'insta', 'story', 'copy_link', 'share_sheet', 'error', 'qb_tree', 'morning_open', 'recap_open', 'm2_show', 'm2_live', 'm2_story', 'm2_share', 'm2_make', 'region_open', 'region_share',
   // Letters' own Instagram share (public/app.js shareLetters/letterShotView), the same 3 steps as 'insta'/'insta_save'/'insta_open' above
   'nl_story', 'nl_story_save', 'nl_story_open']);
-CLIENT_EVENTS.add('ads_foot'); // the 📣 ads-and-partnerships line on the home screen (public/app.js home)
+CLIENT_EVENTS.add('ads_foot');
+for (const v of ['pay_stars', 'pay_stars_done', 'pay_stars_cancel']) { CLIENT_EVENTS.add(v); } // ⭐ in the checkout (public/pay.js starsPay) // the 📣 ads-and-partnerships line on the home screen (public/app.js home)
 for (const v of require('./webads').COUNTERS) { CLIENT_EVENTS.add(v); }
 route('POST', '/api/event', async (req) => {
   const me = await auth(req);
@@ -2274,7 +2280,10 @@ async function onInlineQuery(iq) {
 }
 /** Telegram Stars: confirm the premium purchase is still valid, then open premium when the payment lands. */
 async function onPreCheckout(pq) {
-  const ok = /^prem:\d+$/.test(pq.invoice_payload || '') && pq.currency === 'XTR' && pq.total_amount >= STAR_PRICE;
+  // a shop item (src/pay.js starsLink): order, person and exact amount checked there
+  const shop = /^shop:/.test(pq.invoice_payload || '');
+  const ok = shop ? await Pay.starsCheck(pq).catch(() => false)
+    : /^prem:\d+$/.test(pq.invoice_payload || '') && pq.currency === 'XTR' && pq.total_amount >= STAR_PRICE;
   await tg.call('answerPreCheckoutQuery', ok ? { pre_checkout_query_id: pq.id, ok: true } : { pre_checkout_query_id: pq.id, ok: false, error_message: 'Please try again' });
 }
 /** Premium just opened: a card in progress comes back at once in the premium design they tapped (no name or
@@ -2290,6 +2299,7 @@ async function premiumOpened(chatId, userId, lang) {
 }
 async function onPaid(msg) {
   const p = msg.successful_payment;
+  if (/^shop:/.test(p.invoice_payload || '')) { return Pay.starsPaid(msg); }
   await q('INSERT INTO card_premium (user_id, stars, charge_id) VALUES ($1,$2,$3) ON CONFLICT (user_id) DO UPDATE SET stars=card_premium.stars+EXCLUDED.stars, charge_id=EXCLUDED.charge_id',
     [msg.from.id, p.total_amount, p.telegram_payment_charge_id]);
   log({ id: msg.from.id, name: msg.from.first_name }, 'card_paid', null, { stars: p.total_amount, charge: p.telegram_payment_charge_id });
