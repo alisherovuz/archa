@@ -24,7 +24,7 @@ function create({ q, pay, tg, log = () => {}, appUrl = '', env = process.env }) 
   /** A new order and the Click page that pays it. */
   async function link(userId, item, returnUrl) {
     if (!on()) { const e = new Error('click is off'); e.status = 503; throw e; }
-    const amount = Shop.parse(String(item || '')) ? pay.priceOf(item) : 0;
+    const amount = Shop.parse(String(item || '')) ? pay.priceFor(userId, item) : 0;
     if (!amount) { const e = new Error('bad item'); e.status = 400; throw e; }
     if (await pay.has(userId, item)) { const e = new Error('already yours'); e.status = 409; throw e; }
     // one open Click order per person and item: tapping Pay again reuses it

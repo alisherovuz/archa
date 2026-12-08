@@ -1032,19 +1032,21 @@ route('POST', '/api/trees/:code/retry', async (req, m) => {
   const me = await auth(req);
   if (gateOn() && !(await joinCheck(me)).ok) { throw new HttpError(428, 'join the channel first'); }
   const t = await getTree(m.code);
+  // a bought "one more try" (src/pay.js 'retry') is used here, and given back if the retake can't happen
+  let credit = false;
   if (!me.web) {
     const [friends, pro] = await Promise.all([cardFriends(me.id), Pay.has(me.id, 'pro').catch(() => false)]);
-    if (friends < RETRY_FRIENDS && !pro) { return { locked: true, need: RETRY_FRIENDS, have: friends, link: inviteLink(me.id) }; }
-  } else if (!(await Pay.has(me.id, 'pro').catch(() => false))) {
-    return { locked: true, need: RETRY_FRIENDS, have: 0, web: true }; // on the website: Pro (friends count only in Telegram)
+    if (friends < RETRY_FRIENDS && !pro && !(credit = await Pay.useRetry(me.id).catch(() => false))) { return { locked: true, need: RETRY_FRIENDS, have: friends, link: inviteLink(me.id) }; }
+  } else if (!(await Pay.has(me.id, 'pro').catch(() => false)) && !(credit = await Pay.useRetry(me.id).catch(() => false))) {
+    return { locked: true, need: RETRY_FRIENDS, have: 0, web: true }; // on the website: Pro or one retake (friends count only in Telegram)
   }
   const order = shuffle([...Array(t.questions.length).keys()]);
   const p = (await q(`UPDATE plays SET answers='[]', score=0, finished_at=NULL, retried=TRUE, qorder=$3
                       WHERE tree_id=$1 AND user_id=$2 AND finished_at IS NOT NULL AND NOT retried AND NOT revealed RETURNING score`, [t.id, me.id, JSON.stringify(order)])).rows[0];
-  if (!p) { throw new HttpError(409, 'no retry left'); }
+  if (!p) { if (credit) { await Pay.giveBackRetry(me.id).catch(() => {}); } throw new HttpError(409, 'no retry left'); }
   rememberOrder(t.id, me.id, order);
   dropBoard(t.id);
-  log(me, 'retry', t.code, { owner: t.owner_name });
+  log(me, 'retry', t.code, { owner: t.owner_name, paid: credit || undefined });
   return { questions: order.map((i) => t.questions[i].q), progress: 0, score: 0 };
 });
 
