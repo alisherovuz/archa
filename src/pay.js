@@ -14,7 +14,10 @@ const Shop = require('../public/catalog.js');
 const DEFAULT_PRICES = Shop.PRICES;
 const FRIENDS = { card: Shop.FRIENDS, tree: Shop.FRIENDS }; // friends who opened your invite link: tier 1 opens free
 const SKINS = Shop.TREES.length;          // 0 = the classic green (follows the tree's level), then the styles
-const MAX_IMG = 1.6e6;                    // bytes of the receipt picture
+const MAX_IMG = 1.6e6;
+// Telegram Stars for each kind. A buyer pays about $0.02 a Star in Telegram, so 30 Stars ≈ 7 000 so'm for them;
+// we receive less (Telegram and the app stores take their part). Changed with /pay stars <kind> <n>.
+const DEFAULT_STARS = { tree: 30, card: 30, pro: 45 };                    // bytes of the receipt picture
 const PER_HOUR = 6;
 const AD_PER_DAY = 3;                     // reward ads one person can turn into a style a day                       // receipts one person can send in an hour
 
@@ -55,8 +58,8 @@ function bankOf(num) {
   return '';
 }
 
-function create({ q, tg, adminIds = new Set(), appUrl = '', inviteLink = () => '', friends = async () => 0, log = () => {}, clickOn = null }) {
-  let cfg = { card: '', name: '', bank: '', prices: Object.assign({}, DEFAULT_PRICES), admin: null, ads: { reward: '', share: 10 } };
+function create({ q, tg, adminIds = new Set(), appUrl = '', inviteLink = () => '', friends = async () => 0, log = () => {}, clickOn = null, paymeOn = null }) {
+  let cfg = { card: '', name: '', bank: '', prices: Object.assign({}, DEFAULT_PRICES), stars: Object.assign({}, DEFAULT_STARS), admin: null, ads: { reward: '', share: 10 } };
   const skins = new Map();   // owner id → style (only owners who picked one; read on every tree view)
   let skinsAt = null;        // the newest change already read
   const tries = new Map();   // user id → times of their receipts (last hour)
@@ -65,7 +68,7 @@ function create({ q, tg, adminIds = new Set(), appUrl = '', inviteLink = () => '
 
   async function load() {
     const r = (await q("SELECT value FROM settings WHERE key='pay'")).rows[0];
-    if (r) { try { const v = JSON.parse(r.value); cfg = Object.assign(cfg, v, { prices: Object.assign({}, DEFAULT_PRICES, v.prices || {}) }); } catch (e) { /* keep defaults */ } }
+    if (r) { try { const v = JSON.parse(r.value); cfg = Object.assign(cfg, v, { prices: Object.assign({}, DEFAULT_PRICES, v.prices || {}), stars: Object.assign({}, DEFAULT_STARS, v.stars || {}) }); } catch (e) { /* keep defaults */ } }
     // 5 Dec: from three cheap bundles to one price per style and design. The bundles now cover 11 styles and 9 designs,
     // so their old prices (7 000-10 000) would undercut every single item: start from the new list once.
     if (!cfg.shop2) { cfg.shop2 = true; }
@@ -117,7 +120,7 @@ function create({ q, tg, adminIds = new Set(), appUrl = '', inviteLink = () => '
   async function refresh() {
     const r = (await q("SELECT value FROM settings WHERE key='pay'")).rows[0];
     if (!r) { return; }
-    try { const v = JSON.parse(r.value); cfg = Object.assign(cfg, v, { prices: Object.assign({}, DEFAULT_PRICES, v.prices || {}) }); } catch (e) { /* keep what we have */ }
+    try { const v = JSON.parse(r.value); cfg = Object.assign(cfg, v, { prices: Object.assign({}, DEFAULT_PRICES, v.prices || {}), stars: Object.assign({}, DEFAULT_STARS, v.stars || {}) }); } catch (e) { /* keep what we have */ }
   }
   function start() {
     const t = setInterval(() => { readSkins().catch(() => {}); refresh().catch(() => {}); }, 60000);
@@ -168,7 +171,9 @@ function create({ q, tg, adminIds = new Set(), appUrl = '', inviteLink = () => '
       last: last.rows[0] ? { id: last.rows[0].id, item: last.rows[0].item, ok: last.rows[0].status === 'ok', told: last.rows[0].told === true } : null,
       skin: skinOf(userId), link: inviteLink(userId),
       ads: adsFor(userId),
-      click: !!(clickOn && clickOn())
+      click: !!(clickOn && clickOn()),
+      stars: Number(userId) > 0 && cfg.starsOn !== false ? Object.assign({}, cfg.stars) : null,
+      payme: !!(paymeOn && paymeOn())
     };
   }
 
@@ -327,6 +332,55 @@ function create({ q, tg, adminIds = new Set(), appUrl = '', inviteLink = () => '
     return !!(r && r.ok);
   }
 
+  // ── Telegram Stars for shop items ──
+  // The price always comes from here (never from the app); Telegram must charge exactly that many Stars for this
+  // order to this person, checked again at pre-checkout and when the payment lands; one charge grants once.
+  const starsOf = (item) => { const b = Shop.sellAs(item); const n = Number((cfg.stars || {})[b]); return n > 0 && n <= 10000 ? Math.round(n) : 0; };
+  async function starsLink(userId, item) {
+    if (!(Number(userId) > 0) || cfg.starsOn === false) { const e = new Error('stars are off'); e.status = 503; throw e; }
+    const it = String(item || ''), n = Shop.parse(it) ? starsOf(it) : 0;
+    if (!n) { const e = new Error('bad item'); e.status = 400; throw e; }
+    if (await has(userId, it)) { const e = new Error('already yours'); e.status = 409; throw e; }
+    let o = (await q("SELECT id FROM pay_orders WHERE user_id=$1 AND item=$2 AND status='stars' AND stars=$3 AND created_at > now() - interval '1 day' ORDER BY id DESC LIMIT 1",
+      [userId, it, n])).rows[0];
+    if (!o) { o = (await q("INSERT INTO pay_orders (user_id, item, amount, stars, status) VALUES ($1,$2,0,$3,'stars') RETURNING id", [userId, it, n])).rows[0]; }
+    const lang = ((await q('SELECT lang FROM users WHERE id=$1', [userId])).rows[0] || {}).lang || 'uz';
+    const title = String(nameOf(it, lang)).slice(0, 32), r = await tg.call('createInvoiceLink', {
+      title, description: String(nameOf(it, lang) + ' · Archa 🎄').slice(0, 255), payload: 'shop:' + o.id,
+      currency: 'XTR', prices: [{ label: title, amount: n }]
+    });
+    if (!(r && r.ok && r.result)) { const e = new Error('invoice failed'); e.status = 502; throw e; }
+    log({ id: userId }, 'stars_link', null, { item: it, order: o.id, stars: n });
+    return { order: o.id, url: r.result, stars: n };
+  }
+  /** Before Telegram takes the Stars: this order, this person, exactly this amount, not paid yet. */
+  async function starsCheck(pq) {
+    const m = /^shop:(\d{1,10})$/.exec(pq.invoice_payload || '');
+    if (!m || pq.currency !== 'XTR') { return false; }
+    const o = (await q('SELECT user_id, item, stars, status FROM pay_orders WHERE id=$1', [Number(m[1])])).rows[0];
+    return !!(o && o.status === 'stars' && Number(o.user_id) === Number(pq.from && pq.from.id) && Number(o.stars) === Number(pq.total_amount) && starsOf(o.item) > 0);
+  }
+  /** The Stars landed: grant once per charge, and only for the exact amount of that order. */
+  async function starsPaid(msg) {
+    const p = msg.successful_payment || {}, m = /^shop:(\d{1,10})$/.exec(p.invoice_payload || '');
+    if (!m || p.currency !== 'XTR') { return false; }
+    const charge = String(p.telegram_payment_charge_id || '');
+    const o = (await q(`UPDATE pay_orders SET status='ok', decided_at=now(), told=true, hash=$4
+                        WHERE id=$1 AND status='stars' AND user_id=$2 AND stars=$3 RETURNING id, user_id, item, stars`,
+      [Number(m[1]), msg.from.id, Number(p.total_amount), 'stars:' + charge])).rows[0];
+    if (!o) {
+      // paid, but not as expected (already granted, another person, another amount): kept for the admin to check
+      log({ id: msg.from.id }, 'stars_odd', null, { order: Number(m[1]), stars: p.total_amount, charge });
+      const done = (await q("SELECT 1 FROM pay_orders WHERE id=$1 AND hash=$2", [Number(m[1]), 'stars:' + charge])).rows[0];
+      if (!done) { tg.call('sendMessage', { chat_id: cfg.admin || [...adminIds][0], text: `⚠️ Stars payment that matched no open order: #${Number(m[1])}, ${p.total_amount} ⭐, from ${msg.from.id}, charge ${charge}` }).catch(() => {}); }
+      return true;
+    }
+    await grant(Number(o.user_id), o.item, 'stars#' + o.id);
+    log({ id: Number(o.user_id) }, 'stars_paid', null, { order: o.id, item: o.item, stars: o.stars, charge });
+    paidMessage(Number(o.user_id), o.item).catch(() => {});
+    return true;
+  }
+
   /** Reward ads (AdsGram): on for a share of Telegram players, chosen by their id so it stays the same for them. */
   function adsFor(userId) {
     const a = cfg.ads || {};
@@ -445,6 +499,21 @@ function create({ q, tg, adminIds = new Set(), appUrl = '', inviteLink = () => '
     }
     const pm = /^(?:price|narx)\s+(pro|tree|card)\s+(\d{3,7})$/i.exec(arg);
     if (pm) { const k = pm[1].toLowerCase(); cfg.prices[k] = Number(pm[2]); await save(); return say(`✅ ${nameOf(k, 'en')}: ${som(pm[2])}`); }
+    const sm = /^stars(?:\s+(tree|card|pro|on|off)(?:\s+(\d{1,5}))?)?$/i.exec(arg);
+    if (sm) {
+      const k = (sm[1] || '').toLowerCase();
+      if (k === 'on' || k === 'off') { cfg.starsOn = k === 'on'; await save(); }
+      else if (k) { const n = Number(sm[2]); if (!(n >= 1 && n <= 10000)) { return say('Stars from 1 to 10000, e.g. /pay stars tree 30'); } cfg.stars = Object.assign({}, cfg.stars, { [k]: n }); await save(); }
+      const st = (await q("SELECT count(*)::int AS n, coalesce(sum(stars),0)::int AS s FROM pay_orders WHERE status='ok' AND hash LIKE 'stars:%'")).rows[0];
+      return say([
+        '⭐ <b>Telegram Stars</b> · ' + (cfg.starsOn === false ? 'off' : 'on (Telegram players, second option)'),
+        `Style ${cfg.stars.tree} ⭐ · Design ${cfg.stars.card} ⭐ · Everything ${cfg.stars.pro} ⭐`,
+        `Paid so far: ${st.n} orders, ${st.s} ⭐`,
+        '',
+        '/pay stars tree 30 · /pay stars card 30 · /pay stars pro 45',
+        '/pay stars off · /pay stars on'
+      ].join('\n'));
+    }
     const am = /^ads(?:\s+(reward|share|off)(?:\s+(\S+))?)?$/i.exec(arg);
     if (am) {
       const a = cfg.ads = Object.assign({ reward: '', share: 10 }, cfg.ads || {}), k = (am[1] || '').toLowerCase(), v = am[2] || '';
@@ -500,12 +569,13 @@ function create({ q, tg, adminIds = new Set(), appUrl = '', inviteLink = () => '
       '/pay price tree 7000 · tree, card or pro',
       '/pay waiting · the waiting receipts again',
       '/pay ads · reward ads: a tree style for 24 h after one ad',
+      '/pay stars · Telegram Stars prices and on/off',
       '/pay code 123 · receipt #123 was paid to your phone number: the bot asks them for the Click code',
       '/pay off · hide card payments'
     ].join('\n'));
   }
 
-  return { start, load, on, state, receipt, onCallback, onText, command, adReward, paidMessage, setSkin, skinOf, has, grant, priceOf, FRIENDS, _cfg: () => cfg };
+  return { start, load, on, state, receipt, onCallback, onText, command, adReward, paidMessage, starsLink, starsCheck, starsPaid, setSkin, skinOf, has, grant, priceOf, FRIENDS, _cfg: () => cfg };
 }
 
 module.exports = { create, bankOf, DEFAULT_PRICES, FRIENDS, SKINS };

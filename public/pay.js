@@ -151,6 +151,8 @@
           (state.on ? '<button class="btn paygo" id="pgo"><span class="pay-cardico"></span>' + t(x.tg ? 'pay.go' : 'pay.goTg', { n: som(priceOf(pick)) }) + '</button>' +
             (x.tg ? '' : '<p class="pay-note">' + t('pay.goTgSub') + '</p>')
             : '<p class="pay-note">' + t('pay.off') + '</p>') +
+          // ⭐ Telegram Stars as the second way: any country, no card (src/pay.js starsLink sets the price)
+          (x.tg && x.tg.openInvoice && state.stars && starsFor(pick) ? '<button class="btn ghost-card pay-stars" id="pstars">' + t('pay.stars', { n: starsFor(pick) }) + '</button>' : '') +
           // the free way (friends through your invite link) is offered in Telegram only; the website just sells
           (x.tg ? '<div class="pay-or"><span>' + t('pay.or') + '</span></div>' + '<div class="pay-fr"><div class="pay-frt">👥 ' + t(rt ? 'pay.retryFriends' : 'pay.friends', { k: k }) + '</div>' +
             '<div class="pay-dots">' + Array.apply(null, Array(k)).map(function (_, i) { return '<i class="' + (i < have ? 'on' : '') + '">' + (i < have ? '✓' : i + 1) + '</i>'; }).join('') + '</div>' +
@@ -162,7 +164,9 @@
         if (sheet.querySelector('#pgo')) {
           sheet.querySelector('#pgo').onclick = function () {
             x.S.tap(); x.haptic();
-            if (state.click) { return clickPay(); }
+            if (state.click && state.payme) { return choose(); }
+            if (state.click) { return clickPay('click'); }
+            if (state.payme) { return clickPay('payme'); }
             if (x.tg) { return card(); }
             // the website can't tell anyone their receipt was accepted: paying happens in the mini app, and the
             // website account (tree, games) moves along with the same link (/go in src/server.js)
@@ -171,23 +175,67 @@
           };
         }
         if (sheet.querySelector('#pinv')) { sheet.querySelector('#pinv').onclick = function () { x.S.tap(); x.haptic(); invite(rt && rt.link); }; }
+        if (sheet.querySelector('#pstars')) { sheet.querySelector('#pstars').onclick = function () { x.S.tap(); x.haptic(); starsPay(this); }; }
       }
 
-      // ── 2a · Click: pay on Click's page, the item opens here by itself (src/click.js) ──
-      function clickPay() {
-        sheet.innerHTML = head(true) + '<div class="pay-load">⏳</div>';
+      // ── ⭐ Telegram Stars: Telegram's own payment sheet; the item opens when the bot hears the payment ──
+      function starsFor(it) { var b = Shop.sellAs(it); return state.stars && Number(state.stars[b]) > 0 ? Number(state.stars[b]) : 0; }
+      function starsPay(btn) {
+        if (btn) { btn.disabled = true; }
+        x.http('POST', '/api/pay/stars', { item: pick }).then(function (r) {
+          x.http('POST', '/api/event', { type: 'pay_stars', data: { item: pick, stars: r.stars } }).catch(function () {});
+          x.tg.openInvoice(r.url, function (status) {
+            if (btn) { btn.disabled = false; }
+            if (status !== 'paid') { x.http('POST', '/api/event', { type: 'pay_stars_cancel', data: { item: pick, status: status } }).catch(function () {}); return; }
+            // Telegram says paid; the grant lands a moment later through the bot, so this watches for it
+            sheet.innerHTML = head(false) + '<div class="pay-wait"><div class="pay-spin">⭐</div><h2 class="pay-h">' + t('pay.clickDone') + '</h2><p class="sub pay-sub">' + esc(label(pick)) + '</p></div>';
+            var tries = 0;
+            (function poll() {
+              if (closed || ++tries > 40) { return; }
+              setTimeout(function () {
+                x.http('GET', '/api/pay').then(function (s) {
+                  state = s;
+                  if (owns(pick)) {
+                    x.haptic();
+                    x.http('POST', '/api/event', { type: 'pay_stars_done', data: { item: pick } }).catch(function () {});
+                    sheet.innerHTML = head(false) + '<div class="pay-wait"><div class="pay-spin">🎉</div><h2 class="pay-h">' + t('pay.clickDone') + '</h2>' +
+                      '<p class="sub pay-sub">' + esc(label(pick)) + '</p><button class="btn paygo" data-x>' + t('pay.clickOk') + '</button></div>';
+                    return;
+                  }
+                  poll();
+                }, poll);
+              }, 1500);
+            })();
+          });
+        }).catch(function () { if (btn) { btn.disabled = false; } x.toast(t('error')); });
+      }
+
+      // ── 2a · Click or Payme: pay on their page, the item opens here by itself (src/click.js, src/payme.js) ──
+      var PNAME = { click: 'Click', payme: 'Payme' };
+      function choose() {
+        sheet.innerHTML = head(true) + '<h2 class="pay-h">' + t('pay.choose') + '</h2>' +
+          '<p class="sub pay-sub">' + esc(label(pick)) + ' · ' + som(priceOf(pick)) + '</p>' +
+          '<button class="btn paygo" id="pvclick">Click</button>' +
+          '<button class="btn paygo pay-payme" id="pvpayme">Payme</button>';
         bindBack(offer);
-        x.http('POST', '/api/pay/click', { item: pick }).then(function (r) {
-          x.http('POST', '/api/event', { type: 'pay_click', data: { item: pick } }).catch(function () {});
+        sheet.querySelector('#pvclick').onclick = function () { x.S.tap(); clickPay('click'); };
+        sheet.querySelector('#pvpayme').onclick = function () { x.S.tap(); clickPay('payme'); };
+      }
+      function clickPay(via) {
+        var back = state.click && state.payme ? choose : offer;
+        sheet.innerHTML = head(true) + '<div class="pay-load">⏳</div>';
+        bindBack(back);
+        x.http('POST', '/api/pay/' + via, { item: pick }).then(function (r) {
+          x.http('POST', '/api/event', { type: 'pay_' + via, data: { item: pick } }).catch(function () {});
           if (x.tg && x.tg.openLink) { x.tg.openLink(r.url); } else { location.href = r.url; }
           var tries = 0, done = false;
           sheet.innerHTML = head(true) +
-            '<div class="pay-wait"><div class="pay-spin">💳</div><h2 class="pay-h">' + t('pay.clickWait') + '</h2>' +
+            '<div class="pay-wait"><div class="pay-spin">💳</div><h2 class="pay-h">' + t('pay.clickWait', { p: PNAME[via] }) + '</h2>' +
             '<p class="sub pay-sub">' + esc(label(pick)) + ' · ' + som(r.amount) + '</p>' +
             '<p class="pay-hint">' + t('pay.clickHint') + '</p>' +
-            '<button class="btn paygo" id="pagain">' + t('pay.clickAgain') + '</button>' +
+            '<button class="btn paygo" id="pagain">' + t('pay.clickAgain', { p: PNAME[via] }) + '</button>' +
             (x.tg && state.card ? '<button class="pay-alt" id="pcard">' + t('pay.clickCard') + '</button>' : '') + '</div>';
-          bindBack(function () { done = true; offer(); });
+          bindBack(function () { done = true; back(); });
           sheet.querySelector('#pagain').onclick = function () { x.S.tap(); if (x.tg && x.tg.openLink) { x.tg.openLink(r.url); } else { location.href = r.url; } };
           if (sheet.querySelector('#pcard')) { sheet.querySelector('#pcard').onclick = function () { x.S.tap(); done = true; card(); }; }
           // the payment lands on our server from Click; this just watches for it (every 3 s, for 15 minutes)
@@ -201,7 +249,7 @@
                   done = true; x.haptic();
                   sheet.innerHTML = head(false) + '<div class="pay-wait"><div class="pay-spin">🎉</div><h2 class="pay-h">' + t('pay.clickDone') + '</h2>' +
                     '<p class="sub pay-sub">' + esc(label(pick)) + '</p><button class="btn paygo" data-x>' + t('pay.clickOk') + '</button></div>';
-                  x.http('POST', '/api/event', { type: 'pay_click_done', data: { item: pick } }).catch(function () {});
+                  x.http('POST', '/api/event', { type: 'pay_' + via + '_done', data: { item: pick } }).catch(function () {});
                   return;
                 }
                 poll();
