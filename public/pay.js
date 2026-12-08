@@ -162,6 +162,7 @@
         if (sheet.querySelector('#pgo')) {
           sheet.querySelector('#pgo').onclick = function () {
             x.S.tap(); x.haptic();
+            if (state.click) { return clickPay(); }
             if (x.tg) { return card(); }
             // the website can't tell anyone their receipt was accepted: paying happens in the mini app, and the
             // website account (tree, games) moves along with the same link (/go in src/server.js)
@@ -170,6 +171,44 @@
           };
         }
         if (sheet.querySelector('#pinv')) { sheet.querySelector('#pinv').onclick = function () { x.S.tap(); x.haptic(); invite(rt && rt.link); }; }
+      }
+
+      // ── 2a · Click: pay on Click's page, the item opens here by itself (src/click.js) ──
+      function clickPay() {
+        sheet.innerHTML = head(true) + '<div class="pay-load">⏳</div>';
+        bindBack(offer);
+        x.http('POST', '/api/pay/click', { item: pick }).then(function (r) {
+          x.http('POST', '/api/event', { type: 'pay_click', data: { item: pick } }).catch(function () {});
+          if (x.tg && x.tg.openLink) { x.tg.openLink(r.url); } else { location.href = r.url; }
+          var tries = 0, done = false;
+          sheet.innerHTML = head(true) +
+            '<div class="pay-wait"><div class="pay-spin">💳</div><h2 class="pay-h">' + t('pay.clickWait') + '</h2>' +
+            '<p class="sub pay-sub">' + esc(label(pick)) + ' · ' + som(r.amount) + '</p>' +
+            '<p class="pay-hint">' + t('pay.clickHint') + '</p>' +
+            '<button class="btn paygo" id="pagain">' + t('pay.clickAgain') + '</button>' +
+            (x.tg && state.card ? '<button class="pay-alt" id="pcard">' + t('pay.clickCard') + '</button>' : '') + '</div>';
+          bindBack(function () { done = true; offer(); });
+          sheet.querySelector('#pagain').onclick = function () { x.S.tap(); if (x.tg && x.tg.openLink) { x.tg.openLink(r.url); } else { location.href = r.url; } };
+          if (sheet.querySelector('#pcard')) { sheet.querySelector('#pcard').onclick = function () { x.S.tap(); done = true; card(); }; }
+          // the payment lands on our server from Click; this just watches for it (every 3 s, for 15 minutes)
+          (function poll() {
+            if (done || closed || ++tries > 300) { return; }
+            setTimeout(function () {
+              if (done || closed) { return; }
+              x.http('GET', '/api/pay').then(function (s) {
+                state = s;
+                if (owns(pick)) {
+                  done = true; x.haptic();
+                  sheet.innerHTML = head(false) + '<div class="pay-wait"><div class="pay-spin">🎉</div><h2 class="pay-h">' + t('pay.clickDone') + '</h2>' +
+                    '<p class="sub pay-sub">' + esc(label(pick)) + '</p><button class="btn paygo" data-x>' + t('pay.clickOk') + '</button></div>';
+                  x.http('POST', '/api/event', { type: 'pay_click_done', data: { item: pick } }).catch(function () {});
+                  return;
+                }
+                poll();
+              }, poll);
+            }, 3000);
+          })();
+        }).catch(function () { x.toast(t('error')); if (x.tg && state.card) { card(); } else { offer(); } });
       }
 
       // ── 2 · the card: copy the number, pay, come back ──

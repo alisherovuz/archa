@@ -55,7 +55,7 @@ function bankOf(num) {
   return '';
 }
 
-function create({ q, tg, adminIds = new Set(), appUrl = '', inviteLink = () => '', friends = async () => 0, log = () => {} }) {
+function create({ q, tg, adminIds = new Set(), appUrl = '', inviteLink = () => '', friends = async () => 0, log = () => {}, clickOn = null }) {
   let cfg = { card: '', name: '', bank: '', prices: Object.assign({}, DEFAULT_PRICES), admin: null, ads: { reward: '', share: 10 } };
   const skins = new Map();   // owner id → style (only owners who picked one; read on every tree view)
   let skinsAt = null;        // the newest change already read
@@ -167,7 +167,8 @@ function create({ q, tg, adminIds = new Set(), appUrl = '', inviteLink = () => '
       wait: w.rows[0] ? { id: w.rows[0].id, item: w.rows[0].item, at: w.rows[0].created_at } : null,
       last: last.rows[0] ? { id: last.rows[0].id, item: last.rows[0].item, ok: last.rows[0].status === 'ok', told: last.rows[0].told === true } : null,
       skin: skinOf(userId), link: inviteLink(userId),
-      ads: adsFor(userId)
+      ads: adsFor(userId),
+      click: !!(clickOn && clickOn())
     };
   }
 
@@ -313,6 +314,17 @@ function create({ q, tg, adminIds = new Set(), appUrl = '', inviteLink = () => '
     closeMsgs(o.msgs, `${yes ? '✅ Approved' : '❌ Rejected'} by ${cb.from.first_name || who} · ${when}` + (told ? ' · 📩 told' : o.user_id < 0 ? ' · 🌐 website: shown on next visit' : ' · ⚠️ bot can\'t reach them: shown in the app on next open'));
     log({ id: o.user_id }, yes ? 'pay_ok' : 'pay_no', null, { item: o.item, amount: o.amount, id });
     return true;
+  }
+
+  /** The "it's yours" bot message after an automatic payment (src/click.js), the same as after an approved receipt. */
+  async function paidMessage(userId, item) {
+    const u = (await q('SELECT lang FROM users WHERE id=$1', [userId])).rows[0] || {};
+    const lang = u.lang || 'uz', t = tx(lang);
+    const rows = [], it = Shop.parse(item) || {}, kind = it.kind === 'bundle' ? item : it.kind;
+    if (kind !== 'tree') { rows.push([{ text: t.cardBtn, callback_data: 'cpay' }]); }
+    if (kind !== 'card') { rows.push([{ text: t.treeBtn, web_app: { url: `${appUrl}/?pay=skin` } }]); }
+    const r = await tg.call('sendMessage', { chat_id: userId, text: t.ok(escH(nameOf(item, lang))), parse_mode: 'HTML', reply_markup: { inline_keyboard: rows } });
+    return !!(r && r.ok);
   }
 
   /** Reward ads (AdsGram): on for a share of Telegram players, chosen by their id so it stays the same for them. */
@@ -493,7 +505,7 @@ function create({ q, tg, adminIds = new Set(), appUrl = '', inviteLink = () => '
     ].join('\n'));
   }
 
-  return { start, load, on, state, receipt, onCallback, onText, command, adReward, setSkin, skinOf, has, grant, priceOf, FRIENDS, _cfg: () => cfg };
+  return { start, load, on, state, receipt, onCallback, onText, command, adReward, paidMessage, setSkin, skinOf, has, grant, priceOf, FRIENDS, _cfg: () => cfg };
 }
 
 module.exports = { create, bankOf, DEFAULT_PRICES, FRIENDS, SKINS };
