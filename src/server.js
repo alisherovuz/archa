@@ -313,7 +313,9 @@ const Shop = require('../public/catalog.js');
 const Top = require('./top').create({ q });
 // 💵 Monetag on the website (src/webads.js, /webads in the bot); its counters are counted, not logged
 const WebAds = require('./webads').create({ q, onMeta: () => { try { buildLanding(pubStats || {}); } catch (e) { /* the next count rebuilds it */ } } });
-const Pay = require('./pay').create({ q, tg, adminIds: ADMIN_IDS, appUrl: APP_URL, inviteLink: (id) => inviteLink(id), friends: (id) => cardFriends(id), log: (u, type, tree, data) => log(u, type, tree, data) });
+const Pay = require('./pay').create({ q, tg, adminIds: ADMIN_IDS, appUrl: APP_URL, inviteLink: (id) => inviteLink(id), friends: (id) => cardFriends(id), log: (u, type, tree, data) => log(u, type, tree, data), clickOn: () => Click.on() });
+// Click SHOP-API (src/click.js): pay on Click's page, the item opens by itself (no receipt, no code)
+const Click = require('./click').create({ q, pay: Pay, tg, appUrl: APP_URL, log: (u, type, tree, data) => log(u, type, tree, data) });
 // one message to every group and channel the bot is in (src/groupmsg.js), sent by an admin with /groupmsg
 const GroupMsg = require('./groupmsg').create({ q, tg, stat: (type, n) => bump(type, n), deepLink: (p) => deepLink(p),
   reached: () => !!M2._state.at, busy: () => QB.liveCount() > 90,
@@ -731,6 +733,11 @@ route('POST', '/api/region', async (req) => {
 route('GET', '/api/pay', async (req) => {
   const me = await auth(req);
   return Pay.state(me.id);
+});
+route('POST', '/api/pay/click', async (req) => {
+  const me = await auth(req);
+  const b = await readBody(req);
+  try { return await Click.link(me.id, String(b.item || ''), me.id > 0 ? 'https://t.me/' + BOT_USERNAME + '?start=paid' : APP_URL + '/?paid=1'); } catch (e) { throw new HttpError(e.status || 500, e.message); }
 });
 route('POST', '/api/pay/receipt', async (req) => {
   const me = await auth(req);
@@ -2599,6 +2606,15 @@ const server = http.createServer(async (req, res) => {
     // archa.site/ (not the Telegram mini app's address) is the landing page; links that carry a tree
     // or other game parameters (?t=, ?make=, ?dev=) still open the game directly
     // (the mini app opens archa.site/ too: the landing page sends it on to /?tg=1 with Telegram's data, which is the game)
+    // Click's Prepare and Complete (src/click.js): form-encoded, answered with Click's own error codes
+    if (req.method === 'POST' && (url.pathname === '/click/prepare' || url.pathname === '/click/complete')) {
+      const chunks = []; let size = 0;
+      for await (const ch of req) { size += ch.length; if (size > 20000) { break; } chunks.push(ch); }
+      const b = require('./click').parseBody(Buffer.concat(chunks), req.headers['content-type']);
+      const out = await Click.callback(b).catch((e) => { console.warn('[click]', e.message); return { error: -8, error_note: 'Error' }; });
+      if (out.error !== 0) { console.warn('[click] answer', out.error, out.error_note, 'order', b.merchant_trans_id); }
+      res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify(out));
+    }
     // AdsGram calls this (the Reward block's "reward URL", archa.site/?ag=[userId]) when someone watched a reward ad to
     // the end: their own count, next to what the app reports (src/pay.js adReport)
     if (req.method === 'GET' && url.pathname === '/' && url.searchParams.has('ag')) {
