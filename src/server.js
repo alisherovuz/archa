@@ -1411,6 +1411,7 @@ route('GET', '/api/admin/tree/:code', async (req, m) => {
 const CLIENT_EVENTS = new Set(['retry_lock', 'pay_open', 'pay_card', 'nl_open_box', 'wrap_open', 'style_open', 'card_open_bot', 'card_make', 'card_share', 'card_lock_tg', 'tgp_show', 'tgc_tap_sheet', 'insta_friend', 'igf_show', 'igf_tap', 'igf_done', 'tgc_tap_owner', 'tgc_tap_friend', 'insta_shot', 'insta_save', 'insta_open', 'insta', 'story', 'copy_link', 'share_sheet', 'error', 'qb_tree', 'morning_open', 'recap_open', 'm2_show', 'm2_live', 'm2_story', 'm2_share', 'm2_make', 'region_open', 'region_share',
   // Letters' own Instagram share (public/app.js shareLetters/letterShotView), the same 3 steps as 'insta'/'insta_save'/'insta_open' above
   'nl_story', 'nl_story_save', 'nl_story_open']);
+CLIENT_EVENTS.add('ads_foot'); // the 📣 ads-and-partnerships line on the home screen (public/app.js home)
 for (const v of require('./webads').COUNTERS) { CLIENT_EVENTS.add(v); }
 route('POST', '/api/event', async (req) => {
   const me = await auth(req);
@@ -1422,8 +1423,6 @@ route('POST', '/api/event', async (req) => {
 for (const v of VITALS) { CLIENT_EVENTS.add(v); }
 // reward ads (public/pay.js showAd): the button was on screen, tapped, or the ad ended without a reward
 for (const v of ['ad_show', 'ad_open', 'ad_skip']) { CLIENT_EVENTS.add(v); }
-// the 📣 ads-and-partnerships line at the bottom of the home screen (public/app.js home)
-CLIENT_EVENTS.add('ads_foot');
 CLIENT_EVENTS.add('rg_ask');
 
 // Share cards live in memory for 30 minutes: they're only needed while being shared, and writing
